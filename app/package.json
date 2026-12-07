@@ -1,0 +1,16 @@
+{
+  "name": "memory-snake-app",
+  "private": true,
+  "workspaces": [
+    "web",
+    "server"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:web": "npm --workspace web run dev",
+    "dev:server": "npm --workspace server run dev",
+    "typecheck": "npm --workspace web run typecheck && npm --workspace server run typecheck",
+    "build": "npm --workspace web run build && npm --workspace server run build",
+    "test": "npm --workspace web run test && npm --workspace server run test"
+  }
+}

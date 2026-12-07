@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+
+# Local secrets & sandbox credentials (never commit)
+.env
+.env.local
+.env.*.local
+server/.env
+server/.alipay-sandbox.json
+.alipay-sandbox.json
+
+# Local runtime order ledger
+server/data/

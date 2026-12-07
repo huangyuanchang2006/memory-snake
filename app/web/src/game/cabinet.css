@@ -1,0 +1,138 @@
+/* Scoped Nokia 6230 arcade cabinet styles — never mutates :root or document body */
+.nokia-cabinet {
+  --lcd-screen: #9bbd78;
+  --lcd-wall: #18352d;
+  --lcd-tail: #2f5c49;
+  --lcd-leaf: #e0edaa;
+  --lcd-grid: rgba(36, 67, 53, 0.12);
+  --lcd-highlight: rgba(214, 227, 155, 0.16);
+  --lcd-mono: "Courier New", "Lucida Console", ui-monospace, monospace;
+}
+
+.nokia-bezel {
+  position: relative;
+  border: 2px solid #3d2f26;
+  border-radius: 26px;
+  background: linear-gradient(155deg, #4b3d33 0%, #2d2621 62%, #1d1917 100%);
+  box-shadow:
+    0 22px 48px rgba(45, 34, 24, 0.32),
+    inset 0 1px rgba(255, 247, 232, 0.18),
+    inset 0 -3px rgba(0, 0, 0, 0.35);
+}
+
+.nokia-lcd {
+  position: relative;
+  overflow: hidden;
+  border: 2px solid #1d1a16;
+  border-radius: 16px;
+  background: var(--lcd-screen);
+  color: var(--lcd-wall);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.2),
+    inset 0 0 24px rgba(0, 0, 0, 0.16);
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.nokia-lcd::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0.18;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent 0 3px,
+    rgba(24, 34, 28, 0.18) 3px 4px
+  );
+  mix-blend-mode: multiply;
+}
+
+.nokia-glare {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 36%;
+  pointer-events: none;
+  opacity: 0.38;
+  background: linear-gradient(170deg, rgba(255, 255, 255, 0.45), transparent 60%);
+}
+
+.nokia-mono {
+  font-family: var(--lcd-mono);
+}
+
+.nokia-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  touch-action: none;
+}
+
+.nokia-overlay {
+  position: absolute;
+  inset: 8%;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 14px 12px;
+  border: 1.5px solid var(--lcd-wall);
+  background: color-mix(in srgb, var(--lcd-screen) 92%, #ffffff 8%);
+  text-align: center;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+}
+
+.nokia-btn {
+  border: 1.5px solid var(--lcd-wall);
+  border-radius: 3px;
+  background: var(--lcd-wall);
+  color: var(--lcd-leaf);
+  font-family: var(--lcd-mono);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  padding: 7px 14px;
+  cursor: pointer;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.2);
+}
+
+.nokia-btn:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.2);
+}
+
+.nokia-btn-quiet {
+  background: transparent;
+  color: var(--lcd-wall);
+  box-shadow: none;
+}
+
+.nokia-chip {
+  border: 1px solid color-mix(in srgb, var(--lcd-wall) 55%, transparent);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--lcd-leaf) 22%, transparent);
+  color: var(--lcd-wall);
+  font-family: var(--lcd-mono);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.nokia-chip[data-selected="true"] {
+  background: var(--lcd-wall);
+  color: var(--lcd-leaf);
+}
+
+.nokia-dpad-btn {
+  border: 1.5px solid #5a4c41;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #443931 0%, #2b241f 100%);
+  color: #efe5d5;
+  box-shadow: 0 3px 0 #15110f, inset 0 1px rgba(255, 255, 255, 0.12);
+  touch-action: manipulation;
+}
+
+.nokia-dpad-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #15110f;
+}

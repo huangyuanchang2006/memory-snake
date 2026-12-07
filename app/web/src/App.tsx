@@ -1,0 +1,287 @@
+import { useCallback, useEffect, useState } from 'react';
+import { AnimatePresence } from 'motion/react';
+import type { EmotionFruitType, HealthResponse } from './types/domain';
+import { MOLT_SNAKE_PALETTES } from './game/palettes';
+import { NokiaSnakeCabinet } from './game/NokiaSnakeCabinet';
+import { fetchHealth, requestCompanionResponse } from './lib/api';
+import { useSnakeStore } from './store/useSnakeStore';
+import { OnboardingModal } from './components/OnboardingModal';
+import { WorldStage, type ActiveReplyState } from './components/WorldStage';
+import { RecordDock } from './components/RecordDock';
+import { KeepsakeAlbum } from './components/KeepsakeAlbum';
+
+export default function App() {
+  const store = useSnakeStore();
+
+  const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [arcadeOpen, setArcadeOpen] = useState(false);
+  const [albumOpen, setAlbumOpen] = useState(false);
+  const [demoMenuOpen, setDemoMenuOpen] = useState(false);
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [voiceStartNonce, setVoiceStartNonce] = useState(0);
+  const [isResponding, setIsResponding] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [latestReply, setLatestReply] = useState<ActiveReplyState | null>(null);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchHealth()
+      .then((data) => {
+        if (active) setHealth(data);
+      })
+      .catch(() => {
+        if (active) setHealth(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSubmitThought = useCallback(
+    async ({ text, source }: { text: string; source: 'voice' | 'text' }) => {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+      setErrorBanner(null);
+      setIsResponding(true);
+      try {
+        const res = await requestCompanionResponse({
+          text: trimmed,
+          source,
+          silentMode: store.silentMode,
+        });
+
+        if (res.isCrisis) {
+          store.completeOnboarding();
+          setLatestReply({
+            entryId: `crisis-${Date.now()}`,
+            fruitType: res.fruitType,
+            reply: res.reply,
+            isCrisis: true,
+            crisisResources: res.crisisResources,
+            mode: res.mode,
+          });
+          return;
+        }
+
+        const created = store.recordEntry({
+          source,
+          rawText: trimmed,
+          cleanedText: res.cleanedText || trimmed,
+          fruitType: res.fruitType,
+          reply: store.silentMode ? '' : res.reply,
+        });
+
+        setLatestReply({
+          entryId: created.id,
+          fruitType: created.fruitType,
+          reply: store.silentMode ? '' : res.reply,
+          isCrisis: false,
+          mode: res.mode,
+        });
+      } catch (err) {
+        setErrorBanner(err instanceof Error ? err.message : '暂时联系不上小蛇，请稍后再试。');
+      } finally {
+        setIsResponding(false);
+      }
+    },
+    [store],
+  );
+
+  const handleChangeReplyFruit = useCallback(
+    (entryId: string, fruitType: EmotionFruitType) => {
+      store.updateEntryFruit(entryId, fruitType);
+      setLatestReply((prev) => (prev && prev.entryId === entryId ? { ...prev, fruitType } : prev));
+    },
+    [store],
+  );
+
+  const activeMoltPalette = MOLT_SNAKE_PALETTES[store.activeSnakeFruit];
+  const latestEntry = latestReply
+    ? store.entries.find((e) => e.id === latestReply.entryId) ?? null
+    : null;
+
+  return (
+    <div className="paper-grain h-[100dvh] overflow-hidden px-3 py-2 text-[#2F2923] sm:py-3">
+      {/* Unified 440px storybook column: snug stage-to-dock spacing on tall phones, bounded scrollable main on short screens */}
+      <div className="mx-auto flex h-full w-full max-w-[440px] flex-col justify-center gap-2.5">
+        {/* Compact Single-Line Storybook Header with Collapsible Demo Menu */}
+        <header className="relative flex shrink-0 items-center justify-between gap-2 px-1">
+          <div className="flex items-baseline gap-2">
+            <h1 className="font-storybook text-[15px] font-semibold tracking-wide text-[#2F2923]">
+              Memory Snake
+            </h1>
+            {store.snakeName && (
+              <span className="text-[11px] text-[#6C6156]">· {store.snakeName}的洞屋</span>
+            )}
+          </div>
+
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setDemoMenuOpen((open) => !open)}
+              aria-expanded={demoMenuOpen}
+              className="paper-tag-btn inline-flex min-h-[30px] items-center gap-1 bg-[#F8EFE0]/95 px-2.5 py-0.5 text-[11px] text-[#5C4E41] transition hover:border-[#3D2F26] hover:text-[#2F2923]"
+            >
+              <span>体验工具</span>
+              <span className="text-[9px]">{demoMenuOpen ? '▲' : '▼'}</span>
+            </button>
+
+            {demoMenuOpen && (
+              <div
+                className="parchment-note absolute top-full right-0 z-30 mt-1.5 w-52 p-2.5 text-xs shadow-lg"
+                role="menu"
+              >
+                <p className="border-b border-[#3D2F26]/15 pb-1.5 text-[10px] text-[#6C6156]">
+                  当前引擎：
+                  {health
+                    ? health.aiMode === 'siliconflow'
+                      ? 'SiliconFlow 云端直连'
+                      : '本地温和回退（无 Key）'
+                    : '本地离线'}
+                </p>
+                <div className="mt-1.5 flex flex-col gap-1">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setLatestReply(null);
+                      store.loadSyntheticDemoPack();
+                      setDemoMenuOpen(false);
+                    }}
+                    className="rounded-xl px-2.5 py-2 text-left text-xs text-[#2F2923] hover:bg-[#F3EDE2]"
+                  >
+                    载入 7 天合成体验包
+                    <span className="block text-[10px] text-[#6C6156]">带【合成示例】标记</span>
+                  </button>
+                  {store.activeStageEntryCount > 0 && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        store.triggerDemoMoltNow();
+                        setDemoMenuOpen(false);
+                      }}
+                      className="rounded-xl px-2.5 py-2 text-left text-xs text-[#2F2923] hover:bg-[#F3EDE2]"
+                    >
+                      立即体验阶段蜕皮
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </header>
+
+        {errorBanner && (
+          <div
+            className="w-full shrink-0 rounded-2xl border border-[#8F382E]/50 bg-[#FAF5EB] px-3.5 py-2 text-xs text-[#8F382E]"
+            role="alert"
+          >
+            {errorBanner}
+          </div>
+        )}
+
+        {/* Scrollable Stage & Reply Region — shrink-to-fit so tall phones never show a 250px void above RecordDock */}
+        <main className="min-h-0 flex-initial overflow-y-auto pr-0.5 pb-0.5">
+          <WorldStage
+            scene={store.currentScene}
+            snakeName={store.snakeName}
+            activeSnakeFruit={store.activeSnakeFruit}
+            activeStageIndex={store.activeStage.index}
+            activeStageEntryCount={store.activeStageEntryCount}
+            silentMode={store.silentMode}
+            isResponding={isResponding}
+            isRecording={isRecording}
+            isComposing={composerOpen}
+            latestReply={latestReply}
+            latestEntry={latestEntry}
+            latestMoltNotice={store.latestMoltNotice}
+            onSceneChange={store.setScene}
+            onTapSnake={() => setComposerOpen(true)}
+            onOpenAlbum={() => setAlbumOpen(true)}
+            onOpenArcade={() => setArcadeOpen(true)}
+            onChangeReplyFruit={handleChangeReplyFruit}
+            onDismissReply={() => setLatestReply(null)}
+            onDismissMoltNotice={store.dismissMoltNotice}
+            onSaveSnakeName={store.setSnakeName}
+          />
+        </main>
+
+        {/* Snug Bottom Record Dock — directly paired below stage, always reachable */}
+        <div className="shrink-0 pt-0.5 pb-[env(safe-area-inset-bottom)]">
+          <RecordDock
+            aiMode={health?.aiMode ?? 'fallback'}
+            silentMode={store.silentMode}
+            isSubmitting={isResponding}
+            composerOpen={composerOpen}
+            voiceStartNonce={voiceStartNonce}
+            onComposerOpenChange={setComposerOpen}
+            onRecordingChange={setIsRecording}
+            onToggleSilentMode={store.toggleSilentMode}
+            onSubmitThought={handleSubmitThought}
+          />
+        </div>
+
+        <footer className="shrink-0 pb-0.5 text-center text-[10px] text-[#6C6156]">
+          非医疗情绪记录与陪伴 · 数据仅存本机 · 纪念册内永久免费导出
+        </footer>
+      </div>
+
+      {/* First-Time Onboarding Modal */}
+      <AnimatePresence>
+        {!store.onboardingDone && (
+          <OnboardingModal
+            initialName={store.snakeName}
+            onSaveName={store.setSnakeName}
+            onSubmitFirstText={async (text) => {
+              await handleSubmitThought({ text, source: 'text' });
+            }}
+            onStartVoiceFirst={() => {
+              store.completeOnboarding();
+              setComposerOpen(false);
+              setVoiceStartNonce((n) => n + 1);
+            }}
+            onSkipAll={store.completeOnboarding}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Keepsake Album & Date Timeline Drawer */}
+      <AnimatePresence>
+        {albumOpen && (
+          <KeepsakeAlbum
+            snakeName={store.snakeName}
+            stages={store.stages}
+            entries={store.entries}
+            onClose={() => setAlbumOpen(false)}
+            onUpdateEntryFruit={handleChangeReplyFruit}
+            onUpdateEntryCleanedText={store.updateEntryCleanedText}
+            onDeleteEntry={store.deleteEntry}
+            onClearAll={() => {
+              setLatestReply(null);
+              store.clearAllRecords();
+            }}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Second Layer: Decoupled Nokia 6230 Arcade Cabinet */}
+      <AnimatePresence>
+        {arcadeOpen && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#2F2923]/55 p-3 backdrop-blur-xs"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Nokia 6230 复古落地游戏机"
+          >
+            <NokiaSnakeCabinet
+              activeMoltPalette={activeMoltPalette}
+              onExit={() => setArcadeOpen(false)}
+            />
+          </div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

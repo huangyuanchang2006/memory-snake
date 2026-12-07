@@ -1,0 +1,22 @@
+# Dependencies & build outputs
+node_modules/
+app/node_modules/
+app/web/dist/
+app/server/dist/
+.DS_Store
+*.log
+
+# Local secrets & sandbox credentials (never commit)
+.env
+.env.*
+app/server/.env
+app/server/.alipay-sandbox.json
+.alipay-sandbox.json
+
+# Local runtime data
+app/server/data/
+
+# External copyright reference images & exploratory design drafts (not shipped in app)
+assets/reference/
+assets/design/
+assets/bug/

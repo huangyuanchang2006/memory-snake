@@ -1,0 +1,283 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { EmotionFruitType, JournalEntry, MoltStage, SceneId } from '../types/domain';
+import {
+  MOLT_THRESHOLD,
+  computeDominantFruit,
+  createStage,
+  createSyntheticDemoPack,
+  getActiveSnakeFruit,
+  reconcileStages,
+} from '../lib/molt';
+
+const STORAGE_KEY = 'memory-snake-world-v1';
+
+interface PersistedWorldState {
+  onboardingDone: boolean;
+  snakeName: string;
+  currentScene: SceneId;
+  silentMode: boolean;
+  entries: JournalEntry[];
+  stages: MoltStage[];
+  activeStageId: string;
+}
+
+function createDefaultState(): PersistedWorldState {
+  const nowIso = new Date().toISOString();
+  const firstStage = createStage(1, nowIso);
+  return {
+    onboardingDone: false,
+    snakeName: '',
+    currentScene: 'attic',
+    silentMode: false,
+    entries: [],
+    stages: [firstStage],
+    activeStageId: firstStage.id,
+  };
+}
+
+function loadWorldState(): PersistedWorldState {
+  try {
+    const raw = globalThis.localStorage?.getItem(STORAGE_KEY);
+    if (!raw) return createDefaultState();
+    const parsed = JSON.parse(raw) as Partial<PersistedWorldState>;
+    if (!Array.isArray(parsed.stages) || parsed.stages.length === 0 || !Array.isArray(parsed.entries)) {
+      return createDefaultState();
+    }
+    const activeStageId =
+      typeof parsed.activeStageId === 'string' && parsed.stages.some((s) => s.id === parsed.activeStageId)
+        ? parsed.activeStageId
+        : parsed.stages[parsed.stages.length - 1].id;
+
+    return {
+      onboardingDone: Boolean(parsed.onboardingDone),
+      snakeName: typeof parsed.snakeName === 'string' ? parsed.snakeName : '',
+      currentScene: parsed.currentScene === 'yard' ? 'yard' : 'attic',
+      silentMode: Boolean(parsed.silentMode),
+      entries: parsed.entries,
+      stages: reconcileStages(parsed.stages, parsed.entries),
+      activeStageId,
+    };
+  } catch {
+    return createDefaultState();
+  }
+}
+
+export function useSnakeStore() {
+  const [state, setState] = useState<PersistedWorldState>(() => loadWorldState());
+  const [latestMoltNotice, setLatestMoltNotice] = useState<MoltStage | null>(null);
+
+  useEffect(() => {
+    try {
+      globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // Ignore storage quota / private mode failures
+    }
+  }, [state]);
+
+  const setSnakeName = useCallback((name: string) => {
+    setState((prev) => ({ ...prev, snakeName: name.trim().slice(0, 16) }));
+  }, []);
+
+  const completeOnboarding = useCallback(() => {
+    setState((prev) => ({ ...prev, onboardingDone: true }));
+  }, []);
+
+  const setScene = useCallback((scene: SceneId) => {
+    setState((prev) => ({ ...prev, currentScene: scene }));
+  }, []);
+
+  const toggleSilentMode = useCallback(() => {
+    setState((prev) => ({ ...prev, silentMode: !prev.silentMode }));
+  }, []);
+
+  const recordEntry = useCallback(
+    (input: {
+      source: 'voice' | 'text';
+      rawText: string;
+      cleanedText: string;
+      fruitType: EmotionFruitType;
+      reply: string;
+    }): JournalEntry => {
+      const nowIso = new Date().toISOString();
+      const entryId = `entry-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      let createdEntry: JournalEntry | null = null;
+
+      setState((prev) => {
+        const entry: JournalEntry = {
+          id: entryId,
+          createdAt: nowIso,
+          source: input.source,
+          rawText: input.rawText,
+          cleanedText: input.cleanedText,
+          fruitType: input.fruitType,
+          reply: input.reply,
+          stageId: prev.activeStageId,
+        };
+        createdEntry = entry;
+
+        const nextEntries = [...prev.entries, entry];
+        const stageEntriesCount = nextEntries.filter((e) => e.stageId === prev.activeStageId).length;
+        let nextStages = reconcileStages(prev.stages, nextEntries);
+        let nextActiveStageId = prev.activeStageId;
+
+        if (stageEntriesCount >= MOLT_THRESHOLD) {
+          const completedStage = nextStages.find((s) => s.id === prev.activeStageId);
+          if (completedStage) {
+            const finalized: MoltStage = {
+              ...completedStage,
+              completedAt: nowIso,
+              dominantFruit: computeDominantFruit(nextEntries, completedStage.id, input.fruitType),
+            };
+            const nextIndex = completedStage.index + 1;
+            const freshStage = createStage(nextIndex, nowIso);
+            nextStages = [
+              ...nextStages.map((s) => (s.id === finalized.id ? finalized : s)),
+              freshStage,
+            ];
+            nextActiveStageId = freshStage.id;
+            setLatestMoltNotice(finalized);
+          }
+        }
+
+        return {
+          ...prev,
+          onboardingDone: true,
+          entries: nextEntries,
+          stages: nextStages,
+          activeStageId: nextActiveStageId,
+        };
+      });
+
+      return (
+        createdEntry ?? {
+          id: entryId,
+          createdAt: nowIso,
+          source: input.source,
+          rawText: input.rawText,
+          cleanedText: input.cleanedText,
+          fruitType: input.fruitType,
+          reply: input.reply,
+          stageId: state.activeStageId,
+        }
+      );
+    },
+    [state.activeStageId],
+  );
+
+  const updateEntryFruit = useCallback((entryId: string, fruitType: EmotionFruitType) => {
+    setState((prev) => {
+      const nextEntries = prev.entries.map((entry) =>
+        entry.id === entryId ? { ...entry, fruitType } : entry,
+      );
+      return {
+        ...prev,
+        entries: nextEntries,
+        stages: reconcileStages(prev.stages, nextEntries),
+      };
+    });
+  }, []);
+
+  const updateEntryCleanedText = useCallback((entryId: string, cleanedText: string) => {
+    const trimmed = cleanedText.trim();
+    if (!trimmed) return;
+    setState((prev) => ({
+      ...prev,
+      entries: prev.entries.map((entry) =>
+        entry.id === entryId ? { ...entry, cleanedText: trimmed } : entry,
+      ),
+    }));
+  }, []);
+
+  const deleteEntry = useCallback((entryId: string) => {
+    setState((prev) => {
+      const nextEntries = prev.entries.filter((entry) => entry.id !== entryId);
+      return {
+        ...prev,
+        entries: nextEntries,
+        stages: reconcileStages(prev.stages, nextEntries),
+      };
+    });
+  }, []);
+
+  const clearAllRecords = useCallback(() => {
+    const fresh = createDefaultState();
+    setLatestMoltNotice(null);
+    setState({
+      ...fresh,
+      onboardingDone: true,
+      snakeName: state.snakeName,
+      currentScene: state.currentScene,
+      silentMode: state.silentMode,
+    });
+  }, [state.currentScene, state.silentMode, state.snakeName]);
+
+  const loadSyntheticDemoPack = useCallback(() => {
+    const pack = createSyntheticDemoPack();
+    setLatestMoltNotice(null);
+    setState((prev) => ({
+      ...prev,
+      onboardingDone: true,
+      snakeName: prev.snakeName || pack.snakeName,
+      entries: pack.entries,
+      stages: pack.stages,
+      activeStageId: pack.activeStageId,
+    }));
+  }, []);
+
+  const triggerDemoMoltNow = useCallback(() => {
+    const nowIso = new Date().toISOString();
+    setState((prev) => {
+      const activeEntries = prev.entries.filter((e) => e.stageId === prev.activeStageId);
+      if (activeEntries.length === 0) return prev;
+
+      const reconciled = reconcileStages(prev.stages, prev.entries);
+      const current = reconciled.find((s) => s.id === prev.activeStageId);
+      if (!current) return prev;
+
+      const finalized: MoltStage = {
+        ...current,
+        completedAt: nowIso,
+        dominantFruit: computeDominantFruit(prev.entries, current.id, current.dominantFruit),
+      };
+      const freshStage = createStage(current.index + 1, nowIso);
+      setLatestMoltNotice(finalized);
+
+      return {
+        ...prev,
+        stages: [
+          ...reconciled.map((s) => (s.id === finalized.id ? finalized : s)),
+          freshStage,
+        ],
+        activeStageId: freshStage.id,
+      };
+    });
+  }, []);
+
+  const dismissMoltNotice = useCallback(() => {
+    setLatestMoltNotice(null);
+  }, []);
+
+  const activeStage = state.stages.find((s) => s.id === state.activeStageId) ?? state.stages[0];
+  const activeStageEntryCount = state.entries.filter((e) => e.stageId === state.activeStageId).length;
+  const activeSnakeFruit = getActiveSnakeFruit(state.stages, state.activeStageId);
+
+  return {
+    ...state,
+    activeStage,
+    activeStageEntryCount,
+    activeSnakeFruit,
+    latestMoltNotice,
+    setSnakeName,
+    completeOnboarding,
+    setScene,
+    toggleSilentMode,
+    recordEntry,
+    updateEntryFruit,
+    updateEntryCleanedText,
+    deleteEntry,
+    clearAllRecords,
+    loadSyntheticDemoPack,
+    triggerDemoMoltNow,
+    dismissMoltNotice,
+  };
+}
