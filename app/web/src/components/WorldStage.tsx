@@ -311,10 +311,10 @@ export function WorldStage({
                 <div
                   className={`pointer-events-none absolute z-20 -translate-x-1/2 transition-[left,bottom] duration-300 ease-out ${
                     yardSpot === 'bench'
-                      ? 'bottom-[42%] left-[64.5%]'
+                      ? 'bottom-[39%] left-[64.5%]'
                       : yardSpot === 'bridge'
-                        ? 'bottom-[20%] left-[80%]'
-                        : 'bottom-[34%] left-[49.5%]'
+                        ? 'bottom-[17%] left-[81.5%]'
+                        : 'bottom-[22%] left-[49.5%]'
                   }`}
                 >
                   <div className="relative flex justify-center">
@@ -340,8 +340,10 @@ export function WorldStage({
                         name={snakeName}
                         sizeClassName={
                           yardSpot === 'bench'
-                            ? 'w-[76px] sm:w-[86px]'
-                            : 'w-[96px] sm:w-[112px]'
+                            ? 'w-[62px] sm:w-[70px]'
+                            : yardSpot === 'bridge'
+                              ? 'w-[76px] sm:w-[88px]'
+                              : 'w-[82px] sm:w-[94px]'
                         }
                         onClick={() => {
                           if (dragPanRef.current.moved) return;
