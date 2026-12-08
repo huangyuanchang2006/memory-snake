@@ -16,7 +16,7 @@ describe('standard data sovereignty export', () => {
       exportedAt: '2026-12-07T12:00:00.000Z',
     });
 
-    expect(md).toContain('# Memory Snake 陪伴记录导出');
+    expect(md).toContain('# SnackSnake · 情绪贪吃蛇 陪伴记录导出');
     expect(md).toContain('小蛇名字：青苔');
     expect(md).toContain('【合成示例】');
     expect(md).toContain('原始原文：今晚下了一点小雨 散步回来煮了杯热茶');

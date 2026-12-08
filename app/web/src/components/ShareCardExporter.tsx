@@ -1,0 +1,561 @@
+import { useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
+import { toPng } from 'html-to-image';
+import QRCode from 'qrcode';
+import type { JournalEntry, MoltStage } from '../types/domain';
+import { FRUIT_META } from '../game/palettes';
+import { FRUIT_ORDER } from '../lib/molt';
+import { formatLocalDateTime } from '../lib/export';
+import { FruitIcon } from './SnakeIllustration';
+
+export type ExporterTab = 'free_card' | 'premium_scroll' | 'postcards';
+type ScrollVariant = 'private' | 'deprivatized';
+type PostcardTemplate = 'journal' | 'swatch' | 'attic';
+
+const BRAND_SUBTITLE = '喂它一颗今日情绪，蜕下一段温柔时光';
+const DEFAULT_PUBLIC_URL = 'https://huangyuanchang2006.github.io/memory-snake/';
+
+const GENTLE_CAPTIONS = [
+  '把这几天的心情，轻轻夹进纪念册里。',
+  '慢慢蜕皮，不催促自己。',
+  '每一种情绪，都长成了好看的颜色。',
+];
+
+interface ShareCardExporterProps {
+  stage: MoltStage;
+  entries: JournalEntry[];
+  snakeName: string;
+  initialTab?: ExporterTab;
+  publicUrl?: string;
+  onOpenPaywall: (stage: MoltStage) => void;
+  onClose: () => void;
+}
+
+function formatDateRange(stage: MoltStage): string {
+  const start = formatLocalDateTime(stage.startedAt).slice(0, 10);
+  const end = stage.completedAt ? formatLocalDateTime(stage.completedAt).slice(0, 10) : '进行中';
+  return start === end ? start : `${start} — ${end}`;
+}
+
+export function ShareCardExporter({
+  stage,
+  entries,
+  snakeName,
+  initialTab = 'free_card',
+  publicUrl,
+  onOpenPaywall,
+  onClose,
+}: ShareCardExporterProps) {
+  const [tab, setTab] = useState<ExporterTab>(initialTab);
+  const [caption, setCaption] = useState('');
+  const [scrollVariant, setScrollVariant] = useState<ScrollVariant>('deprivatized');
+  const [postcardTemplate, setPostcardTemplate] = useState<PostcardTemplate>('attic');
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const [exporting, setExporting] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const exportRef = useRef<HTMLDivElement | null>(null);
+  const dominantMeta = FRUIT_META[stage.dominantFruit];
+  const resolvedUrl =
+    publicUrl ||
+    (typeof window !== 'undefined' && !window.location.hostname.includes('localhost')
+      ? `${window.location.origin}${window.location.pathname}`
+      : DEFAULT_PUBLIC_URL);
+
+  useEffect(() => {
+    let active = true;
+    QRCode.toDataURL(resolvedUrl, {
+      width: 112,
+      margin: 1,
+      color: { dark: '#3D2F26', light: '#FAF5EB' },
+    })
+      .then((url) => {
+        if (active) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (active) setQrDataUrl('');
+      });
+    return () => {
+      active = false;
+    };
+  }, [resolvedUrl]);
+
+  const isLocked = (tab === 'premium_scroll' || tab === 'postcards') && !stage.premiumScrollUnlocked;
+
+  const handleExportPng = async () => {
+    if (!exportRef.current || exporting || isLocked) return;
+    setExporting(true);
+    setNotice(null);
+    try {
+      const dataUrl = await toPng(exportRef.current, {
+        pixelRatio: 2,
+        cacheBust: true,
+        backgroundColor: '#FAF5EB',
+      });
+      const suffix =
+        tab === 'free_card'
+          ? 'share-card'
+          : tab === 'premium_scroll'
+            ? `scroll-${scrollVariant}`
+            : `postcard-${postcardTemplate}`;
+      const link = document.createElement('a');
+      link.download = `snacksnake-stage${stage.index}-${suffix}.png`;
+      link.href = dataUrl;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setNotice('已导出高清 PNG 图片。');
+    } catch {
+      setNotice('导出图片失败，请稍后重试。');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const renderBrandFooter = () => (
+    <div className="mt-4 flex items-center justify-between gap-3 border-t border-[#3D2F26]/16 pt-3">
+      <div className="min-w-0">
+        <p className="font-storybook text-[13px] font-semibold tracking-wide text-[#3D2F26]">
+          SnackSnake · 情绪贪吃蛇
+        </p>
+        <p className="mt-0.5 text-[10px] text-[#6C6156]">{BRAND_SUBTITLE}</p>
+        <p className="mt-0.5 truncate font-mono text-[9px] text-[#8C7A68]">{resolvedUrl}</p>
+      </div>
+      {qrDataUrl && (
+        <img
+          src={qrDataUrl}
+          alt="SnackSnake 网页二维码"
+          className="h-12 w-12 shrink-0 rounded-md border border-[#3D2F26]/25 bg-[#FAF5EB] p-0.5"
+        />
+      )}
+    </div>
+  );
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#2F2923]/45 p-3 backdrop-blur-[2px] sm:p-5"
+      role="dialog"
+      aria-modal="true"
+      aria-label="分享卡与精装回忆画卷导出"
+    >
+      <motion.div
+        initial={{ opacity: 0, y: 12, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 10, scale: 0.98 }}
+        transition={{ duration: 0.2 }}
+        className="parchment-note paper-grain flex max-h-[90vh] w-full max-w-[540px] flex-col overflow-hidden"
+      >
+        {/* Modal Header */}
+        <div className="flex items-center justify-between gap-2 border-b border-[#3D2F26]/16 bg-[#EFE4D1]/90 px-5 py-3">
+          <div>
+            <h2 className="font-storybook text-sm font-semibold text-[#2F2923]">
+              第 {stage.index} 阶段 · 轻分享卡与精装画卷
+            </h2>
+            <p className="text-[11px] text-[#6C6156]">
+              轻分享卡永久免费且严格去私密化 · 精装画卷与明信片支持单阶段买断解锁
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="paper-tag-btn bg-[#FAF5EB] px-2.5 py-1 text-xs text-[#2F2923]"
+          >
+            关闭
+          </button>
+        </div>
+
+        {/* Tabs */}
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-[#3D2F26]/12 bg-[#F6EFE2] px-5 py-2.5 text-xs">
+          <button
+            type="button"
+            onClick={() => setTab('free_card')}
+            className={`rounded-full px-3 py-1 transition ${
+              tab === 'free_card'
+                ? 'bg-[#3D2F26] text-[#FAF5EB]'
+                : 'border border-[#3D2F26]/25 bg-[#FAF5EB] text-[#5C4E41]'
+            }`}
+          >
+            免费轻分享卡
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('premium_scroll')}
+            className={`rounded-full px-3 py-1 transition ${
+              tab === 'premium_scroll'
+                ? 'bg-[#3D2F26] text-[#FAF5EB]'
+                : 'border border-[#3D2F26]/25 bg-[#FAF5EB] text-[#5C4E41]'
+            }`}
+          >
+            精装回忆画卷 {stage.premiumScrollUnlocked ? '✓' : '¥9.9'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('postcards')}
+            className={`rounded-full px-3 py-1 transition ${
+              tab === 'postcards'
+                ? 'bg-[#3D2F26] text-[#FAF5EB]'
+                : 'border border-[#3D2F26]/25 bg-[#FAF5EB] text-[#5C4E41]'
+            }`}
+          >
+            3 套定制明信片 {stage.premiumScrollUnlocked ? '✓' : '¥9.9'}
+          </button>
+        </div>
+
+        {/* Controls + Preview */}
+        <div className="flex-1 overflow-y-auto px-5 py-4">
+          {/* Sub-controls */}
+          {tab === 'premium_scroll' && (
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#3D2F26]/18 bg-[#F3EDE2] px-3 py-2 text-xs">
+              <span className="text-[#6C6156]">画卷版本：</span>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setScrollVariant('deprivatized')}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] ${
+                    scrollVariant === 'deprivatized'
+                      ? 'bg-[#3D2F26] text-[#FAF5EB]'
+                      : 'bg-[#FAF5EB] text-[#5C4E41]'
+                  }`}
+                >
+                  去私密留白分享版
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setScrollVariant('private')}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] ${
+                    scrollVariant === 'private'
+                      ? 'bg-[#3D2F26] text-[#FAF5EB]'
+                      : 'bg-[#FAF5EB] text-[#5C4E41]'
+                  }`}
+                >
+                  含文字私藏版
+                </button>
+              </div>
+            </div>
+          )}
+
+          {tab === 'postcards' && (
+            <div className="mb-3 flex flex-wrap items-center gap-1.5 text-[11px]">
+              {(
+                [
+                  { id: 'attic', label: '复古阁楼窗景风' },
+                  { id: 'journal', label: '手账拼贴风' },
+                  { id: 'swatch', label: '极简色卡风' },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setPostcardTemplate(item.id)}
+                  className={`rounded-full border px-3 py-1 transition ${
+                    postcardTemplate === item.id
+                      ? 'border-[#3D2F26] bg-[#3D2F26] text-[#FAF5EB]'
+                      : 'border-[#3D2F26]/25 bg-[#FAF5EB] text-[#5C4E41]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Optional custom gentle line (never forces text, never exposes diary) */}
+          {(tab === 'free_card' || tab === 'postcards' || scrollVariant === 'deprivatized') && (
+            <div className="mb-3.5">
+              <label className="block text-[11px] text-[#6C6156]">
+                卡片留白短句（可选，留空也很安静；绝不展示原始日记正文）
+              </label>
+              <input
+                type="text"
+                maxLength={42}
+                value={caption}
+                onChange={(e) => setCaption(e.target.value)}
+                placeholder="可留空，或写一句想留给这段时光的话…"
+                className="mt-1 w-full rounded-xl border border-[#3D2F26]/30 bg-[#FAF5EB] px-3 py-1.5 text-xs text-[#2F2923] outline-none focus:border-[#3D2F26]"
+              />
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {GENTLE_CAPTIONS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setCaption(preset)}
+                    className="rounded-full border border-[#3D2F26]/20 bg-[#F3EDE2] px-2 py-0.5 text-[10px] text-[#5C4E41] hover:border-[#3D2F26]/50"
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Exportable Visual Canvas */}
+          <div className="relative mx-auto max-w-[380px]">
+            <div
+              ref={exportRef}
+              className="overflow-hidden rounded-2xl border-2 border-[#3D2F26]/80 bg-[#FAF5EB] p-5 text-[#2F2923] shadow-sm"
+            >
+              {tab === 'free_card' && (
+                <div>
+                  <div className="flex items-center justify-between text-[10px] text-[#6C6156]">
+                    <span>STAGE 0{stage.index} · MOLT SPECIMEN</span>
+                    <span>{formatDateRange(stage)}</span>
+                  </div>
+                  <div
+                    className="relative mt-3 h-36 overflow-hidden rounded-xl border border-[#3D2F26]/30 p-3.5"
+                    style={{
+                      background: `linear-gradient(135deg, ${dominantMeta.moltColor}E6 0%, ${dominantMeta.moltColor}99 58%, #FAF5EB 100%)`,
+                    }}
+                  >
+                    <img
+                      src={`${import.meta.env.BASE_URL}art/card3-molt-teal-swatch.png`}
+                      alt=""
+                      className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-22 mix-blend-multiply"
+                    />
+                    <div className="relative z-10 flex h-full flex-col justify-between">
+                      <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-[#FAF5EB]/90 px-2.5 py-1 text-[11px] font-medium text-[#2F2923]">
+                        <FruitIcon fruitType={stage.dominantFruit} className="h-4 w-4" />
+                        <span>{dominantMeta.name}色泽</span>
+                      </span>
+                      <div>
+                        <p className="font-storybook text-base font-semibold text-[#2F2923]">
+                          {snakeName ? `${snakeName} 的第 ${stage.index} 次蜕皮` : `第 ${stage.index} 阶段蜕皮标本`}
+                        </p>
+                        <p className="text-[11px] text-[#4A3A2D]">
+                          {dominantMeta.mood} · {dominantMeta.moltColor}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Fruit constellation */}
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    {FRUIT_ORDER.map((f) =>
+                      stage.fruitCounts[f] > 0 ? (
+                        <span
+                          key={f}
+                          className="inline-flex items-center gap-1 rounded-full border border-[#3D2F26]/18 bg-[#F3EDE2] px-2.5 py-1 text-[11px] text-[#3D2F26]"
+                        >
+                          <FruitIcon fruitType={f} className="h-4 w-4" />
+                          <span>{FRUIT_META[f].name}</span>
+                          <span className="font-mono text-[10px] text-[#6C6156]">×{stage.fruitCounts[f]}</span>
+                        </span>
+                      ) : null,
+                    )}
+                  </div>
+
+                  {caption.trim() && (
+                    <p className="font-storybook mt-3.5 rounded-xl border border-[#3D2F26]/14 bg-[#F3EDE2]/70 px-3 py-2.5 text-xs leading-relaxed text-[#2F2923]">
+                      「{caption.trim()}」
+                    </p>
+                  )}
+
+                  {renderBrandFooter()}
+                </div>
+              )}
+
+              {tab === 'premium_scroll' && (
+                <div>
+                  <div className="relative overflow-hidden rounded-xl border border-[#3D2F26]/30">
+                    <img
+                      src={`${import.meta.env.BASE_URL}art/card4-keepsake-scroll-art.png`}
+                      alt="精装水彩回忆画卷卷首"
+                      className="h-28 w-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#2F2923]/65 via-transparent to-transparent" />
+                    <div className="absolute right-3 bottom-2.5 left-3 text-[#FAF5EB]">
+                      <p className="text-[10px] tracking-widest opacity-90">
+                        KEEPSAKE SCROLL · STAGE 0{stage.index}
+                      </p>
+                      <p className="font-storybook text-sm font-semibold">
+                        {snakeName ? `${snakeName} · 第 ${stage.index} 阶段精装水彩回忆画卷` : `第 ${stage.index} 阶段精装水彩回忆画卷`}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex items-center justify-between text-[10px] text-[#6C6156]">
+                    <span>主导色泽：{dominantMeta.name}（{dominantMeta.moltColor}）</span>
+                    <span>{formatDateRange(stage)}</span>
+                  </div>
+
+                  {scrollVariant === 'private' ? (
+                    <div className="mt-3 space-y-2.5 border-y border-[#3D2F26]/16 py-3">
+                      {entries.length === 0 ? (
+                        <p className="text-xs text-[#6C6156]">本阶段暂无记录</p>
+                      ) : (
+                        entries.slice(0, 8).map((entry) => (
+                          <div key={entry.id} className="rounded-lg bg-[#F3EDE2]/75 px-3 py-2">
+                            <div className="flex items-center justify-between text-[10px] text-[#6C6156]">
+                              <span>{formatLocalDateTime(entry.createdAt)}</span>
+                              <span className="inline-flex items-center gap-1 text-[#2F2923]">
+                                <FruitIcon fruitType={entry.fruitType} className="h-3.5 w-3.5" />
+                                {FRUIT_META[entry.fruitType].name}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-xs leading-relaxed text-[#2F2923]">{entry.cleanedText}</p>
+                            {entry.reply && (
+                              <p className="font-storybook mt-1 text-[11px] text-[#6C5846]">
+                                小蛇：{entry.reply}
+                              </p>
+                            )}
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  ) : (
+                    <div className="mt-3 rounded-xl border border-[#3D2F26]/16 bg-[#F3EDE2]/65 p-3.5">
+                      <p className="text-[11px] text-[#6C6156]">本阶段收集到的情绪果子</p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {FRUIT_ORDER.map((f) =>
+                          stage.fruitCounts[f] > 0 ? (
+                            <span
+                              key={f}
+                              className="inline-flex items-center gap-1 rounded-full bg-[#FAF5EB] px-2.5 py-1 text-xs"
+                            >
+                              <FruitIcon fruitType={f} className="h-4 w-4" />
+                              {FRUIT_META[f].name} ×{stage.fruitCounts[f]}
+                            </span>
+                          ) : null,
+                        )}
+                      </div>
+                      <p className="font-storybook mt-3 text-xs leading-relaxed text-[#2F2923]">
+                        {caption.trim() || '这一段时光被妥帖装订在纪念册里，随时可以回头看看。'}
+                      </p>
+                    </div>
+                  )}
+
+                  {renderBrandFooter()}
+                </div>
+              )}
+
+              {tab === 'postcards' && (
+                <div>
+                  {postcardTemplate === 'attic' && (
+                    <div>
+                      <div className="overflow-hidden rounded-xl border border-[#3D2F26]/35">
+                        <img
+                          src={`${import.meta.env.BASE_URL}art/bg-attic-day.png`}
+                          alt="复古石砌圆穹顶洞屋明信片"
+                          className="h-52 w-full object-cover object-center"
+                        />
+                      </div>
+                      <div className="mt-3 flex items-center justify-between">
+                        <span className="font-storybook text-sm font-semibold text-[#2F2923]">
+                          洞屋来信 · 第 {stage.index} 阶段
+                        </span>
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#F3EDE2] px-2 py-0.5 text-[10px]">
+                          <FruitIcon fruitType={stage.dominantFruit} className="h-3.5 w-3.5" />
+                          {dominantMeta.name}
+                        </span>
+                      </div>
+                      <p className="font-storybook mt-1.5 text-xs leading-relaxed text-[#5C4E41]">
+                        {caption.trim() || '天窗透进暖光的时候，小蛇在洞屋里替你留着这一季的颜色。'}
+                      </p>
+                    </div>
+                  )}
+
+                  {postcardTemplate === 'journal' && (
+                    <div
+                      className="rounded-xl border border-dashed border-[#3D2F26]/40 p-4"
+                      style={{
+                        backgroundImage:
+                          'radial-gradient(rgba(61,47,38,0.12) 1px, transparent 1px)',
+                        backgroundSize: '14px 14px',
+                      }}
+                    >
+                      <div className="flex items-start justify-between">
+                        <div>
+                          <span className="rounded bg-[#3D2F26] px-1.5 py-0.5 font-mono text-[9px] text-[#FAF5EB]">
+                            POSTCARD · #{stage.index}
+                          </span>
+                          <p className="font-storybook mt-1.5 text-sm font-semibold">
+                            {snakeName || '小蛇'}的手账切片
+                          </p>
+                        </div>
+                        <div className="flex h-12 w-12 items-center justify-center rounded-lg border border-[#3D2F26]/35 bg-[#FAF5EB]">
+                          <FruitIcon fruitType={stage.dominantFruit} className="h-8 w-8" />
+                        </div>
+                      </div>
+                      <p className="mt-3 border-l-2 border-[#B68D65] pl-2.5 text-xs leading-relaxed text-[#3D2F26]">
+                        {caption.trim() || '不评判、不催促，只把真实度过的日子做成邮票。'}
+                      </p>
+                      <p className="mt-3 text-right font-mono text-[10px] text-[#6C6156]">
+                        {formatDateRange(stage)}
+                      </p>
+                    </div>
+                  )}
+
+                  {postcardTemplate === 'swatch' && (
+                    <div>
+                      <div
+                        className="flex h-44 flex-col justify-between rounded-xl border border-[#3D2F26]/25 p-4 text-[#FAF5EB]"
+                        style={{ backgroundColor: dominantMeta.moltColor }}
+                      >
+                        <div className="flex items-center justify-between font-mono text-[10px] opacity-90">
+                          <span>SNACKSNAKE PALETTE</span>
+                          <span>{dominantMeta.moltColor}</span>
+                        </div>
+                        <div>
+                          <p className="font-storybook text-lg font-semibold">{dominantMeta.name}</p>
+                          <p className="text-xs opacity-90">{dominantMeta.mood}</p>
+                        </div>
+                      </div>
+                      {caption.trim() && (
+                        <p className="font-storybook mt-3 text-xs text-[#2F2923]">「{caption.trim()}」</p>
+                      )}
+                    </div>
+                  )}
+
+                  {renderBrandFooter()}
+                </div>
+              )}
+            </div>
+
+            {/* Paywall overlay for locked premium tabs */}
+            {isLocked && (
+              <div className="mt-3 rounded-xl border border-[#B68D65] bg-[#F7ECDA] p-3.5 text-center">
+                <p className="font-storybook text-xs font-semibold text-[#2F2923]">
+                  单阶段精装画卷 & 3 套定制明信片模板（¥9.90）
+                </p>
+                <p className="mt-1 text-[11px] text-[#6C6156]">
+                  通过支付宝付款解锁本阶段高清无水印导出；你的原始记录与免费轻分享卡始终免费。
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onOpenPaywall(stage)}
+                  className="mt-2.5 rounded-xl border border-[#1677FF] bg-[#1677FF] px-4 py-2 text-xs font-medium text-white shadow-xs transition hover:opacity-92"
+                >
+                  ¥9.90 支付宝解锁本阶段
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Footer Action Bar */}
+        <div className="flex items-center justify-between gap-2 border-t border-[#3D2F26]/16 bg-[#EFE4D1]/95 px-5 py-3">
+          <div className="text-[11px] text-[#2A4D50]" role="status">
+            {notice || (isLocked ? '可先预览版式，解锁后导出 PNG' : '使用 html-to-image 2x 高清导出')}
+          </div>
+          {!isLocked ? (
+            <button
+              type="button"
+              disabled={exporting}
+              onClick={() => void handleExportPng()}
+              className="rounded-xl border border-[#3D2F26] bg-[#3D2F26] px-4 py-2 text-xs font-medium text-[#FAF5EB] hover:opacity-90 disabled:opacity-50"
+            >
+              {exporting ? '正在导出 PNG…' : '导出高清 PNG'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onOpenPaywall(stage)}
+              className="rounded-xl border border-[#1677FF] bg-[#1677FF] px-4 py-2 text-xs font-medium text-white hover:opacity-92"
+            >
+              前往支付页（¥9.90）
+            </button>
+          )}
+        </div>
+      </motion.div>
+    </div>
+  );
+}

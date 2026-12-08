@@ -115,7 +115,16 @@ export function WorldStage({
   const [fruitPickerOpen, setFruitPickerOpen] = useState(false);
   const [namingInline, setNamingInline] = useState(false);
   const [nameInput, setNameInput] = useState(snakeName);
-  const [loftSpot, setLoftSpot] = useState<'rug' | 'loft'>('rug');
+  const [loftSpot, setLoftSpot] = useState<'rug' | 'loft' | 'terrace'>('rug');
+  const [yardSpot, setYardSpot] = useState<'courtyard' | 'bench' | 'bridge'>('courtyard');
+  const [yardPanHintVisible, setYardPanHintVisible] = useState(true);
+  const yardScrollerRef = useRef<HTMLDivElement | null>(null);
+  const dragPanRef = useRef<{ active: boolean; startX: number; startScrollLeft: number; moved: boolean }>({
+    active: false,
+    startX: 0,
+    startScrollLeft: 0,
+    moved: false,
+  });
   const replyCardRef = useRef<HTMLDivElement | null>(null);
   const fruitPickerRef = useRef<HTMLDivElement | null>(null);
 
@@ -123,7 +132,21 @@ export function WorldStage({
     if (scene !== 'attic' || isRecording || isResponding || isComposing || latestReply) {
       setLoftSpot('rug');
     }
+    if (scene !== 'yard' || isRecording || isResponding || isComposing || latestReply) {
+      setYardSpot('courtyard');
+    }
   }, [scene, isRecording, isResponding, isComposing, latestReply]);
+
+  useEffect(() => {
+    if (scene !== 'yard') return;
+    const el = yardScrollerRef.current;
+    if (!el) return;
+    // Center the 200%-wide Hobbiton exterior panorama on the round door & stone courtyard
+    const frame = window.requestAnimationFrame(() => {
+      el.scrollLeft = Math.max(0, (el.scrollWidth - el.clientWidth) / 2);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [scene]);
 
   useEffect(() => {
     if (latestReply) {
@@ -161,6 +184,8 @@ export function WorldStage({
 
   const dockExpanded = isComposing || isRecording;
   const isSnakeOnLoft = scene === 'attic' && loftSpot === 'loft' && posture === 'idle';
+  const isSnakeOnTerrace = scene === 'attic' && loftSpot === 'terrace' && posture === 'idle';
+  const isWarmDuskMood = scene === 'attic' && (isRecording || isResponding || Boolean(latestReply));
 
   return (
     <div className="flex w-full flex-col gap-2.5">
@@ -175,24 +200,182 @@ export function WorldStage({
         aria-label={scene === 'attic' ? '室内半地穴弧顶 Loft 洞屋场景' : '室外山丘苹果树小院场景'}
       >
         <div className="relative h-full w-full overflow-hidden bg-[#FAF5EB]">
-          {/* Full-clarity character-free watercolor background */}
-          <AnimatePresence mode="wait">
-            <motion.img
-              key={scene}
-              src={
-                scene === 'attic'
-                  ? `${import.meta.env.BASE_URL}art/bg-attic-day.png`
-                  : `${import.meta.env.BASE_URL}art/bg-yard-hill.png`
-              }
-              alt={scene === 'attic' ? '手绘室内半地穴弧顶 Loft 洞屋底图' : '手绘室外山丘苹果树小院底图'}
-              initial={{ opacity: 0.2 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0.2 }}
-              transition={{ duration: 0.24, ease: 'easeOut' }}
-              className="absolute inset-0 h-full w-full select-none object-cover"
-              draggable={false}
-            />
-          </AnimatePresence>
+          {/* Scene Background + Scene-Bound Interactive Layer */}
+          {scene === 'attic' ? (
+            <AnimatePresence mode="wait">
+              <motion.img
+                key="attic"
+                src={`${import.meta.env.BASE_URL}art/bg-attic-day.png`}
+                alt="手绘室内半地穴弧顶 Loft 洞屋底图"
+                initial={{ opacity: 0.2 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0.2 }}
+                transition={{ duration: 0.24, ease: 'easeOut' }}
+                className="absolute inset-0 h-full w-full select-none object-cover"
+                draggable={false}
+              />
+            </AnimatePresence>
+          ) : (
+            /* Wide 3:2 Hobbiton Exterior Panorama — single-finger touch / mouse drag horizontal panning */
+            <div
+              ref={yardScrollerRef}
+              onScroll={() => {
+                if (yardPanHintVisible) setYardPanHintVisible(false);
+              }}
+              onPointerDown={(e) => {
+                if (e.pointerType !== 'mouse' || e.button !== 0) return;
+                const el = yardScrollerRef.current;
+                if (!el) return;
+                dragPanRef.current = {
+                  active: true,
+                  startX: e.clientX,
+                  startScrollLeft: el.scrollLeft,
+                  moved: false,
+                };
+              }}
+              onPointerMove={(e) => {
+                if (!dragPanRef.current.active) return;
+                const el = yardScrollerRef.current;
+                if (!el) return;
+                const dx = e.clientX - dragPanRef.current.startX;
+                if (Math.abs(dx) > 6) dragPanRef.current.moved = true;
+                el.scrollLeft = dragPanRef.current.startScrollLeft - dx;
+              }}
+              onPointerUp={() => {
+                dragPanRef.current.active = false;
+              }}
+              onPointerLeave={() => {
+                dragPanRef.current.active = false;
+              }}
+              className="absolute inset-0 h-full w-full cursor-grab overflow-x-auto overflow-y-hidden touch-pan-x active:cursor-grabbing [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              aria-label="可左右滑动浏览的室外霍比屯苹果树小院全景"
+            >
+              <div className="relative h-full w-[200%] select-none">
+                <motion.img
+                  key="yard"
+                  src={`${import.meta.env.BASE_URL}art/bg-yard-hill.jpg`}
+                  alt="手绘室外霍比屯半地穴圆门山丘与苹果树小院全景"
+                  initial={{ opacity: 0.2 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ duration: 0.24, ease: 'easeOut' }}
+                  className="h-full w-full select-none object-cover"
+                  draggable={false}
+                />
+
+                {/* Exterior Hobbiton Round Wooden Door (x=43.5..56%, y=38.5..56%) -> Step back into attic */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (dragPanRef.current.moved) return;
+                    onSceneChange('attic');
+                  }}
+                  className="group absolute top-[38.5%] left-[43.5%] z-10 h-[17.5%] w-[12.5%] min-h-[44px] min-w-[44px] cursor-pointer rounded-full transition hover:bg-[#FAF5EB]/14 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3D2F26]"
+                  aria-label="推开山丘圆木门回到室内洞屋"
+                >
+                  <span className="pointer-events-none absolute -bottom-2 left-1/2 -translate-x-1/2 rounded-md border border-[#3D2F26]/60 bg-[#FAF2E4]/95 px-2 py-0.5 text-[10px] font-medium whitespace-nowrap text-[#3D2F26] opacity-0 shadow-2xs transition group-hover:opacity-100 group-focus-visible:opacity-100">
+                    推门回洞屋
+                  </span>
+                </button>
+
+                {/* Courtyard Wooden Bench (x=60..69.5%, y=48..57%) -> Invite snake to sit by the bench */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (dragPanRef.current.moved) return;
+                    setYardSpot((spot) => (spot === 'bench' ? 'courtyard' : 'bench'));
+                  }}
+                  className="group absolute top-[48%] left-[60%] z-10 h-[9.5%] w-[9.5%] min-h-[36px] min-w-[36px] cursor-pointer rounded-xl transition hover:bg-[#FAF5EB]/12 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3D2F26]"
+                  aria-label={yardSpot === 'bench' ? '唤小蛇回到圆门前石板地' : '让小蛇去木长椅旁晒太阳'}
+                >
+                  <span className="pointer-events-none absolute -bottom-2 left-1/2 -translate-x-1/2 rounded-md border border-[#3D2F26]/55 bg-[#FAF5EB]/94 px-1.5 py-0.5 text-[10px] whitespace-nowrap text-[#523B26] opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">
+                    {yardSpot === 'bench' ? '回石板小院' : '去长椅晒太阳'}
+                  </span>
+                </button>
+
+                {/* Arched Stone Bridge over Stream (x=70..92%, y=69..87%) -> Invite snake near the bridge */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (dragPanRef.current.moved) return;
+                    setYardSpot((spot) => (spot === 'bridge' ? 'courtyard' : 'bridge'));
+                  }}
+                  className="group absolute top-[69%] left-[70%] z-10 h-[18%] w-[22%] min-h-[44px] min-w-[44px] cursor-pointer rounded-2xl transition hover:bg-[#FAF5EB]/12 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3D2F26]"
+                  aria-label={yardSpot === 'bridge' ? '唤小蛇回到圆门前石板地' : '让小蛇去小溪石拱桥边听水声'}
+                >
+                  <span className="pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2 rounded-md border border-[#3D2F26]/55 bg-[#FAF5EB]/94 px-1.5 py-0.5 text-[10px] whitespace-nowrap text-[#523B26] opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">
+                    {yardSpot === 'bridge' ? '回石板小院' : '去石桥听水声'}
+                  </span>
+                </button>
+
+                {/* Yard Companion Snake Anchor — moves naturally with the wide panorama */}
+                <div
+                  className={`pointer-events-none absolute z-20 -translate-x-1/2 transition-[left,bottom] duration-300 ease-out ${
+                    yardSpot === 'bench'
+                      ? 'bottom-[42%] left-[64.5%]'
+                      : yardSpot === 'bridge'
+                        ? 'bottom-[20%] left-[80%]'
+                        : 'bottom-[34%] left-[49.5%]'
+                  }`}
+                >
+                  <div className="relative flex justify-center">
+                    <AnimatePresence>
+                      {latestReply && !latestReply.isCrisis && (
+                        <motion.div
+                          key={`yard-drop-${latestReply.entryId}-${displayedFruit}`}
+                          initial={{ y: -22, opacity: 0, scale: 0.72 }}
+                          animate={{ y: 0, opacity: 1, scale: 1 }}
+                          exit={{ opacity: 0, scale: 0.8 }}
+                          transition={{ type: 'spring', stiffness: 260, damping: 20 }}
+                          className="pointer-events-none absolute bottom-[6%] left-[74%] z-30 h-9 w-9 sm:h-10 sm:w-10"
+                          aria-hidden="true"
+                        >
+                          <FruitIcon fruitType={displayedFruit} className="relative z-10 h-full w-full" />
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                    <div className="pointer-events-auto">
+                      <SnakeCharacter
+                        fruitType={activeSnakeFruit}
+                        posture={posture}
+                        name={snakeName}
+                        sizeClassName={
+                          yardSpot === 'bench'
+                            ? 'w-[76px] sm:w-[86px]'
+                            : 'w-[96px] sm:w-[112px]'
+                        }
+                        onClick={() => {
+                          if (dragPanRef.current.moved) return;
+                          if (yardSpot !== 'courtyard') setYardSpot('courtyard');
+                          onTapSnake();
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Quiet horizontal pan hint for exterior panorama (auto-fades on first scroll) */}
+          {scene === 'yard' && yardPanHintVisible && !isRecording && !isResponding && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-2.5 z-20 flex justify-center">
+              <span className="rounded-full border border-[#3D2F26]/35 bg-[#FAF5EB]/88 px-2.5 py-0.5 text-[10px] text-[#523B26] shadow-2xs">
+                ← 左右滑动浏览小院与小溪 →
+              </span>
+            </div>
+          )}
+
+          {/* Subtle CSS warm-dusk / rain-lamp atmosphere overlay during listening or reply */}
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-0 z-[5] transition-opacity duration-500 ${
+              isWarmDuskMood ? 'opacity-100' : 'opacity-0'
+            }`}
+            style={{
+              background:
+                'radial-gradient(circle at 50% 42%, rgba(255, 224, 178, 0.08) 0%, rgba(45, 31, 22, 0.28) 100%)',
+            }}
+          />
 
           {/* Top-left Hand-Cut Timber Door / Window Scene Switcher */}
           <div className="absolute top-2 left-2 z-20">
@@ -296,72 +479,66 @@ export function WorldStage({
             </div>
           )}
 
-          {/* Hobbiton Loft Direct Interactive Props: Loft Quilt Nook, Left Bookshelf, Center Round Door & Right Arcade Cabinet */}
+          {/* Hobbiton Stone-Dome Master v5 Direct Interactive Hotspots */}
           {scene === 'attic' && (
             <>
-              {/* Upper-left Loft Quilt Nook — lets user invite the snake up to nap on the sunlit loft */}
+              {/* Upper-left Loft Quilt Nook (x=4..52%, y=22..34%) — invite the snake up to nap on the loft */}
               <button
                 type="button"
                 onClick={() => setLoftSpot((spot) => (spot === 'loft' ? 'rug' : 'loft'))}
-                className="group absolute top-[27%] left-[2%] z-10 h-[14%] w-[32%] min-h-[40px] cursor-pointer rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3D2F26]"
-                aria-label={isSnakeOnLoft ? '唤小蛇回到楼下地毯' : '让小蛇爬上 Loft 暖垫打盹'}
+                className="group absolute top-[22%] left-[4%] z-10 h-[12%] w-[48%] min-h-[40px] cursor-pointer rounded-2xl transition hover:bg-[#FAF5EB]/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3D2F26]"
+                aria-label={isSnakeOnLoft ? '唤小蛇回到楼下石板地' : '让小蛇爬上 Loft 暖垫打盹'}
               >
-                <span className="pointer-events-none absolute -bottom-2 left-2 rounded-md border border-[#3D2F26]/55 bg-[#FAF5EB]/94 px-1.5 py-0.5 text-[10px] whitespace-nowrap text-[#523B26] opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">
-                  {isSnakeOnLoft ? '回楼下地毯' : '上 Loft 晒太阳'}
+                <span className="pointer-events-none absolute -bottom-2 left-3 rounded-md border border-[#3D2F26]/55 bg-[#FAF5EB]/94 px-1.5 py-0.5 text-[10px] whitespace-nowrap text-[#523B26] opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">
+                  {isSnakeOnLoft ? '回楼下石板地' : '上 Loft 晒太阳'}
                 </span>
               </button>
 
-              {/* Left Ground-Floor Keepsake Bookshelf Hit Area (aligned to x=5..29%, y=51..68%) */}
-              <button
-                type="button"
-                onClick={onOpenAlbum}
-                className="group absolute top-[49%] left-[4%] z-10 h-[20%] w-[26%] min-h-[44px] min-w-[44px] cursor-pointer rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3D2F26]"
-                aria-label="点击木架上的红布蜕皮纪念册"
-              >
-                <span className="pointer-events-none absolute -bottom-1 left-1 rounded-md border border-[#3D2F26]/55 bg-[#FAF5EB]/94 px-1.5 py-0.5 text-[10px] whitespace-nowrap text-[#523B26] opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">
-                  翻开纪念册
-                </span>
-              </button>
-
-              {/* Center-Back Hobbiton Round Wooden Door Hit Area (aligned to x=41..65%, y=37..56%) — click door to step out into the yard */}
+              {/* Center-left Hobbiton Green Round Door (x=21..41%, y=40..56%) — step out into the yard */}
               <button
                 type="button"
                 onClick={() => onSceneChange('yard')}
-                className="group absolute top-[37%] left-[41%] z-10 h-[20%] w-[24%] min-h-[44px] min-w-[44px] cursor-pointer rounded-full transition hover:bg-[#FAF5EB]/14 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3D2F26]"
-                aria-label="推开圆木门走出室外小院"
+                className="group absolute top-[40%] left-[21%] z-10 h-[16%] w-[20%] min-h-[44px] min-w-[44px] cursor-pointer rounded-full transition hover:bg-[#FAF5EB]/14 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3D2F26]"
+                aria-label="推开绿色圆木门走出室外小院"
               >
                 <span className="pointer-events-none absolute -bottom-2 left-1/2 -translate-x-1/2 rounded-md border border-[#3D2F26]/60 bg-[#FAF2E4]/95 px-2 py-0.5 text-[10px] font-medium whitespace-nowrap text-[#3D2F26] opacity-0 shadow-2xs transition group-hover:opacity-100 group-focus-visible:opacity-100">
                   推门去小院
                 </span>
               </button>
 
-              {/* Separate layered hand-painted honey-oak vintage arcade cabinet in right corner (Hobbit-scale) */}
+              {/* Upper-right PHOTO ALBUM Wall Shelf (x=83..96%, y=39..50%) — open Keepsake Album */}
+              <button
+                type="button"
+                onClick={onOpenAlbum}
+                className="group absolute top-[39%] left-[83%] z-10 h-[11%] w-[13%] min-h-[44px] min-w-[44px] cursor-pointer rounded-xl transition hover:bg-[#FAF5EB]/14 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3D2F26]"
+                aria-label="点击右侧壁架上的蜕皮纪念册（PHOTO ALBUM）"
+              >
+                <span className="pointer-events-none absolute -bottom-2 right-0 rounded-md border border-[#3D2F26]/55 bg-[#FAF5EB]/94 px-1.5 py-0.5 text-[10px] whitespace-nowrap text-[#523B26] opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">
+                  翻开纪念册
+                </span>
+              </button>
+
+              {/* Mid-right Oval Cushion Stone Terrace (x=72..94%, y=47..55%) — 3rd snake resting spot */}
+              <button
+                type="button"
+                onClick={() => setLoftSpot((spot) => (spot === 'terrace' ? 'rug' : 'terrace'))}
+                className="group absolute top-[47%] left-[72%] z-10 h-[8%] w-[22%] min-h-[36px] cursor-pointer rounded-2xl transition hover:bg-[#FAF5EB]/12 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3D2F26]"
+                aria-label={isSnakeOnTerrace ? '唤小蛇回到楼下石板地' : '让小蛇趴到椭圆软垫石台歇息'}
+              >
+                <span className="pointer-events-none absolute -bottom-2 right-1 rounded-md border border-[#3D2F26]/55 bg-[#FAF5EB]/94 px-1.5 py-0.5 text-[10px] whitespace-nowrap text-[#523B26] opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">
+                  {isSnakeOnTerrace ? '回楼下石板地' : '去软垫石台歇会'}
+                </span>
+              </button>
+
+              {/* Lower-right Sunken Retro Arcade Alcove (x=67..92%, y=55..76%) — baked into master v5 */}
               <button
                 type="button"
                 onClick={onOpenArcade}
-                className="group absolute right-[4.5%] bottom-[27%] z-10 w-[21%] min-w-[58px] max-w-[92px] cursor-pointer rounded-2xl transition-transform duration-200 hover:-translate-y-1 hover:scale-[1.02] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3D2F26]"
-                aria-label="走近复古落地游戏机玩 Nokia 6230 贪吃蛇"
+                className="group absolute top-[55%] left-[67%] z-10 h-[21%] w-[25%] min-h-[54px] min-w-[54px] cursor-pointer rounded-2xl transition hover:bg-[#FAF5EB]/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3D2F26]"
+                aria-label="走近下沉壁龛里的复古街机玩 Nokia 6230 贪吃蛇"
               >
-                <div className="relative w-full">
-                  {/* Tight foot-contact shadow pinned directly under the cabinet base */}
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute bottom-[0.5%] left-1/2 h-[7%] w-[82%] -translate-x-1/2 rounded-full mix-blend-multiply"
-                    style={{
-                      background:
-                        'radial-gradient(ellipse at center, rgba(61, 47, 38, 0.44) 0%, rgba(61, 47, 38, 0.16) 58%, transparent 78%)',
-                    }}
-                  />
-                  <img
-                    src={`${import.meta.env.BASE_URL}art/prop-arcade-cabinet.png`}
-                    alt="水彩手绘复古落地游戏机"
-                    draggable={false}
-                    className="relative z-10 w-full select-none object-contain"
-                  />
-                </div>
-                {/* Quiet brass-wood maker's plate tucked flush below cabinet feet */}
                 <span
-                  className={`relative z-20 -mt-1.5 inline-block rounded-[5px] border border-[#5A402A]/55 bg-[#EFE0C4]/92 font-medium whitespace-nowrap text-[#4A3524] transition group-hover:bg-[#E5CEAA] ${
+                  className={`pointer-events-none absolute -bottom-2 left-1/2 -translate-x-1/2 rounded-[5px] border border-[#5A402A]/60 bg-[#EFE0C4]/94 font-medium whitespace-nowrap text-[#4A3524] shadow-2xs transition group-hover:bg-[#E5CEAA] ${
                     dockExpanded ? 'px-1.5 py-0.5 text-[8.5px]' : 'px-1.5 py-0.5 text-[9.5px]'
                   }`}
                 >
@@ -371,61 +548,63 @@ export function WorldStage({
             </>
           )}
 
-          {/* Scene-aware Companion Snake Anchor (rug center / Loft quilt nook / yard sunlit clearing) */}
-          <div
-            className={`pointer-events-none absolute z-20 flex w-full -translate-x-1/2 justify-center transition-[left,bottom] duration-300 ease-out ${
-              isSnakeOnLoft
-                ? 'bottom-[64.5%] left-[18.5%]'
-                : scene === 'attic'
-                  ? 'bottom-[13%] left-[49%]'
-                  : 'bottom-[14.5%] left-1/2'
-            }`}
-          >
-            <div className="relative flex w-full justify-center">
-              {/* Hand-painted transparent emotion fruit resting naturally beside the coil */}
-              <AnimatePresence>
-                {latestReply && !latestReply.isCrisis && (
-                  <motion.div
-                    key={`drop-${latestReply.entryId}-${displayedFruit}`}
-                    initial={{ y: -22, opacity: 0, scale: 0.72 }}
-                    animate={{ y: 0, opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.8 }}
-                    transition={{ type: 'spring', stiffness: 260, damping: 20 }}
-                    className="pointer-events-none absolute bottom-[6%] left-[68%] z-30 h-9 w-9 sm:h-10 sm:w-10"
-                    aria-hidden="true"
-                  >
-                    <div
-                      className="absolute bottom-[4%] left-1/2 h-[22%] w-[72%] -translate-x-1/2 rounded-full mix-blend-multiply"
-                      style={{
-                        background:
-                          'radial-gradient(ellipse at center, rgba(61, 47, 38, 0.32) 0%, transparent 74%)',
-                      }}
-                    />
-                    <FruitIcon fruitType={displayedFruit} className="relative z-10 h-full w-full" />
-                  </motion.div>
-                )}
-              </AnimatePresence>
+          {/* Attic Companion Snake Anchor (flagstone clearing / Loft / oval cushion terrace) */}
+          {scene === 'attic' && (
+            <div
+              className={`pointer-events-none absolute z-20 flex w-full -translate-x-1/2 justify-center transition-[left,bottom] duration-300 ease-out ${
+                isSnakeOnLoft
+                  ? 'bottom-[67%] left-[34%]'
+                  : isSnakeOnTerrace
+                    ? 'bottom-[46%] left-[82%]'
+                    : 'bottom-[7.5%] left-[52%]'
+              }`}
+            >
+              <div className="relative flex w-full justify-center">
+                {/* Hand-painted transparent emotion fruit resting naturally beside the coil */}
+                <AnimatePresence>
+                  {latestReply && !latestReply.isCrisis && (
+                    <motion.div
+                      key={`drop-${latestReply.entryId}-${displayedFruit}`}
+                      initial={{ y: -22, opacity: 0, scale: 0.72 }}
+                      animate={{ y: 0, opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.8 }}
+                      transition={{ type: 'spring', stiffness: 260, damping: 20 }}
+                      className="pointer-events-none absolute bottom-[6%] left-[68%] z-30 h-9 w-9 sm:h-10 sm:w-10"
+                      aria-hidden="true"
+                    >
+                      <div
+                        className="absolute bottom-[4%] left-1/2 h-[22%] w-[72%] -translate-x-1/2 rounded-full mix-blend-multiply"
+                        style={{
+                          background:
+                            'radial-gradient(ellipse at center, rgba(61, 47, 38, 0.32) 0%, transparent 74%)',
+                        }}
+                      />
+                      <FruitIcon fruitType={displayedFruit} className="relative z-10 h-full w-full" />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
 
-              <div className="pointer-events-auto flex w-full justify-center">
-                <SnakeCharacter
-                  fruitType={activeSnakeFruit}
-                  posture={posture}
-                  name={snakeName}
-                  sizeClassName={
-                    isSnakeOnLoft
-                      ? 'w-[17%] min-w-[52px] max-w-[74px]'
-                      : 'w-[36%] min-w-[88px] max-w-[164px]'
-                  }
-                  onClick={() => {
-                    if (isSnakeOnLoft) {
-                      setLoftSpot('rug');
+                <div className="pointer-events-auto flex w-full justify-center">
+                  <SnakeCharacter
+                    fruitType={activeSnakeFruit}
+                    posture={posture}
+                    name={snakeName}
+                    sizeClassName={
+                      isSnakeOnLoft || isSnakeOnTerrace
+                        ? 'w-[17%] min-w-[48px] max-w-[68px]'
+                        : 'w-[32%] min-w-[82px] max-w-[144px]'
                     }
-                    onTapSnake();
-                  }}
-                />
+                    onClick={() => {
+                      if (isSnakeOnLoft || isSnakeOnTerrace) {
+                        setLoftSpot('rug');
+                      }
+                      onTapSnake();
+                    }}
+                  />
+                </div>
               </div>
             </div>
-          </div>
+          )}
 
           {/* Show transient listening/responding cue ONLY during active listening — zero idle pill clutter */}
           <AnimatePresence>

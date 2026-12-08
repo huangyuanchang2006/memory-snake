@@ -19,6 +19,7 @@ interface PersistedWorldState {
   entries: JournalEntry[];
   stages: MoltStage[];
   activeStageId: string;
+  monthlyPassInterested?: boolean;
 }
 
 function createDefaultState(): PersistedWorldState {
@@ -56,6 +57,7 @@ function loadWorldState(): PersistedWorldState {
       entries: parsed.entries,
       stages: reconcileStages(parsed.stages, parsed.entries),
       activeStageId,
+      monthlyPassInterested: Boolean(parsed.monthlyPassInterested),
     };
   } catch {
     return createDefaultState();
@@ -257,6 +259,21 @@ export function useSnakeStore() {
     setLatestMoltNotice(null);
   }, []);
 
+  const unlockStageScroll = useCallback((stageId: string, orderNo: string) => {
+    setState((prev) => ({
+      ...prev,
+      stages: prev.stages.map((stage) =>
+        stage.id === stageId
+          ? { ...stage, premiumScrollUnlocked: true, unlockedOrderNo: orderNo }
+          : stage,
+      ),
+    }));
+  }, []);
+
+  const registerMonthlyInterest = useCallback(() => {
+    setState((prev) => ({ ...prev, monthlyPassInterested: true }));
+  }, []);
+
   const activeStage = state.stages.find((s) => s.id === state.activeStageId) ?? state.stages[0];
   const activeStageEntryCount = state.entries.filter((e) => e.stageId === state.activeStageId).length;
   const activeSnakeFruit = getActiveSnakeFruit(state.stages, state.activeStageId);
@@ -279,5 +296,7 @@ export function useSnakeStore() {
     loadSyntheticDemoPack,
     triggerDemoMoltNow,
     dismissMoltNotice,
+    unlockStageScroll,
+    registerMonthlyInterest,
   };
 }

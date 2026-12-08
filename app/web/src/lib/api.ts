@@ -164,3 +164,56 @@ export async function requestAudioTranscription(
   const data = (await res.json()) as { rawText?: string };
   return { ok: true, rawText: (data.rawText || '').trim() };
 }
+
+export interface CreateOrderResponse {
+  outTradeNo: string;
+  formHtml: string;
+  totalAmount: string;
+  subject: string;
+}
+
+export interface QueryOrderResponse {
+  order: {
+    outTradeNo: string;
+    stageId: string;
+    sku: 'stage_keepsake_scroll';
+    totalAmount: string;
+    subject: string;
+    status: 'CREATED' | 'PAID' | 'CLOSED' | 'REFUNDED';
+    alipayTradeNo?: string;
+    createdAt: string;
+    paidAt?: string;
+  };
+  tradeStatus: string;
+  unlocked: boolean;
+}
+
+export async function createAlipayOrder(payload: {
+  stageId: string;
+  stageIndex: number;
+  sku: 'stage_keepsake_scroll';
+}): Promise<CreateOrderResponse> {
+  const res = await fetch('/api/pay/create', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const body = (await res.json().catch(() => null)) as
+    | (CreateOrderResponse & { message?: string })
+    | null;
+  if (!res.ok || !body?.formHtml) {
+    throw new Error(body?.message || `创建支付宝订单失败（HTTP ${res.status}）`);
+  }
+  return body;
+}
+
+export async function queryAlipayOrder(outTradeNo: string): Promise<QueryOrderResponse> {
+  const res = await fetch(`/api/pay/query/${encodeURIComponent(outTradeNo)}`);
+  const body = (await res.json().catch(() => null)) as
+    | (QueryOrderResponse & { message?: string })
+    | null;
+  if (!res.ok || !body?.order) {
+    throw new Error(body?.message || `查询订单状态失败（HTTP ${res.status}）`);
+  }
+  return body;
+}

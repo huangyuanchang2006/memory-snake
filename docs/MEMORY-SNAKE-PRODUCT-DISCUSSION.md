@@ -482,3 +482,104 @@
   1. **用固定副标补回「蜕皮留痕」心智**：在首页与分享卡底栏配一句克制短句（如「喂它一颗今日情绪，蜕下一段温柔时光」或「吃下此刻情绪，留住每次蜕皮」），避免被定型为纯解压小游戏、弱化 ¥9.9 精装水彩回忆画卷的价值锚点。
   2. **Logo 排版刻意克制**：英文 `SnackSnake` 须采用绘本细衬线或暖褐手写墨水字（`#3D2F26`），压住 `Snack` 自带的快消活泼零食感，对齐 `VISUAL-SPEC.md` 的安静冷压水彩纸与深夜倾诉氛围。
   3. **未来纯英文出海不裸奔**：脱离中文「情绪」二字后，`SnackSnake` 易被英文用户误判为美食/休闲贪吃蛇手游，英文版须搭配品类副标（例如 `SnackSnake — Mood & Molt Journal`）。
+ 
+## 2026-12-08：视觉历史清零与纯文本空间重启
+
+### 用户明确要求（本轮优先，取代旧结构稿工作流）
+- 旧草图、线稿、白模及参考图均作废，不作为生成输入；本次仅使用文字，未删除历史文件。
+- 9:16 竖屏 2D 小蛇交互箱庭，高位斜俯视、全画面清晰；整洁浅暖天然石砌圆穹顶、封闭采光天窗、木梁、后墙圆木门与圆窗。
+- 上层为悬挑木质 Loft；右侧沿弧墙设置连续实心圆润石坡道，禁止陡梯与方折台阶。
+- 右墙深拱壁龛平地嵌入米白/暗红复古街机，具灯箱、内凹绿屏 CRT、摇杆台、投币门，并配 Nokia 与 Walkman。
+- 中心为地毯、弧形沙发/软垫、低木桌；桌面与地面整洁，留足小蛇通路。禁止泥土脏洞、电影平视、背景虚化、硬线稿或正交白模前置。空间未满意前仅整张重生成，不做局部微调。
+
+### 助手执行与建议（尚未经用户确认母版）
+- 内置图片工具纯文本抽取四版，未传入任何图片；首批视角偏低，部分画幅未遵守 9:16，因此补抽一版以强调从穹顶外上方俯视完整剖面。
+- 五版归档至 `assets/design/2026-12-08-spatial-reset/` 并放入 Cowart；助手推荐第 5 版为母版候选，其完整穹顶、连续右墙坡道和落地街机壁龛最清楚，但多出了底部外立面，仍待用户评判。不可将推荐写成用户已批准。
+
+### 英文核心提示词（70 词）
+> 9:16 2D snake habitat, high-angle three-quarter cutaway, deep focus. Clean warm Bag End stone dome, sealed skylight, timber beams, rear round door/windows, cantilevered wooden loft above. Solid rounded gently sloping stone ramp spirals along right wall, no stairs. Deep arched right-wall niche houses cream/burgundy retro arcade: glowing marquee, recessed green CRT, joystick, coin door; Nokia, Walkman nearby. Central rug, curved cushions, low table, clear snake paths. No grime, blur, linework.
+
+### 补抽提示词
+> 9:16 portrait 2D snake-game dollhouse, camera outside ABOVE dome looking DOWN 45 degrees, complete miniature cutaway visible, deep focus. Bag End warm clean stone dome, glazed skylight, wooden beams, round rear door/windows. Cantilevered wooden loft. Continuous solid rounded stone ramp gently spirals up RIGHT wall. Ground-level deep arched wall niche: cream/burgundy arcade, marquee, green CRT, joystick, coin door; Nokia/Walkman. Central rug, curved sofa, low table, open paths. No stairs/grime/blur.
+
+
+## 2026-12-08：用户授权对第 4 版进行四项定向结构修改
+
+### 用户明确要求（本轮覆盖此前仅整张重生成与无台阶要求）
+- 以 `composition-04.png` 为唯一编辑参考，严格保留穹顶、绿圆门、左书架、弧形沙发、茶几、街机机身、Nokia、Walkman、树皮隧道与温馨插画风格。
+- 红金植物纹矩形地毯改为圆形或椭圆形编织地毯。
+- 右侧同一盘旋路径的光滑石坡道改为宽、缓、低起步石阶。
+- 仅移除上层连接口阻挡通行的木栏，让石阶与木 Loft 地板无障碍衔接。
+- 街机上方、石阶下方增加坚实水平石平台和小软垫；平台上方增加小木壁架，仅摆一本正面可辨认的直立硬壳相册作为交互道具。
+
+### 助手执行（生成版本，尚待用户审阅）
+- 使用内置图片编辑工具，以用户原图为参考生成四项修改；保留原图，并将新版本放入 Cowart 原图旁的空白位置。
+- 归档：`assets/design/2026-12-08-spatial-reset/composition-04-refined-20261208.png`。新图具圆织毯、连续石阶、开放 Loft 连接口、石台软垫与独立壁架相册。
+
+
+## 2026-12-08：平台连通、Loft 透视与街机壁龛下沉修订
+
+### 用户明确要求
+- 软垫石平台必须合理连入楼梯，楼梯可收窄，所有平台高差和空间关系应合理。
+- 修复石阶接木 Loft 处（图中 x63.4%、y28.9%）的怪异衔接及透视。
+- 街机壁龛整体下沉，以三级石阶连接主地面。
+
+### 助手执行与判断（待用户审阅）
+- 基于用户提供的上一版进行图片再生成，收窄曲线楼梯，重做平台入口和顶部石木连接。
+- 前两次生成将下沉误读为抬高台座，未采用；第三次改为左侧三级台阶向右下方进入壁龛，以低位平地和挡土侧墙表达下沉。
+- 最终候选归档为 `assets/design/2026-12-08-spatial-reset/composition-04-connected-sunken-v2.png`，新增放入 Cowart，保留之前版本；未宣称用户已批准。
+
+
+## 2026-12-08：复古小物件改为随意错落摆放
+
+### 用户明确要求
+- 仅调整街机右侧的小型 retro 物件（图中 x92.8%、y64.4%），摆放更杂乱自然，不再全部正面朝向用户。
+
+### 助手执行（待用户审阅）
+- 以最新下沉壁龛版本为参考进行局部图片编辑：手机斜靠，Walkman 以斜角平放，耳机与线材随意搭放，保留空间布局。
+- 新图归档为 `assets/design/2026-12-08-spatial-reset/composition-04-retro-casual-v3.png`，新增到 Cowart 前版右侧，原版本保留。
+
+
+## 2026-12-08：五项局部细节与复古储物角修订
+
+### 用户明确要求
+- 修复楼梯与软垫平台连接处的小细节；坐垫改为椭圆形布质坐垫。
+- 下沉壁龛一圈石边的曲线过于 AI 化，需要更自然合理的构造。
+- 街机旁增加杂乱的小柜子/储物柜和适合 retro arcade 的杂物，允许半开柜门和不同朝向。
+- 修复地毯边缘被生硬截断的观感。
+
+### 助手解释与执行（待用户审阅）
+- 用户原文“小鬼子”依储物柜上下文按“小柜子”理解，已在执行前说明；此为助手语义判断。
+- 生成 v4：清理踏步/平台交界、换低矮椭圆织物坐垫；石边改为有明确接缝的分段折线铺砌；新增半开木储物柜、磁带、线材、铁盒等错落复古杂物；缩小地毯并左移，完整圆弧包边与台阶之间留出石地面。
+- 归档 `assets/design/2026-12-08-spatial-reset/composition-04-detail-refinements-v4.png`，新增到 Cowart 前版右侧，原图保留。
+
+
+## 2026-12-08：圆润石边、齿状矮护墙与新增复古壁龛
+
+### 用户明确要求
+- 下沉区边框的棱角减弱，改为更柔和的石边。
+- 坐垫平台临空侧增加温馨、略不规则且带齿状起伏的低石护墙。
+- 街机左侧墙内新增壁龛，杂乱摆放收音机、废弃游戏卡带和 retro 游戏手柄。
+
+### 助手执行（待用户审阅）
+- 基于 v4 用内置图片编辑生成 v5：圆角磨损石块边框、错落低护墙、内嵌收音机/卡带/手柄壁龛，保留主场景和原版。
+- 归档 `assets/design/2026-12-08-spatial-reset/composition-04-soft-stone-retro-niche-v5.png`，新增到 Cowart 前版右侧。
+
+
+## 2026-12-08：锁定室内场景母版（v5）、品牌改名与 PAYATHON 12 月 9 日冲刺范围
+
+### 用户明确拍板（经 `grill-me` 访谈逐项确认，详情见 `notes/2026-12-08-memory-snake-plan-grill.md`）
+1. **室内场景母版定稿**：正式采用 `composition-04-soft-stone-retro-niche-v5.png`（1086×1448 无损版）作为室内母版，归档至 `assets/design/bg-attic-day-master.png` 并同步替换 `app/web/public/art/bg-attic-day.png`。
+2. **交付目标与死线**：死守 **2026-12-09 PAYATHON 2026 提交**；赛时只保最小闭环（新室内母版热区适配 + 品牌改名 + 免费分享卡/¥9.9 精装画卷与 3 套明信片导出 + 支付宝 Vibe Pay 沙箱闭环与签约 3 图）；室外重绘、小蛇画风重绘与水盆/树皮隧道/收音机等深度互动延后至赛后。
+3. **对外品牌名切换**：赛时版本立即切换为 **`SnackSnake · 情绪贪吃蛇`**（配固定副标「喂它一颗今日情绪，蜕下一段温柔时光」与暖褐绘本字体排版，全站标题、分享卡底栏、支付宝商品名与项目卡片同步更新）。
+4. **新室内母版交互与视觉衔接**：移除旧 `prop-arcade-cabinet.png` 叠图，对齐核心 4 热区（中左绿圆门 → 小院、右上 `PHOTO ALBUM` 壁架 → 纪念册、右下下沉街机 → Nokia 6230 贪吃蛇、左上 Loft → 小蛇打盹），并新增楼梯中段「椭圆软垫石台」作为小蛇第 3 处可点落位；小蛇沿用现有 4 套透明底 PNG 并微调尺寸与暖棕接触阴影，雨夜/倾诉氛围用 CSS 暖暗叠层替代，室外小院沿用 `bg-yard-hill.png`。
+5. **分享卡与付费交付**：免费轻分享卡、¥9.9 双版本长卷 + 3 套明信片模板全部零新生图、纯前端排版复用现有资产并用 `html-to-image` 真实导出 PNG，底栏二维码指向 GitHub Pages 公开试玩链接；同步提供陪伴月卡（¥19/月）意向登记。
+6. **支付演示与部署形态**：本机全栈跑通 `alipay.trade.page.pay` 沙箱真实收银台、`/payment/result` 查单解锁、退款/关单接口与签约 3 图；GitHub Pages 静态版在无后端时自动安全降级；演示前由用户本地填入 SiliconFlow `AI_API_KEY` 实测真实回应，并顺手推送更新后的静态版至 GitHub Pages 供扫码与 3–5 人快测。
+
+
+## 2026-12-08：锁定室外场景母图（霍比屯苹果树山丘与小溪宽画幅全景）
+
+### 用户明确拍板
+- 将用户提供的新版 3:2 宽画幅霍比屯山丘小院图（含穹顶天窗呼应、山顶苹果树、圆木门与双圆窗、果园菜畦、石井、木长椅与小溪石拱桥）定为室外母图。
+- 归档至 `assets/design/bg-yard-hill-master.jpg`，并同步至 `app/web/public/art/bg-yard-hill.jpg` 替换旧室外占位图。
+- 前端 `WorldStage.tsx` 的室外场景升级为 200% 宽画幅单指/鼠标左右滑动全景（默认居中对准圆门与石板小院），并绑定 3 处随画幅联动的交互点：中心圆木门（推门回洞屋）、右侧木长椅（小蛇晒太阳落位）、右下小溪石拱桥（小蛇听水声落位）。

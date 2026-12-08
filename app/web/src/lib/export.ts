@@ -19,8 +19,9 @@ export function exportEntriesToMarkdown(payload: ExportPayload): string {
   const exportedAt = payload.exportedAt ?? new Date().toISOString();
   const titleName = payload.snakeName.trim() || '未命名小蛇';
   const lines: string[] = [
-    `# Memory Snake 陪伴记录导出`,
+    `# SnackSnake · 情绪贪吃蛇 陪伴记录导出`,
     ``,
+    `- 副标：喂它一颗今日情绪，蜕下一段温柔时光`,
     `- 小蛇名字：${titleName}`,
     `- 导出时间：${formatLocalDateTime(exportedAt)}`,
     `- 记录总数：${payload.entries.length} 条`,

@@ -13,3 +13,6 @@ server/.alipay-sandbox.json
 
 # Local runtime order ledger
 server/data/
+/.alipay-sandbox.json
+/.alipay-sandbox.*
+server/.data/

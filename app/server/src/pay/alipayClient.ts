@@ -1,0 +1,310 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { AlipaySdk } from 'alipay-sdk';
+import { yuanToCents } from './orderStore.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const SANDBOX_GATEWAY = 'https://openapi-sandbox.dl.alipaydev.com/gateway.do';
+const PROD_GATEWAY = 'https://openapi.alipay.com/gateway.do';
+
+// Fixed path to project root app/.alipay-sandbox.json (self-contained inside app/)
+const SANDBOX_CONFIG_PATH = path.resolve(__dirname, '../../../.alipay-sandbox.json');
+
+export interface LoadedAlipayConfig {
+  mode: 'sandbox' | 'production';
+  appId: string;
+  privateKey: string;
+  keyType: 'PKCS1' | 'PKCS8';
+  alipayPublicKey: string;
+  gateway: string;
+  sellerId?: string;
+  returnUrl: string;
+  notifyUrl?: string;
+}
+
+interface RawSandboxJson {
+  appIds?: Array<{
+    appId?: string;
+    appPrivateKey?: string;
+    appPrivatePkcsKey?: string;
+    alipayPublicKey?: string;
+  }>;
+  sandboxAccounts?: {
+    partner?: { userId?: string };
+  };
+}
+
+function wrapPem(raw: string, label: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.includes('-----BEGIN')) return trimmed;
+  const cleaned = trimmed.replace(/\s+/g, '');
+  const lines = cleaned.match(/.{1,64}/g) ?? [cleaned];
+  return `-----BEGIN ${label}-----\n${lines.join('\n')}\n-----END ${label}-----`;
+}
+
+function resolveBaseUrls(env: NodeJS.ProcessEnv = process.env): {
+  returnUrl: string;
+  notifyUrl?: string;
+} {
+  const baseUrl = (env.PUBLIC_BASE_URL?.trim() || 'http://localhost:5173').replace(/\/+$/, '');
+  const returnUrl = `${baseUrl}/payment/result`;
+  const rawNotify = env.ALIPAY_NOTIFY_URL?.trim();
+  // Omit notify_url unless a real HTTP(S) URL is configured (never pass empty/placeholder)
+  const notifyUrl =
+    rawNotify && /^https?:\/\//i.test(rawNotify) && !rawNotify.includes('your-domain')
+      ? rawNotify
+      : undefined;
+  return { returnUrl, notifyUrl };
+}
+
+export function loadAlipayConfig(
+  env: NodeJS.ProcessEnv = process.env,
+  sandboxConfigPath: string = SANDBOX_CONFIG_PATH,
+): LoadedAlipayConfig | null {
+  const { returnUrl, notifyUrl } = resolveBaseUrls(env);
+
+  if (env.ALIPAY_ENV === 'production') {
+    const appId = env.ALIPAY_APP_ID?.trim();
+    const privateKey = env.ALIPAY_PRIVATE_KEY?.trim();
+    const alipayPublicKey = env.ALIPAY_PUBLIC_KEY?.trim();
+    if (!appId || !privateKey || !alipayPublicKey) return null;
+    const keyType: 'PKCS1' | 'PKCS8' = privateKey.includes('BEGIN RSA PRIVATE KEY')
+      ? 'PKCS1'
+      : 'PKCS8';
+    return {
+      mode: 'production',
+      appId,
+      privateKey: wrapPem(
+        privateKey,
+        keyType === 'PKCS1' ? 'RSA PRIVATE KEY' : 'PRIVATE KEY',
+      ),
+      keyType,
+      alipayPublicKey: wrapPem(alipayPublicKey, 'PUBLIC KEY'),
+      gateway: env.ALIPAY_GATEWAY?.trim() || PROD_GATEWAY,
+      sellerId: env.ALIPAY_SELLER_ID?.trim() || undefined,
+      returnUrl,
+      notifyUrl,
+    };
+  }
+
+  // Sandbox mode: strictly read from app/.alipay-sandbox.json (never fall back to stale .env values)
+  if (!fs.existsSync(sandboxConfigPath)) return null;
+  try {
+    const raw = JSON.parse(fs.readFileSync(sandboxConfigPath, 'utf8')) as RawSandboxJson;
+    const appEntry = raw.appIds?.[0];
+    const appId = appEntry?.appId?.trim();
+    const pkcs1 = appEntry?.appPrivatePkcsKey?.trim();
+    const alipayPublicKey = appEntry?.alipayPublicKey?.trim();
+    if (!appId || !pkcs1 || !alipayPublicKey) return null;
+
+    return {
+      mode: 'sandbox',
+      appId,
+      privateKey: wrapPem(pkcs1, 'RSA PRIVATE KEY'),
+      keyType: 'PKCS1',
+      alipayPublicKey: wrapPem(alipayPublicKey, 'PUBLIC KEY'),
+      gateway: SANDBOX_GATEWAY,
+      sellerId: raw.sandboxAccounts?.partner?.userId?.trim() || undefined,
+      returnUrl,
+      notifyUrl,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function getPayMode(
+  env: NodeJS.ProcessEnv = process.env,
+  sandboxConfigPath?: string,
+): 'sandbox' | 'production' | 'unconfigured' {
+  const cfg = loadAlipayConfig(env, sandboxConfigPath);
+  return cfg ? cfg.mode : 'unconfigured';
+}
+
+function createSdk(cfg: LoadedAlipayConfig): AlipaySdk {
+  return new AlipaySdk({
+    appId: cfg.appId,
+    privateKey: cfg.privateKey,
+    keyType: cfg.keyType,
+    alipayPublicKey: cfg.alipayPublicKey,
+    gateway: cfg.gateway,
+    signType: 'RSA2',
+  });
+}
+
+export function createPagePayFormHtml(params: {
+  outTradeNo: string;
+  totalAmount: string;
+  subject: string;
+}): string {
+  const cfg = loadAlipayConfig();
+  if (!cfg) {
+    throw new Error('ALIPAY_UNCONFIGURED');
+  }
+  const sdk = createSdk(cfg);
+  const requestParams: Record<string, unknown> = {
+    method: 'POST',
+    return_url: cfg.returnUrl,
+    bizContent: {
+      out_trade_no: params.outTradeNo,
+      product_code: 'FAST_INSTANT_TRADE_PAY',
+      total_amount: params.totalAmount,
+      subject: params.subject,
+    },
+  };
+  if (cfg.notifyUrl) {
+    requestParams.notify_url = cfg.notifyUrl;
+  }
+  return sdk.pageExec('alipay.trade.page.pay', requestParams);
+}
+
+export interface TradeQueryOutcome {
+  mappedStatus: 'PAID' | 'PENDING' | 'CLOSED' | 'UNKNOWN';
+  tradeStatus: string;
+  alipayTradeNo?: string;
+  totalAmount?: string;
+}
+
+export async function queryAlipayTrade(outTradeNo: string): Promise<TradeQueryOutcome> {
+  const cfg = loadAlipayConfig();
+  if (!cfg) {
+    throw new Error('ALIPAY_UNCONFIGURED');
+  }
+  const sdk = createSdk(cfg);
+  const res = (await sdk.exec('alipay.trade.query', {
+    bizContent: { out_trade_no: outTradeNo },
+  })) as Record<string, unknown>;
+
+  const tradeStatus = String(res.tradeStatus ?? res.trade_status ?? 'UNKNOWN');
+  const alipayTradeNo =
+    typeof res.tradeNo === 'string'
+      ? res.tradeNo
+      : typeof res.trade_no === 'string'
+        ? res.trade_no
+        : undefined;
+  const totalAmount =
+    typeof res.totalAmount === 'string'
+      ? res.totalAmount
+      : typeof res.total_amount === 'string'
+        ? res.total_amount
+        : undefined;
+
+  if (tradeStatus === 'TRADE_SUCCESS' || tradeStatus === 'TRADE_FINISHED') {
+    return { mappedStatus: 'PAID', tradeStatus, alipayTradeNo, totalAmount };
+  }
+  if (tradeStatus === 'WAIT_BUYER_PAY') {
+    return { mappedStatus: 'PENDING', tradeStatus, alipayTradeNo, totalAmount };
+  }
+  if (tradeStatus === 'TRADE_CLOSED') {
+    return { mappedStatus: 'CLOSED', tradeStatus, alipayTradeNo, totalAmount };
+  }
+  return { mappedStatus: 'UNKNOWN', tradeStatus, alipayTradeNo, totalAmount };
+}
+
+export async function refundAlipayTrade(params: {
+  outTradeNo: string;
+  refundAmount: string;
+  outRequestNo: string;
+  refundReason?: string;
+}): Promise<{ accepted: boolean; fundChange: boolean; code: string; subMsg?: string }> {
+  const cfg = loadAlipayConfig();
+  if (!cfg) throw new Error('ALIPAY_UNCONFIGURED');
+  const sdk = createSdk(cfg);
+  const res = (await sdk.exec('alipay.trade.refund', {
+    bizContent: {
+      out_trade_no: params.outTradeNo,
+      refund_amount: params.refundAmount,
+      out_request_no: params.outRequestNo,
+      refund_reason: params.refundReason || '用户申请退款',
+    },
+  })) as Record<string, unknown>;
+
+  const code = String(res.code ?? '');
+  const fundChange = String(res.fundChange ?? res.fund_change ?? '') === 'Y';
+  const subMsg = typeof res.subMsg === 'string' ? res.subMsg : undefined;
+  return { accepted: code === '10000', fundChange, code, subMsg };
+}
+
+export async function queryAlipayRefund(params: {
+  outTradeNo: string;
+  outRequestNo: string;
+}): Promise<{ refundSuccess: boolean; refundStatus: string }> {
+  const cfg = loadAlipayConfig();
+  if (!cfg) throw new Error('ALIPAY_UNCONFIGURED');
+  const sdk = createSdk(cfg);
+  const res = (await sdk.exec('alipay.trade.fastpay.refund.query', {
+    bizContent: {
+      out_trade_no: params.outTradeNo,
+      out_request_no: params.outRequestNo,
+    },
+  })) as Record<string, unknown>;
+
+  const refundStatus = String(res.refundStatus ?? res.refund_status ?? 'UNKNOWN');
+  return {
+    refundSuccess: refundStatus === 'REFUND_SUCCESS',
+    refundStatus,
+  };
+}
+
+export async function closeAlipayTrade(outTradeNo: string): Promise<{ closed: boolean; code: string }> {
+  const cfg = loadAlipayConfig();
+  if (!cfg) throw new Error('ALIPAY_UNCONFIGURED');
+  const sdk = createSdk(cfg);
+  const res = (await sdk.exec('alipay.trade.close', {
+    bizContent: { out_trade_no: outTradeNo },
+  })) as Record<string, unknown>;
+  const code = String(res.code ?? '');
+  return { closed: code === '10000', code };
+}
+
+export interface NotifyEvaluation {
+  validSignature: boolean;
+  isPaymentSuccess: boolean;
+  shouldAckSuccess: boolean;
+  reason?: string;
+}
+
+export function evaluateNotifyBusinessRules(
+  params: Record<string, string>,
+  expected: { appId: string; totalCents: number; sellerId?: string },
+): { isPaymentSuccess: boolean; shouldAckSuccess: boolean; reason?: string } {
+  if (params.app_id !== expected.appId) {
+    return { isPaymentSuccess: false, shouldAckSuccess: false, reason: 'APP_ID_MISMATCH' };
+  }
+  if (expected.sellerId && params.seller_id && params.seller_id !== expected.sellerId) {
+    return { isPaymentSuccess: false, shouldAckSuccess: false, reason: 'SELLER_ID_MISMATCH' };
+  }
+  const notifyCents = yuanToCents(params.total_amount ?? '');
+  if (notifyCents === null || notifyCents !== expected.totalCents) {
+    return { isPaymentSuccess: false, shouldAckSuccess: false, reason: 'AMOUNT_MISMATCH' };
+  }
+
+  // Exclude refund / close / split events even if trade_status is TRADE_SUCCESS
+  const isRefundOrNonPayEvent = Boolean(
+    params.out_biz_no || params.gmt_refund || params.refund_fee,
+  );
+  if (isRefundOrNonPayEvent) {
+    return { isPaymentSuccess: false, shouldAckSuccess: true, reason: 'NON_PAYMENT_EVENT' };
+  }
+
+  const status = params.trade_status;
+  if (status === 'TRADE_SUCCESS' || status === 'TRADE_FINISHED') {
+    return { isPaymentSuccess: true, shouldAckSuccess: true };
+  }
+  return { isPaymentSuccess: false, shouldAckSuccess: true, reason: `STATUS_${status || 'UNKNOWN'}` };
+}
+
+export function verifyAlipayNotifySignature(params: Record<string, string>): boolean {
+  const cfg = loadAlipayConfig();
+  if (!cfg) return false;
+  if (params.app_id && params.app_id !== cfg.appId) return false;
+  const sdk = createSdk(cfg);
+  try {
+    return Boolean(sdk.checkNotifySignV2(params));
+  } catch {
+    return false;
+  }
+}

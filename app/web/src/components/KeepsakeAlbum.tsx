@@ -10,12 +10,15 @@ import {
   formatLocalDateTime,
 } from '../lib/export';
 import { FruitIcon } from './SnakeIllustration';
+import type { ExporterTab } from './ShareCardExporter';
 
 interface KeepsakeAlbumProps {
   snakeName: string;
   stages: MoltStage[];
   entries: JournalEntry[];
   onClose: () => void;
+  onOpenExporter: (stage: MoltStage, tab: ExporterTab) => void;
+  onOpenPaywall: (stage: MoltStage) => void;
   onUpdateEntryFruit: (entryId: string, fruitType: EmotionFruitType) => void;
   onUpdateEntryCleanedText: (entryId: string, cleanedText: string) => void;
   onDeleteEntry: (entryId: string) => void;
@@ -27,6 +30,8 @@ export function KeepsakeAlbum({
   stages,
   entries,
   onClose,
+  onOpenExporter,
+  onOpenPaywall,
   onUpdateEntryFruit,
   onUpdateEntryCleanedText,
   onDeleteEntry,
@@ -48,14 +53,14 @@ export function KeepsakeAlbum({
   const handleExportMarkdown = () => {
     const md = exportEntriesToMarkdown({ snakeName, stages, entries });
     const stamp = new Date().toISOString().slice(0, 10);
-    downloadTextFile(`memory-snake-${stamp}.md`, md, 'text/markdown;charset=utf-8');
+    downloadTextFile(`snacksnake-${stamp}.md`, md, 'text/markdown;charset=utf-8');
     setExportNotice('已导出 Markdown 备份（永久免费）。');
   };
 
   const handleExportJson = () => {
     const json = exportEntriesToJson({ snakeName, stages, entries });
     const stamp = new Date().toISOString().slice(0, 10);
-    downloadTextFile(`memory-snake-${stamp}.json`, json, 'application/json;charset=utf-8');
+    downloadTextFile(`snacksnake-${stamp}.json`, json, 'application/json;charset=utf-8');
     setExportNotice('已导出标准 JSON 备份（含原始记录，永久免费）。');
   };
 
@@ -334,6 +339,34 @@ export function KeepsakeAlbum({
                           ) : null,
                         )}
                       </div>
+                    </div>
+
+                    {/* Stage Share Card & Premium Keepsake Scroll Actions */}
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onOpenExporter(stage, 'free_card')}
+                        className="rounded-lg border border-[#3D2F26]/35 bg-[#FAF5EB] px-2.5 py-1 text-[11px] font-medium text-[#2F2923] transition hover:border-[#3D2F26]"
+                      >
+                        免费轻分享卡
+                      </button>
+                      {stage.premiumScrollUnlocked ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenExporter(stage, 'premium_scroll')}
+                          className="rounded-lg border border-[#4F7E7B] bg-[#EEF5F3] px-2.5 py-1 text-[11px] font-medium text-[#2A4D50] transition hover:bg-[#E0EFEA]"
+                        >
+                          已装订精装画卷 & 明信片 ✓
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onOpenPaywall(stage)}
+                          className="rounded-lg border border-[#B68D65] bg-[#F7ECDA] px-2.5 py-1 text-[11px] font-medium text-[#5A4635] transition hover:border-[#3D2F26]"
+                        >
+                          精装画卷 & 3 套明信片（¥9.9）
+                        </button>
+                      )}
                     </div>
 
                     <div className="mt-3 space-y-3 pl-1">

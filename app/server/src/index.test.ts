@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { resolveRuntimeModes } from './index.js';
 
-test('resolveRuntimeModes defaults to fallback AI and unconfigured pay when keys are absent', () => {
-  assert.deepEqual(resolveRuntimeModes({}), {
+test('resolveRuntimeModes defaults to fallback AI and unconfigured pay when keys and sandbox file are absent', () => {
+  assert.deepEqual(resolveRuntimeModes({}, '/nonexistent/.alipay-sandbox.json'), {
     aiMode: 'fallback',
     payMode: 'unconfigured',
   });

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
-import type { EmotionFruitType, HealthResponse } from './types/domain';
+import type { EmotionFruitType, HealthResponse, MoltStage } from './types/domain';
 import { MOLT_SNAKE_PALETTES } from './game/palettes';
 import { NokiaSnakeCabinet } from './game/NokiaSnakeCabinet';
 import { fetchHealth, requestCompanionResponse } from './lib/api';
@@ -9,6 +9,9 @@ import { OnboardingModal } from './components/OnboardingModal';
 import { WorldStage, type ActiveReplyState } from './components/WorldStage';
 import { RecordDock } from './components/RecordDock';
 import { KeepsakeAlbum } from './components/KeepsakeAlbum';
+import { ShareCardExporter, type ExporterTab } from './components/ShareCardExporter';
+import { PaywallModal } from './components/PaywallModal';
+import { PaymentResult } from './pages/PaymentResult';
 
 export default function App() {
   const store = useSnakeStore();
@@ -16,6 +19,11 @@ export default function App() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [arcadeOpen, setArcadeOpen] = useState(false);
   const [albumOpen, setAlbumOpen] = useState(false);
+  const [exporterState, setExporterState] = useState<{
+    stageId: string;
+    tab: ExporterTab;
+  } | null>(null);
+  const [paywallStageId, setPaywallStageId] = useState<string | null>(null);
   const [demoMenuOpen, setDemoMenuOpen] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
   const [voiceStartNonce, setVoiceStartNonce] = useState(0);
@@ -23,6 +31,13 @@ export default function App() {
   const [isRecording, setIsRecording] = useState(false);
   const [latestReply, setLatestReply] = useState<ActiveReplyState | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [isPaymentResultRoute, setIsPaymentResultRoute] = useState(() =>
+    typeof window !== 'undefined' && window.location.pathname.endsWith('/payment/result'),
+  );
+  const [paymentResultTradeNo] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return new URLSearchParams(window.location.search).get('out_trade_no');
+  });
 
   useEffect(() => {
     let active = true;
@@ -100,6 +115,35 @@ export default function App() {
   const latestEntry = latestReply
     ? store.entries.find((e) => e.id === latestReply.entryId) ?? null
     : null;
+  const exporterStage = exporterState
+    ? store.stages.find((s) => s.id === exporterState.stageId) ?? store.activeStage
+    : null;
+  const paywallStage = paywallStageId
+    ? store.stages.find((s) => s.id === paywallStageId) ?? store.activeStage
+    : null;
+
+  const openExporter = useCallback((stage: MoltStage, tab: ExporterTab) => {
+    setPaywallStageId(null);
+    setExporterState({ stageId: stage.id, tab });
+  }, []);
+
+  const openPaywall = useCallback((stage: MoltStage) => {
+    setExporterState(null);
+    setPaywallStageId(stage.id);
+  }, []);
+
+  if (isPaymentResultRoute) {
+    return (
+      <PaymentResult
+        outTradeNo={paymentResultTradeNo}
+        onUnlocked={store.unlockStageScroll}
+        onReturnHome={() => {
+          window.history.pushState({}, '', '/');
+          setIsPaymentResultRoute(false);
+        }}
+      />
+    );
+  }
 
   return (
     <div className="paper-grain h-[100dvh] overflow-hidden px-3 py-2 text-[#2F2923] sm:py-3">
@@ -107,16 +151,31 @@ export default function App() {
       <div className="mx-auto flex h-full w-full max-w-[440px] flex-col justify-center gap-2.5">
         {/* Compact Single-Line Storybook Header with Collapsible Demo Menu */}
         <header className="relative flex shrink-0 items-center justify-between gap-2 px-1">
-          <div className="flex items-baseline gap-2">
-            <h1 className="font-storybook text-[15px] font-semibold tracking-wide text-[#2F2923]">
-              Memory Snake
-            </h1>
-            {store.snakeName && (
-              <span className="text-[11px] text-[#6C6156]">· {store.snakeName}的洞屋</span>
-            )}
+          <div className="min-w-0">
+            <div className="flex items-baseline gap-1.5">
+              <h1 className="font-storybook text-[15px] font-semibold tracking-wide text-[#3D2F26]">
+                SnackSnake
+              </h1>
+              <span className="font-storybook text-[11px] font-medium text-[#6C6156]">
+                情绪贪吃蛇
+              </span>
+              {store.snakeName && (
+                <span className="truncate text-[10.5px] text-[#8C7A68]">· {store.snakeName}</span>
+              )}
+            </div>
+            <p className="truncate text-[9.5px] text-[#7D6C5D]">
+              喂它一颗今日情绪，蜕下一段温柔时光
+            </p>
           </div>
 
-          <div className="relative">
+          <div className="relative flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => openPaywall(store.activeStage)}
+              className="paper-tag-btn inline-flex min-h-[30px] items-center bg-[#F7ECDA]/95 px-2 py-0.5 text-[11px] font-medium text-[#5A4635] transition hover:border-[#3D2F26] hover:text-[#2F2923]"
+            >
+              精装画卷
+            </button>
             <button
               type="button"
               onClick={() => setDemoMenuOpen((open) => !open)}
@@ -255,6 +314,8 @@ export default function App() {
             stages={store.stages}
             entries={store.entries}
             onClose={() => setAlbumOpen(false)}
+            onOpenExporter={openExporter}
+            onOpenPaywall={openPaywall}
             onUpdateEntryFruit={handleChangeReplyFruit}
             onUpdateEntryCleanedText={store.updateEntryCleanedText}
             onDeleteEntry={store.deleteEntry}
@@ -262,6 +323,33 @@ export default function App() {
               setLatestReply(null);
               store.clearAllRecords();
             }}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Free Share Card, Premium Keepsake Scroll & 3 Postcard Templates Exporter */}
+      <AnimatePresence>
+        {exporterStage && exporterState && (
+          <ShareCardExporter
+            stage={exporterStage}
+            entries={store.entries.filter((e) => e.stageId === exporterStage.id)}
+            snakeName={store.snakeName}
+            initialTab={exporterState.tab}
+            onOpenPaywall={openPaywall}
+            onClose={() => setExporterState(null)}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* ¥9.9 Alipay Vibe Pay Product & Payment Sheet + Monthly Pass Interest */}
+      <AnimatePresence>
+        {paywallStage && (
+          <PaywallModal
+            stage={paywallStage}
+            payMode={health?.payMode ?? 'offline'}
+            monthlyPassInterested={Boolean(store.monthlyPassInterested)}
+            onRegisterMonthlyInterest={store.registerMonthlyInterest}
+            onClose={() => setPaywallStageId(null)}
           />
         )}
       </AnimatePresence>
