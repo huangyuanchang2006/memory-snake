@@ -1,6 +1,8 @@
 # PAYATHON 2026 作品提交包｜SnackSnake · 情绪贪吃蛇
 
-> 整理日期：2026-12-08  
+> 原始整理：2026-12-08；状态补记：2026-12-09
+> 当前状态以 [STATUS.md](STATUS.md) 为准：已有笔记记录正式域名 `https://www.snack-snake.cn` 与生产模式；最终作品提交曾被交易号业务校验拒绝，尚无成功回执证据。下方静态/沙箱信息保留为历史材料，填报前按实际部署核对。
+> 本文件保留填报与技术证据；旧赛事项目卡片已归档，当前产品决定统一见 PRD。
 > 适用入口：支付宝 PAYATHON 2026 官方活动页（`https://aipay.alipay.com/community/events/payathon-2026`）
 
 ---

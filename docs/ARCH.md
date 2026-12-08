@@ -1,16 +1,18 @@
-# Memory Snake｜Web MVP 技术架构与接口契约（ARCH）
+# SnackSnake｜Web MVP 技术架构与接口契约（ARCH）
 
-版本：v0.1（PAYATHON 2026 赛时最小工程契约）  
-更新日期：2026-12-07  
-配套文档：[PRD.md](PRD.md) ｜ [VISUAL-SPEC.md](VISUAL-SPEC.md)  
-原则：只冻结 12 月 9 日前 `app/` 落地的最小技术契约，不做过度抽象；全部业务代码与打包资源严格自包含在 `app/` 内，禁止引用 `app/` 之外的路径。
+版本：v0.2（既有 MVP 工程契约）
+更新日期：2026-12-09
+配套文档：[PRD.md](PRD.md) ｜ [VISUAL-SPEC.md](VISUAL-SPEC.md)
+状态：前后端工程已存在，下文数据结构与 API 为设计契约，实际实现以源码为准；实现/验收差异见 [STATUS.md](STATUS.md)，不要重新初始化工程。
+
+原则：全部业务代码与打包资源严格自包含在 `app/` 内，禁止引用 `app/` 之外的路径。
 
 ---
 
 ## 1. 技术栈与目录契约（路线 A：Web-first，后续可套 Capacitor）
 
 - **前端（`app/web`）**：Vite + React 19 + TypeScript + Tailwind CSS + `shadcn/ui` 基础弹窗原语 + `Motion`（`motion/react`）+ HTML5 2D Canvas（像素贪吃蛇）+ `html-to-image`（`pixelRatio: 2`）。
-- **后端（`app/server`）**：Node.js + TypeScript + Express（或 Hono），单进程轻量服务；开发环境前端 Vite 代理 `/api/*` 至后端，生产由后端托管或反向代理静态构建产物（SPA 兜底路由确保直接刷新 `/payment/result` 不返回 404）。
+- **后端（`app/server`）**：Node.js + TypeScript + Express，单进程轻量服务；开发环境前端 Vite 代理 `/api/*` 至后端，生产由后端托管或反向代理静态构建产物（SPA 兜底路由确保直接刷新 `/payment/result` 不返回 404）。
 - **持久化**：赛时用户日记/蜕皮/小蛇状态默认存浏览器 `localStorage` / `IndexedDB`（明确标注本地存储、支持免费一键导出 Markdown/JSON 与一键清空）；服务端用轻量 JSON 文件或 SQLite 存储**支付宝支付订单与权益账本**（防止刷新丢失订单状态）。
 
 ```text
@@ -166,7 +168,7 @@ ALIPAY_NOTIFY_URL=
 
 ---
 
-## 5. 旧 Nokia 6230 源码抽离契约（切片 1）
+## 5. Nokia 6230 引擎维护边界（保留来源说明）
 
 - **参考只读源路径（项目目录外，严禁直接 import 或修改原文件）**：`/Users/huagong/Documents/Codex/2026-09-08/referenced-chatgpt-conversation-this-is-an/game.js`（及 `styles.css` 配色参考）。
 - **重构目标**：在 `app/web/src/game/` 中抽离纯 TypeScript 引擎 + `<NokiaSnakeCabinet activeMoltPalette={...} onExit={...} />`：
@@ -177,8 +179,11 @@ ALIPAY_NOTIFY_URL=
 
 ---
 
-## 6. 切片执行与验证门禁
+## 6. 开发与验证
 
-1. **切片 1**：初始化 `app/web` + `app/server` 工程脚手架、占位美术复制至 `app/web/public/art/`、完成 `<NokiaSnakeCabinet />` 抽离与 4 色板测试。验证：`npm run typecheck && npm run build`。
-2. **切片 2**：实现主世界双场景、初见仪式、语音/文字倾诉、SiliconFlow 双模式后端 + `crisisGuard`、果实改选、阶段蜕皮、纪念册时间线与免费 Markdown/JSON 导出。验证：单测覆盖 `crisisGuard` 与蜕皮主导色计算 + 浏览器走通完整倾诉→蜕皮闭环。
-3. **切片 3**：实现 `html-to-image` 免费轻分享卡 & 付费精装画卷/3 套明信片导出；按 `~/.agents/skills/alipay-aipay` 官方流程配置沙箱（`.alipay-sandbox.json`），打通 `alipay.trade.page.pay` 下单、沙箱收银台付款与 `/payment/result` 查单解锁；截取首页/商品页/支付页 3 图用于签约入驻。
+已有工程位于 `app/`，不再按旧切片计划重复搭建。室内外母图、品牌、交互和付费范围以 PRD/VISUAL-SPEC 为准。
+
+- 工作区校验：在 `app/` 运行 `npm run typecheck`、`npm run build`、`npm test`；通过不等于浏览器、真实付款或线上验收通过。
+- 本地启动：`npm run dev`；生产构建另通过 esbuild 生成 `api/_server.cjs`。`app/vercel.json` 配置 Serverless API、前端静态输出与 SPA 回退。
+- 支持本机全栈、Vercel 部署及 GitHub Pages 静态降级；域名、线上支付模式、持久化可靠性与未完成验收见 [STATUS.md](STATUS.md)。早期 JSON/SQLite 账本契约不能代替对 Serverless 持久化能力的检查。
+- 模型 ID、支付宝接口与密钥配置沿用既有工程契约；此处保留历史接入选择，不表示本轮重新核实服务商规范或线上可用性。
