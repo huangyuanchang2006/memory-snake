@@ -16,3 +16,4 @@ server/data/
 /.alipay-sandbox.json
 /.alipay-sandbox.*
 server/.data/
+api/_server.cjs

@@ -10,7 +10,7 @@
     "dev:web": "npm --workspace web run dev",
     "dev:server": "npm --workspace server run dev",
     "typecheck": "npm --workspace web run typecheck && npm --workspace server run typecheck",
-    "build": "npm --workspace web run build && npm --workspace server run build",
+    "build": "npm --workspace web run build && npm --workspace server run build && esbuild server/src/index.ts --bundle --minify --platform=node --target=node20 --format=cjs --outfile=api/_server.cjs",
     "test": "npm --workspace web run test && npm --workspace server run test"
   }
 }
