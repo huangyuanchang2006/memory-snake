@@ -67,13 +67,14 @@ export function loadAlipayConfig(
   const { returnUrl, notifyUrl } = resolveBaseUrls(env);
 
   if (env.ALIPAY_ENV === 'production') {
-    const appId = env.ALIPAY_APP_ID?.trim();
-    const privateKey = env.ALIPAY_PRIVATE_KEY?.trim();
-    const alipayPublicKey = env.ALIPAY_PUBLIC_KEY?.trim();
+    const appId = env.ALIPAY_APP_ID?.trim() || env.AIPAY_APP_ID?.trim();
+    const privateKey = env.ALIPAY_PRIVATE_KEY?.trim() || env.AIPAY_PRIVATE_PKCS_KEY?.trim();
+    const alipayPublicKey = env.ALIPAY_PUBLIC_KEY?.trim() || env.AIPAY_ALIPAY_PUBLIC_KEY?.trim();
     if (!appId || !privateKey || !alipayPublicKey) return null;
-    const keyType: 'PKCS1' | 'PKCS8' = privateKey.includes('BEGIN RSA PRIVATE KEY')
-      ? 'PKCS1'
-      : 'PKCS8';
+    const isPkcs1 =
+      privateKey.includes('BEGIN RSA PRIVATE KEY') ||
+      (!privateKey.includes('-----BEGIN') && /^MIIE[opqr]/i.test(privateKey.replace(/\s+/g, '')));
+    const keyType: 'PKCS1' | 'PKCS8' = isPkcs1 ? 'PKCS1' : 'PKCS8';
     return {
       mode: 'production',
       appId,
