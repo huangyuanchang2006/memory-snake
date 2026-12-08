@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "source": "cowart",
+  "pages": [
+    {
+      "id": "page:page",
+      "name": "空间重启 · 2026-12-08",
+      "index": "a1",
+      "path": "pages/page/cowart-canvas.json"
+    }
+  ]
+}

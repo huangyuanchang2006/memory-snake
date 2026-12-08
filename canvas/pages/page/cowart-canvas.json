@@ -1,0 +1,839 @@
+{
+  "schema": {
+    "schemaVersion": 2,
+    "sequences": {
+      "com.tldraw.store": 5,
+      "com.tldraw.asset": 1,
+      "com.tldraw.camera": 1,
+      "com.tldraw.document": 2,
+      "com.tldraw.instance": 26,
+      "com.tldraw.instance_page_state": 5,
+      "com.tldraw.page": 1,
+      "com.tldraw.instance_presence": 6,
+      "com.tldraw.pointer": 1,
+      "com.tldraw.shape": 4,
+      "com.tldraw.user": 1,
+      "com.tldraw.asset.image": 6,
+      "com.tldraw.asset.video": 5,
+      "com.tldraw.asset.bookmark": 2,
+      "com.tldraw.shape.arrow": 8,
+      "com.tldraw.shape.bookmark": 2,
+      "com.tldraw.shape.draw": 4,
+      "com.tldraw.shape.embed": 4,
+      "com.tldraw.shape.frame": 1,
+      "com.tldraw.shape.geo": 11,
+      "com.tldraw.shape.group": 0,
+      "com.tldraw.shape.highlight": 3,
+      "com.tldraw.shape.image": 5,
+      "com.tldraw.shape.line": 5,
+      "com.tldraw.shape.note": 12,
+      "com.tldraw.shape.text": 4,
+      "com.tldraw.shape.video": 4,
+      "com.tldraw.binding.arrow": 1
+    }
+  },
+  "store": {
+    "shape:composition-04": {
+      "x": 996,
+      "y": 0,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "spatialReset": "2026-12-08",
+        "variant": 4,
+        "masterCandidate": false,
+        "cowartAnnotationSourceShapeId": "shape:composition-03"
+      },
+      "id": "shape:composition-04",
+      "type": "image",
+      "props": {
+        "w": 300,
+        "h": 400,
+        "assetId": "asset:composition-04",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "空间抽卡 4"
+      },
+      "parentId": "page:page",
+      "index": "a3",
+      "typeName": "shape"
+    },
+    "shape:composition-05": {
+      "x": 1328,
+      "y": 0,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "spatialReset": "2026-12-08",
+        "variant": 5,
+        "masterCandidate": true,
+        "cowartAnnotationSourceShapeId": "shape:composition-04"
+      },
+      "id": "shape:composition-05",
+      "type": "image",
+      "props": {
+        "w": 300,
+        "h": 533.0499468650372,
+        "assetId": "asset:composition-05",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "空间抽卡 5｜母版候选，待确认"
+      },
+      "parentId": "page:page",
+      "index": "a4",
+      "typeName": "shape"
+    },
+    "asset:composition-04-connected-sunken-v2": {
+      "id": "asset:composition-04-connected-sunken-v2",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "composition-04-connected-sunken-v2.png",
+        "src": "/page-assets/page/composition-04-connected-sunken-v2.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 2621494,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:d-fHRJqSXfl228_vzQXOb": {
+      "x": 1487.5203220095725,
+      "y": 640.747440729912,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {},
+      "id": "shape:d-fHRJqSXfl228_vzQXOb",
+      "type": "draw",
+      "props": {
+        "segments": [
+          {
+            "type": "free",
+            "path": "AAAAAAAAAAAAAAA/9rTNMAAA"
+          }
+        ],
+        "color": "black",
+        "fill": "none",
+        "dash": "draw",
+        "size": "m",
+        "isComplete": true,
+        "isClosed": false,
+        "isPen": false,
+        "scale": 1,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "parentId": "page:page",
+      "index": "a8196qfV",
+      "typeName": "shape"
+    },
+    "shape:JMEeMiGQzEZFXBXhBOo7-": {
+      "x": 1185.7474592382312,
+      "y": 602.721505971469,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {},
+      "id": "shape:JMEeMiGQzEZFXBXhBOo7-",
+      "type": "draw",
+      "props": {
+        "segments": [
+          {
+            "type": "free",
+            "path": "AAAAAAAAAAAAAAA/zTAAAAAA"
+          }
+        ],
+        "color": "black",
+        "fill": "none",
+        "dash": "draw",
+        "size": "m",
+        "isComplete": true,
+        "isClosed": false,
+        "isPen": false,
+        "scale": 1,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "parentId": "page:page",
+      "index": "aAmfPROV",
+      "typeName": "shape"
+    },
+    "shape:composition-04-refined-20261208": {
+      "x": 1676,
+      "y": 0,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartGeneratedFromAnnotationEdit": true,
+        "cowartAnnotationSourceShapeId": "shape:composition-04"
+      },
+      "id": "shape:composition-04-refined-20261208",
+      "type": "image",
+      "props": {
+        "w": 300,
+        "h": 400,
+        "assetId": "asset:composition-04-refined-20261208",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "Four structural refinements: round rug, shallow stone steps, open loft landing, cushioned stone ledge and photo album shelf"
+      },
+      "parentId": "page:page",
+      "index": "a6",
+      "typeName": "shape"
+    },
+    "asset:composition-01": {
+      "id": "asset:composition-01",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "composition-01.png",
+        "src": "/page-assets/page/composition-01.png",
+        "w": 941,
+        "h": 1672,
+        "fileSize": 3464321,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "asset:composition-02": {
+      "id": "asset:composition-02",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "composition-02.png",
+        "src": "/page-assets/page/composition-02.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 3268876,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:composition-04-connected-sunken-v2": {
+      "x": 2016,
+      "y": 0,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartGeneratedFromAnnotationEdit": true,
+        "cowartAnnotationSourceShapeId": "shape:composition-04-refined-20261208"
+      },
+      "id": "shape:composition-04-connected-sunken-v2",
+      "type": "image",
+      "props": {
+        "w": 300,
+        "h": 400,
+        "assetId": "asset:composition-04-connected-sunken-v2",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "Connected cushion landing, corrected loft junction, and three descending side steps into sunken arcade alcove"
+      },
+      "parentId": "page:page",
+      "index": "a9",
+      "typeName": "shape"
+    },
+    "asset:composition-03": {
+      "id": "asset:composition-03",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "composition-03.png",
+        "src": "/page-assets/page/composition-03.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 3713919,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "user:LOFqGn5U0DYPFG_odBbWc": {
+      "name": "",
+      "color": "#F2555A",
+      "imageUrl": "",
+      "meta": {},
+      "id": "user:LOFqGn5U0DYPFG_odBbWc",
+      "typeName": "user"
+    },
+    "asset:composition-04": {
+      "id": "asset:composition-04",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "composition-04.png",
+        "src": "/page-assets/page/composition-04.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 3467593,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "asset:composition-05": {
+      "id": "asset:composition-05",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "composition-05.png",
+        "src": "/page-assets/page/composition-05.png",
+        "w": 941,
+        "h": 1672,
+        "fileSize": 3419306,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:p77II76cK7Lm8vtd9qt6z": {
+      "x": 1177.3227715906141,
+      "y": 330.9908772325296,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {},
+      "id": "shape:p77II76cK7Lm8vtd9qt6z",
+      "type": "draw",
+      "props": {
+        "segments": [
+          {
+            "type": "free",
+            "path": "AAAAAAAAAAAAAAA/"
+          }
+        ],
+        "color": "black",
+        "fill": "none",
+        "dash": "draw",
+        "size": "m",
+        "isComplete": true,
+        "isClosed": false,
+        "isPen": false,
+        "scale": 1,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "parentId": "page:page",
+      "index": "a5oy9FIV",
+      "typeName": "shape"
+    },
+    "page:page": {
+      "id": "page:page",
+      "typeName": "page",
+      "name": "空间重启 · 2026-12-08",
+      "index": "a1",
+      "meta": {}
+    },
+    "document:document": {
+      "gridSize": 10,
+      "name": "",
+      "meta": {},
+      "id": "document:document",
+      "typeName": "document"
+    },
+    "asset:composition-04-refined-20261208": {
+      "id": "asset:composition-04-refined-20261208",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "composition-04-refined-20261208.png",
+        "src": "/page-assets/page/composition-04-refined-20261208.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 3133972,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:composition-01": {
+      "x": 0,
+      "y": 0,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "spatialReset": "2026-12-08",
+        "variant": 1,
+        "masterCandidate": false
+      },
+      "id": "shape:composition-01",
+      "type": "image",
+      "props": {
+        "w": 300,
+        "h": 533.0499468650372,
+        "assetId": "asset:composition-01",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "空间抽卡 1"
+      },
+      "parentId": "page:page",
+      "index": "a0",
+      "typeName": "shape"
+    },
+    "shape:ws8Zz0ajF9Ly2C7BBbPGf": {
+      "x": 1691.1276585924704,
+      "y": 571.5033068148637,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {},
+      "id": "shape:ws8Zz0ajF9Ly2C7BBbPGf",
+      "type": "draw",
+      "props": {
+        "segments": [
+          {
+            "type": "free",
+            "path": "AAAAAAAAAAAAAAA/9jQfMQAA"
+          }
+        ],
+        "color": "black",
+        "fill": "none",
+        "dash": "draw",
+        "size": "m",
+        "isComplete": true,
+        "isClosed": false,
+        "isPen": false,
+        "scale": 1,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "parentId": "page:page",
+      "index": "a7vmXJ9V",
+      "typeName": "shape"
+    },
+    "shape:composition-02": {
+      "x": 332,
+      "y": 0,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "spatialReset": "2026-12-08",
+        "variant": 2,
+        "masterCandidate": false,
+        "cowartAnnotationSourceShapeId": "shape:composition-01"
+      },
+      "id": "shape:composition-02",
+      "type": "image",
+      "props": {
+        "w": 300,
+        "h": 400,
+        "assetId": "asset:composition-02",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "空间抽卡 2"
+      },
+      "parentId": "page:page",
+      "index": "a1",
+      "typeName": "shape"
+    },
+    "shape:composition-03": {
+      "x": 664,
+      "y": 0,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "spatialReset": "2026-12-08",
+        "variant": 3,
+        "masterCandidate": false,
+        "cowartAnnotationSourceShapeId": "shape:composition-02"
+      },
+      "id": "shape:composition-03",
+      "type": "image",
+      "props": {
+        "w": 300,
+        "h": 400,
+        "assetId": "asset:composition-03",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "空间抽卡 3"
+      },
+      "parentId": "page:page",
+      "index": "a2",
+      "typeName": "shape"
+    },
+    "asset:composition-04-retro-casual-v3": {
+      "id": "asset:composition-04-retro-casual-v3",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "composition-04-retro-casual-v3.png",
+        "src": "/page-assets/page/composition-04-retro-casual-v3.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 2409727,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:composition-04-retro-casual-v3": {
+      "x": 2356,
+      "y": 0,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartGeneratedFromAnnotationEdit": true,
+        "cowartAnnotationSourceShapeId": "shape:composition-04-connected-sunken-v2"
+      },
+      "id": "shape:composition-04-retro-casual-v3",
+      "type": "image",
+      "props": {
+        "w": 300,
+        "h": 400,
+        "assetId": "asset:composition-04-retro-casual-v3",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "Retro props casually arranged: angled Nokia, flat turned Walkman and loosely draped headphones"
+      },
+      "parentId": "page:page",
+      "index": "aB",
+      "typeName": "shape"
+    },
+    "asset:composition-04-detail-refinements-v4": {
+      "id": "asset:composition-04-detail-refinements-v4",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "composition-04-detail-refinements-v4.png",
+        "src": "/page-assets/page/composition-04-detail-refinements-v4.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 2623957,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:composition-04-detail-refinements-v4": {
+      "x": 2696,
+      "y": 0,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartGeneratedFromAnnotationEdit": true,
+        "cowartAnnotationSourceShapeId": "shape:composition-04-retro-casual-v3"
+      },
+      "id": "shape:composition-04-detail-refinements-v4",
+      "type": "image",
+      "props": {
+        "w": 300,
+        "h": 400,
+        "assetId": "asset:composition-04-detail-refinements-v4",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "Refined stair junction, oval fabric seat pad, segmented stone rim, half-open retro cabinet and complete round rug"
+      },
+      "parentId": "page:page",
+      "index": "aC",
+      "typeName": "shape"
+    },
+    "asset:composition-04-soft-stone-retro-niche-v5": {
+      "id": "asset:composition-04-soft-stone-retro-niche-v5",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "composition-04-soft-stone-retro-niche-v5.png",
+        "src": "/page-assets/page/composition-04-soft-stone-retro-niche-v5.png",
+        "w": 1086,
+        "h": 1448,
+        "fileSize": 2475042,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {}
+    },
+    "shape:composition-04-soft-stone-retro-niche-v5": {
+      "x": 3036,
+      "y": 0,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartGeneratedFromAnnotationEdit": true,
+        "cowartAnnotationSourceShapeId": "shape:composition-04-detail-refinements-v4"
+      },
+      "id": "shape:composition-04-soft-stone-retro-niche-v5",
+      "type": "image",
+      "props": {
+        "w": 300,
+        "h": 400,
+        "assetId": "asset:composition-04-soft-stone-retro-niche-v5",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "Soft rounded stone border, irregular low stone guard wall, inset niche with radio and retro controllers"
+      },
+      "parentId": "page:page",
+      "index": "aD",
+      "typeName": "shape"
+    },
+    "asset:hobbit-hillside-berry-courtyard-20261208": {
+      "id": "asset:hobbit-hillside-berry-courtyard-20261208",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "hobbit-hillside-berry-courtyard-20261208.png",
+        "src": "/page-assets/page/hobbit-hillside-berry-courtyard-20261208.png",
+        "w": 1536,
+        "h": 1024,
+        "fileSize": 4086384,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {
+        "generationMode": "built-in imagegen",
+        "referenceFilesAvailable": false
+      }
+    },
+    "shape:hobbit-hillside-berry-courtyard-20261208": {
+      "x": 3376,
+      "y": 0,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartGeneratedStandalone": true,
+        "cowartAnnotationSourceShapeId": "shape:composition-04-soft-stone-retro-niche-v5"
+      },
+      "id": "shape:hobbit-hillside-berry-courtyard-20261208",
+      "type": "image",
+      "props": {
+        "w": 600,
+        "h": 400,
+        "assetId": "asset:hobbit-hillside-berry-courtyard-20261208",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "Warm painterly hillside burrow exterior with summit apple tree and flat oculus, left loft, enclosed berry garden and stream bridge"
+      },
+      "parentId": "page:page",
+      "index": "aE",
+      "typeName": "shape"
+    },
+    "asset:hobbit-airy-meadow-20261208-v2": {
+      "id": "asset:hobbit-airy-meadow-20261208-v2",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "hobbit-airy-meadow-20261208-v2.png",
+        "src": "/page-assets/page/hobbit-airy-meadow-20261208-v2.png",
+        "w": 1536,
+        "h": 1024,
+        "fileSize": 2509285,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {
+        "generationMode": "built-in imagegen",
+        "referenceFilesAvailable": false,
+        "prompt": "User supplied serene airy painterly hobbit hill exterior; 3:2 landscape, apple tree and flush skylight on summit, two-level burrow, left loft round window, single right chimney, low stone wall, raspberry and blackberry rows, flagstone path, generous open grass and sky."
+      }
+    },
+    "shape:hobbit-airy-meadow-20261208-v2": {
+      "x": 4016,
+      "y": 0,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartGeneratedStandalone": true,
+        "cowartAnnotationSourceShapeId": "shape:hobbit-hillside-berry-courtyard-20261208"
+      },
+      "id": "shape:hobbit-airy-meadow-20261208-v2",
+      "type": "image",
+      "props": {
+        "w": 600,
+        "h": 400,
+        "assetId": "asset:hobbit-airy-meadow-20261208-v2",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "Airy painterly hobbit hill with apple tree, flush circular skylight, left loft window, right chimney, spacious stone-walled berry courtyard"
+      },
+      "parentId": "page:page",
+      "index": "aF",
+      "typeName": "shape"
+    },
+    "asset:hobbit-airy-meadow-20261208-v3": {
+      "id": "asset:hobbit-airy-meadow-20261208-v3",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "hobbit-airy-meadow-20261208-v3.png",
+        "src": "/page-assets/page/hobbit-airy-meadow-20261208-v3.png",
+        "w": 1536,
+        "h": 1024,
+        "fileSize": 2431950,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {
+        "generationMode": "built-in imagegen",
+        "prompt": "Regenerate original airy painterly hobbit hill specification, 3:2 landscape, generous sky and meadow, summit apple tree and flush stone-rimmed skylight, round door with two round windows, left loft dormer, right chimney, low-walled spacious berry courtyard."
+      }
+    },
+    "shape:hobbit-airy-meadow-20261208-v3": {
+      "x": 4656,
+      "y": 0,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartGeneratedStandalone": true,
+        "cowartAnnotationSourceShapeId": "shape:hobbit-airy-meadow-20261208-v2"
+      },
+      "id": "shape:hobbit-airy-meadow-20261208-v3",
+      "type": "image",
+      "props": {
+        "w": 600,
+        "h": 400,
+        "assetId": "asset:hobbit-airy-meadow-20261208-v3",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "Regenerated serene painterly hobbit hill, apple tree and flush skylight, simple berry courtyard"
+      },
+      "parentId": "page:page",
+      "index": "aG",
+      "typeName": "shape"
+    },
+    "asset:hobbit-painterly-berry-courtyard-20261208-v4": {
+      "id": "asset:hobbit-painterly-berry-courtyard-20261208-v4",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "hobbit-painterly-berry-courtyard-20261208-v4.png",
+        "src": "/page-assets/page/hobbit-painterly-berry-courtyard-20261208-v4.png",
+        "w": 1536,
+        "h": 1024,
+        "fileSize": 2778467,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {
+        "generationMode": "built-in imagegen",
+        "referenceFilesAvailable": false,
+        "prompt": "Use case: stylized-concept. Create a warm, airy painterly digital painting, landscape 3:2 composition, with loose expressive brushwork and broad confident color blocks, relaxed impressionistic oil/gouache strokes, simplified foliage masses, soft atmospheric depth and visual breathing room. Depict the exterior of a multi-level earth-sheltered hobbit hillside house.\nArchitecture & Hill Topology: Built into a large smoothly rounded grass-covered dome hill under an open blue sky with soft sunlit clouds. At the highest summit crest stands a spreading apple tree dotted with red apples. Right beside its trunk on the flat apex, a circular stone-rimmed skylight is set FLUSH INTO THE TURF AT THE TOP SKYLINE: a horizontal recessed glass oculus seen as a shallow ellipse, not a vertical window or tower. Below, facade steps down in two levels. Ground level: a round wooden front door set in a weathered stone arch, flanked by two small round glowing windows. Upper-left loft level: higher on the left slope, a circular loft dormer window with a weathered shingle roof, reached by curving stone steps draped in soft vines. Right slope: a mossy brick-and-stone chimney with a light wisp of smoke.\nCourtyard & Berry Garden: In front of house is a spacious courtyard enclosed by a low mossy stone wall and a simple wooden fence. Inside, neat rows of raspberry and blackberry trellises and strawberry patches grow alongside a flagstone path, accented subtly by a small stone well, a wooden bench, and a woven harvest basket. These are understated accents with open space between planting areas.\nForeground: Outside the courtyard gate, a flagstone path winds past a clear stream with a small stone arch bridge on the lower right, framed by rolling green hills in golden sunlight. The whole hill, summit tree, courtyard, bridge and open sky fit naturally in the image. Emphasize broad painted shapes and warm pastoral light. Avoid overly dense micro-details, visual clutter, photorealism, sharp outlined cartoon rendering, text, labels or watermarks."
+      }
+    },
+    "shape:hobbit-painterly-berry-courtyard-20261208-v4": {
+      "x": 5296,
+      "y": 0,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartGeneratedStandalone": true,
+        "cowartAnnotationSourceShapeId": "shape:hobbit-airy-meadow-20261208-v3"
+      },
+      "id": "shape:hobbit-painterly-berry-courtyard-20261208-v4",
+      "type": "image",
+      "props": {
+        "w": 600,
+        "h": 400,
+        "assetId": "asset:hobbit-painterly-berry-courtyard-20261208-v4",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "Warm painterly hillside home with summit apple tree and flush skylight, left loft, enclosed berry courtyard and lower-right stream bridge"
+      },
+      "parentId": "page:page",
+      "index": "aH",
+      "typeName": "shape"
+    },
+    "asset:hobbit-hillside-stair-bypass-20261208-v5": {
+      "id": "asset:hobbit-hillside-stair-bypass-20261208-v5",
+      "typeName": "asset",
+      "type": "image",
+      "props": {
+        "name": "hobbit-hillside-stair-bypass-20261208-v5.png",
+        "src": "/page-assets/page/hobbit-hillside-stair-bypass-20261208-v5.png",
+        "w": 1536,
+        "h": 1024,
+        "fileSize": 2619963,
+        "mimeType": "image/png",
+        "isAnimated": false
+      },
+      "meta": {
+        "generationMode": "built-in imagegen edit",
+        "prompt": "Edit the supplied image. Refine only the upper-left hillside circulation while preserving the existing composition, 3:2 aspect ratio, and warm airy painterly oil/gouache style.\nKeep the circular loft dormer window and its weathered shingle roof in their current position. Beneath the window sill, restore an uninterrupted, continuous slope of green turf separating the window from the stone path.\nReroute the stone steps into a narrow, gently winding garden stairway starting from the left side of the courtyard. Follow the natural contour of the hill to pass to the LEFT of the dormer, curving around its outer side toward the rear slope and partially disappearing behind the hill's shoulder to suggest a route up to the summit apple tree. The stairway must visibly bypass the dormer rather than end in front of its window. Remove the original steps directly beneath the window and replace that portion with green turf. Render the stone steps with simple broad painterly strokes and sparse vines so they blend naturally into the grassy earth.\nPreserve the rounded grassy hill, summit apple tree, flush circular skylight, round front door, glowing windows, right-side chimney, spacious berry courtyard, stone wall, wooden gate, stream, and lower-right stone bridge. Maintain broad expressive brushwork, simplified foliage, golden sunlight, and generous visual breathing room. Preserve all areas outside the upper-left stairway and immediately adjacent turf as closely as possible. Output a clean painting without annotations or text."
+      }
+    },
+    "shape:hobbit-hillside-stair-bypass-20261208-v5": {
+      "x": 5936,
+      "y": 0,
+      "rotation": 0,
+      "isLocked": false,
+      "opacity": 1,
+      "meta": {
+        "cowartGeneratedFromAnnotationEdit": true,
+        "cowartAnnotationSourceShapeId": "shape:hobbit-painterly-berry-courtyard-20261208-v4"
+      },
+      "id": "shape:hobbit-hillside-stair-bypass-20261208-v5",
+      "type": "image",
+      "props": {
+        "w": 600,
+        "h": 400,
+        "assetId": "asset:hobbit-hillside-stair-bypass-20261208-v5",
+        "playing": true,
+        "url": "",
+        "crop": null,
+        "flipX": false,
+        "flipY": false,
+        "altText": "石阶绕过左侧阁楼圆窗通向山顶，窗下恢复连续草坡"
+      },
+      "parentId": "page:page",
+      "index": "aI",
+      "typeName": "shape"
+    }
+  }
+}
