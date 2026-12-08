@@ -114,11 +114,11 @@ export function createApp() {
     }
     try {
       const safeIndex = Number.isFinite(Number(stageIndex)) ? Math.max(1, Math.floor(Number(stageIndex))) : 1;
-      // Server-authoritative pricing (temporarily 0.01 for live production verification; restore to 9.90 after test)
+      // Server-authoritative pricing: ¥9.90 per stage keepsake scroll + 3 postcards
       const order = defaultOrderStore.createOrder({
         stageId: stageId.trim(),
         sku: 'stage_keepsake_scroll',
-        totalAmount: '0.01',
+        totalAmount: '9.90',
         subject: `SnackSnake 情绪贪吃蛇｜第${safeIndex}阶段精装水彩回忆画卷`,
       });
       const formHtml = createPagePayFormHtml({
