@@ -8,24 +8,24 @@ export type SnakePosture = 'idle' | 'listening' | 'catching' | 'molting';
 const ART_BASE = `${import.meta.env.BASE_URL}art/`;
 
 export const SNAKE_SPRITE_PATH: Record<EmotionFruitType, string> = {
-  calm_dew: `${ART_BASE}snake-calm_dew.png`,
-  happy_apple: `${ART_BASE}snake-happy_apple.png`,
-  evening_wind: `${ART_BASE}snake-evening_wind.png`,
-  amber_pinecone: `${ART_BASE}snake-amber_pinecone.png`,
+  calm_dew: `${ART_BASE}snake-calm_dew.webp`,
+  happy_apple: `${ART_BASE}snake-happy_apple.webp`,
+  evening_wind: `${ART_BASE}snake-evening_wind.webp`,
+  amber_pinecone: `${ART_BASE}snake-amber_pinecone.webp`,
 };
 
 export const SNAKE_LISTENING_SPRITE_PATH: Record<EmotionFruitType, string> = {
-  calm_dew: `${ART_BASE}snake-calm_dew-listening.png`,
-  happy_apple: `${ART_BASE}snake-happy_apple-listening.png`,
-  evening_wind: `${ART_BASE}snake-evening_wind-listening.png`,
-  amber_pinecone: `${ART_BASE}snake-amber_pinecone-listening.png`,
+  calm_dew: `${ART_BASE}snake-calm_dew-listening.webp`,
+  happy_apple: `${ART_BASE}snake-happy_apple-listening.webp`,
+  evening_wind: `${ART_BASE}snake-evening_wind-listening.webp`,
+  amber_pinecone: `${ART_BASE}snake-amber_pinecone-listening.webp`,
 };
 
 export const FRUIT_SPRITE_PATH: Record<EmotionFruitType, string> = {
-  happy_apple: `${ART_BASE}fruit-happy_apple.png`,
-  calm_dew: `${ART_BASE}fruit-calm_dew.png`,
-  evening_wind: `${ART_BASE}fruit-evening_wind.png`,
-  amber_pinecone: `${ART_BASE}fruit-amber_pinecone.png`,
+  happy_apple: `${ART_BASE}fruit-happy_apple.webp`,
+  calm_dew: `${ART_BASE}fruit-calm_dew.webp`,
+  evening_wind: `${ART_BASE}fruit-evening_wind.webp`,
+  amber_pinecone: `${ART_BASE}fruit-amber_pinecone.webp`,
 };
 
 interface SnakeCharacterProps {

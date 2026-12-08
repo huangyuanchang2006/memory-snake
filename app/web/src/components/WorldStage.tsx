@@ -205,7 +205,7 @@ export function WorldStage({
             <AnimatePresence mode="wait">
               <motion.img
                 key="attic"
-                src={`${import.meta.env.BASE_URL}art/bg-attic-day.png`}
+                src={`${import.meta.env.BASE_URL}art/bg-attic-day.webp`}
                 alt="手绘室内半地穴弧顶 Loft 洞屋底图"
                 initial={{ opacity: 0.2 }}
                 animate={{ opacity: 1 }}
@@ -253,7 +253,7 @@ export function WorldStage({
               <div className="relative h-full w-[200%] select-none">
                 <motion.img
                   key="yard"
-                  src={`${import.meta.env.BASE_URL}art/bg-yard-hill.jpg`}
+                  src={`${import.meta.env.BASE_URL}art/bg-yard-hill.webp`}
                   alt="手绘室外霍比屯半地穴圆门山丘与苹果树小院全景"
                   initial={{ opacity: 0.2 }}
                   animate={{ opacity: 1 }}

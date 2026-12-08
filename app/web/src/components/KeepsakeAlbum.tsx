@@ -275,7 +275,7 @@ export function KeepsakeAlbum({
           {entries.length === 0 ? (
             <div className="py-12 text-center">
               <img
-                src={`${import.meta.env.BASE_URL}art/card3-molt-teal-swatch.png`}
+                src={`${import.meta.env.BASE_URL}art/card3-molt-teal-swatch.webp`}
                 alt="空白蜕皮纪念册插图"
                 className="mx-auto mb-3 h-28 w-28 rounded-2xl border border-[#3D2F26]/30 object-cover opacity-85"
               />

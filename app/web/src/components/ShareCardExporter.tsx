@@ -307,7 +307,7 @@ export function ShareCardExporter({
                     }}
                   >
                     <img
-                      src={`${import.meta.env.BASE_URL}art/card3-molt-teal-swatch.png`}
+                      src={`${import.meta.env.BASE_URL}art/card3-molt-teal-swatch.webp`}
                       alt=""
                       className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-22 mix-blend-multiply"
                     />
@@ -357,7 +357,7 @@ export function ShareCardExporter({
                 <div>
                   <div className="relative overflow-hidden rounded-xl border border-[#3D2F26]/30">
                     <img
-                      src={`${import.meta.env.BASE_URL}art/card4-keepsake-scroll-art.png`}
+                      src={`${import.meta.env.BASE_URL}art/card4-keepsake-scroll-art.webp`}
                       alt="精装水彩回忆画卷卷首"
                       className="h-28 w-full object-cover"
                     />
@@ -433,7 +433,7 @@ export function ShareCardExporter({
                     <div>
                       <div className="overflow-hidden rounded-xl border border-[#3D2F26]/35">
                         <img
-                          src={`${import.meta.env.BASE_URL}art/bg-attic-day.png`}
+                          src={`${import.meta.env.BASE_URL}art/bg-attic-day.webp`}
                           alt="复古石砌圆穹顶洞屋明信片"
                           className="h-52 w-full object-cover object-center"
                         />

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import type { EmotionFruitType, HealthResponse, MoltStage } from './types/domain';
 import { MOLT_SNAKE_PALETTES } from './game/palettes';
@@ -9,9 +9,14 @@ import { OnboardingModal } from './components/OnboardingModal';
 import { WorldStage, type ActiveReplyState } from './components/WorldStage';
 import { RecordDock } from './components/RecordDock';
 import { KeepsakeAlbum } from './components/KeepsakeAlbum';
-import { ShareCardExporter, type ExporterTab } from './components/ShareCardExporter';
+import type { ExporterTab } from './components/ShareCardExporter';
 import { PaywallModal } from './components/PaywallModal';
 import { PaymentResult } from './pages/PaymentResult';
+
+const ShareCardExporter = lazy(async () => {
+  const { ShareCardExporter } = await import('./components/ShareCardExporter');
+  return { default: ShareCardExporter };
+});
 
 export default function App() {
   const store = useSnakeStore();
@@ -328,18 +333,24 @@ export default function App() {
       </AnimatePresence>
 
       {/* Free Share Card, Premium Keepsake Scroll & 3 Postcard Templates Exporter */}
-      <AnimatePresence>
-        {exporterStage && exporterState && (
-          <ShareCardExporter
-            stage={exporterStage}
-            entries={store.entries.filter((e) => e.stageId === exporterStage.id)}
-            snakeName={store.snakeName}
-            initialTab={exporterState.tab}
-            onOpenPaywall={openPaywall}
-            onClose={() => setExporterState(null)}
-          />
-        )}
-      </AnimatePresence>
+      <Suspense fallback={
+        <div role="status" className="fixed inset-x-0 bottom-6 z-50 mx-auto w-fit rounded-lg bg-[#FAF5EB] px-4 py-2 text-sm text-[#6B5646]">
+          分享卡加载中…
+        </div>
+      }>
+        <AnimatePresence>
+          {exporterStage && exporterState && (
+            <ShareCardExporter
+              stage={exporterStage}
+              entries={store.entries.filter((e) => e.stageId === exporterStage.id)}
+              snakeName={store.snakeName}
+              initialTab={exporterState.tab}
+              onOpenPaywall={openPaywall}
+              onClose={() => setExporterState(null)}
+            />
+          )}
+        </AnimatePresence>
+      </Suspense>
 
       {/* ¥9.9 Alipay Vibe Pay Product & Payment Sheet + Monthly Pass Interest */}
       <AnimatePresence>
