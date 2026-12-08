@@ -4,8 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { AlipaySdk } from 'alipay-sdk';
 import { yuanToCents } from './orderStore.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const __filename = import.meta?.url ? fileURLToPath(import.meta.url) : '';
+const __dirname = __filename ? path.dirname(__filename) : process.cwd();
 
 const SANDBOX_GATEWAY = 'https://openapi-sandbox.dl.alipaydev.com/gateway.do';
 const PROD_GATEWAY = 'https://openapi.alipay.com/gateway.do';

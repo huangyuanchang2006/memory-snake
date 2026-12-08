@@ -20,8 +20,8 @@ import {
 } from './pay/alipayClient.js';
 import { defaultOrderStore, yuanToCents } from './pay/orderStore.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const __filename = import.meta?.url ? fileURLToPath(import.meta.url) : '';
+const __dirname = __filename ? path.dirname(__filename) : process.cwd();
 
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 

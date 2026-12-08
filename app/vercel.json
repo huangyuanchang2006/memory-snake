@@ -1,13 +1,8 @@
 {
   "buildCommand": "npm run build",
   "outputDirectory": "web/dist",
-  "functions": {
-    "api/index.mjs": {
-      "includeFiles": "server/dist/**"
-    }
-  },
   "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api/index.mjs" },
+    { "source": "/api/(.*)", "destination": "/api/index" },
     { "source": "/payment/assets/(.*)", "destination": "/assets/$1" },
     { "source": "/payment/art/(.*)", "destination": "/art/$1" },
     { "source": "/(.*)", "destination": "/index.html" }
