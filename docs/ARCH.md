@@ -37,7 +37,13 @@ app/
 └── server/
     ├── .env.example             # 仅提交模板；真实 .env 写入 .gitignore，严禁入库
     └── src/
-        ├── index.ts             # HTTP 入口 + 静态/CORS/错误处理
+        ├── index.ts             # 环境加载、本地监听；兼容导出 createApp / resolveRuntimeModes
+        ├── app.ts               # Express 应用装配、静态资源与 SPA 回退；不自行监听或加载 .env
+        ├── runtime.ts           # AI / 支付运行模式解析
+        ├── routes/
+        │   ├── companion.ts    # /api/respond、/api/transcribe
+        │   └── payment.ts      # /api/pay 下的创建、查单、通知、退款与关单
+        ├── middleware/uploadError.ts # 音频上传错误映射
         ├── safety/crisisGuard.ts# 高危自伤关键词前置拦截（优先于模型调用，返回免费热线）
         ├── ai/siliconflow.ts    # ASR(SenseVoiceSmall) + Chat(DeepSeek-V3) + 无Key回退
         └── pay/
@@ -187,3 +193,9 @@ ALIPAY_NOTIFY_URL=
 - 本地启动：`npm run dev`；生产构建另通过 esbuild 生成 `api/_server.cjs`。`app/vercel.json` 配置 Serverless API、前端静态输出与 SPA 回退。
 - 支持本机全栈、Vercel 部署及 GitHub Pages 静态降级；域名、线上支付模式、持久化可靠性与未完成验收见 [STATUS.md](STATUS.md)。早期 JSON/SQLite 账本契约不能代替对 Serverless 持久化能力的检查。
 - 模型 ID、支付宝接口与密钥配置沿用既有工程契约；此处保留历史接入选择，不表示本轮重新核实服务商规范或线上可用性。
+
+### 2026-12-09：后端职责拆分
+
+启动入口 `index.ts` 调用 `app.ts` 创建应用；应用装配健康检查、AI/支付 Router、静态资源与上传错误中间件。Router 继续调用原有 AI、支付客户端与订单存储，原 API 路径、业务规则和默认路径解析保持不变。`api/index.js` 仍通过打包入口导出的 `createApp` 创建 Serverless 应用。
+
+`app.test.ts` 在本地临时端口验证路由挂载、离线回应、参数校验及 15 MB 上传限制，不发起真实 AI 调用或支付操作。测试需要允许本地端口监听。此轮仅拆分后端职责；前端状态与录音大组件、Serverless 订单持久化仍需分别评估，不视为已解决。
