@@ -8,9 +8,9 @@ status: ready-for-mvp-implementation
 
 ## 一分钟恢复上下文
 
-产品探索、商业模式（版本 1）、视觉规范（方案 A）与 PAYATHON 2026 赛时 MVP 技术契约**已全部冻结并经用户确认**。本线程已升级为**开发执行阶段**，用户已确认 [PRD.md](PRD.md)、[ARCH.md](ARCH.md) 与 [VISUAL-SPEC.md](VISUAL-SPEC.md)，新线程无需重复确认基础产品闭环，可直接按切片顺序在 `app/` 启动编码。
+产品探索、商业模式（版本 1）、视觉规范（方案 A）与 PAYATHON 2026 赛时 MVP 技术契约**已全部冻结并经用户确认**。本线程已升级为**开发执行阶段**，用户已确认 [PRD.md](../PRD.md)、[ARCH.md](../ARCH.md) 与 [VISUAL-SPEC.md](../VISUAL-SPEC.md)，新线程无需重复确认基础产品闭环，可直接按切片顺序在 `app/` 启动编码。
 
-协作规则见根目录 [AGENTS.md](../AGENTS.md)：所有代码与打包资源严格自包含在 `app/` 内，**禁止通过相对路径引用 `app/` 之外的文件**；讨论或架构变更继续按事实/假设边界追加至 [MEMORY-SNAKE-PRODUCT-DISCUSSION.md](MEMORY-SNAKE-PRODUCT-DISCUSSION.md)，不覆盖历史。
+协作规则见根目录 [AGENTS.md](../../AGENTS.md)：所有代码与打包资源严格自包含在 `app/` 内，**禁止通过相对路径引用 `app/` 之外的文件**；讨论或架构变更继续按事实/假设边界追加至 [MEMORY-SNAKE-PRODUCT-DISCUSSION.md](MEMORY-SNAKE-PRODUCT-DISCUSSION.md)，不覆盖历史。
 
 ---
 
@@ -18,12 +18,12 @@ status: ready-for-mvp-implementation
 
 | 文档 / 资源 | 用途 | 状态 |
 |---|---|---|
-| [PRD.md](PRD.md) | 赛时 Web MVP 功能闭环、4 组情绪果实映射、版本 1 付费规格、非医疗/隐私红线 | 已确认冻结 |
-| [ARCH.md](ARCH.md) | 路线 A 目录结构、核心 TS 类型、REST API 契约、SiliconFlow 双模式、支付宝 `page.pay` 状态机、旧 `game.js` 抽离契约 | 已确认冻结 |
-| [VISUAL-SPEC.md](VISUAL-SPEC.md) | 锁定的「视觉方案 A（独立游戏手绘箱庭风）」色盘、4 组果实/蜕皮色表、分层资产清单、去 AI 味生图前缀 | 已确认冻结 |
-| [MARKET-RESEARCH.md](MARKET-RESEARCH.md) | 新版商业骨架与双阶段验证设计（赛前快测 + 赛后 10–15 人验证） | 已更新 |
-| [VALIDATION-48H-KIT.md](VALIDATION-48H-KIT.md) | 网页做出后给 3–5 人真机试玩访谈用的提纲与记录表 | 就绪 |
-| [PAYATHON-FIT.md](PAYATHON-FIT.md) | 赛事适配与合规边界（合作方资料所列提交日期 2026-12-09，最终以官方规则为准） | 参考 |
+| [PRD.md](../PRD.md) | 赛时 Web MVP 功能闭环、4 组情绪果实映射、版本 1 付费规格、非医疗/隐私红线 | 已确认冻结 |
+| [ARCH.md](../ARCH.md) | 路线 A 目录结构、核心 TS 类型、REST API 契约、SiliconFlow 双模式、支付宝 `page.pay` 状态机、旧 `game.js` 抽离契约 | 已确认冻结 |
+| [VISUAL-SPEC.md](../VISUAL-SPEC.md) | 锁定的「视觉方案 A（独立游戏手绘箱庭风）」色盘、4 组果实/蜕皮色表、分层资产清单、去 AI 味生图前缀 | 已确认冻结 |
+| [MARKET-RESEARCH.md](../research/MARKET-RESEARCH.md) | 新版商业骨架与双阶段验证设计（赛前快测 + 赛后 10–15 人验证） | 已更新 |
+| [VALIDATION-48H-KIT.md](../research/VALIDATION-48H-KIT.md) | 网页做出后给 3–5 人真机试玩访谈用的提纲与记录表 | 就绪 |
+| [PAYATHON-FIT.md](../research/PAYATHON-FIT.md) | 赛事适配与合规边界（合作方资料所列提交日期 2026-12-09，最终以官方规则为准） | 参考 |
 
 ---
 
@@ -48,8 +48,8 @@ status: ready-for-mvp-implementation
    - `/Users/huagong/Documents/Codex/2026-09-08/referenced-chatgpt-conversation-this-is-an/game.js`（640 行）与 `styles.css`（404 行）。
    - 已有 `CANVAS_THEMES` 双色板、12 关迷宫、4 档速度、撞墙/穿墙、Signal Fruit 与 Web Audio 音效；切片 1 抽离重构为独立可卸载 `<NokiaSnakeCabinet />` 组件，补上触摸滑动手势与 4 套蜕皮色板联动。
 5. **美术资产策略（开发与换图解耦）**：
-   - 切片 1 先把 [assets/design/validation-48h/](../assets/design/validation-48h) 下已审图通过的 4 张水彩 PNG **复制**到 `app/web/public/art/` 作为热占位图，保证立刻跑通可点击网页；
-   - 随时可按 [VISUAL-SPEC.md](VISUAL-SPEC.md) 的方案 A 规范（通过 `cospan-codex` `$imagegen`，先定 1 张母图再 `view_image` 锚定生成透明底分层素材）生成更去 AI 味的正式美术，直接覆盖 `app/web/public/art/` 热替换。
+   - 切片 1 先把 [assets/design/validation-48h/](../../assets/design/validation-48h) 下已审图通过的 4 张水彩 PNG **复制**到 `app/web/public/art/` 作为热占位图，保证立刻跑通可点击网页；
+   - 随时可按 [VISUAL-SPEC.md](../VISUAL-SPEC.md) 的方案 A 规范（通过 `cospan-codex` `$imagegen`，先定 1 张母图再 `view_image` 锚定生成透明底分层素材）生成更去 AI 味的正式美术，直接覆盖 `app/web/public/art/` 热替换。
    - `assets/reference/` 已归档 `ref-01-interior-loft-layout.jpg` 与 `ref-02-exterior-yard-layout.jpg`；另两张（手绘女巫小屋与月兔树屋）因前次上传缓存为 0 字节，待用户手动将原图放进 `assets/reference/` 为 `ref-03-handdrawn-attic-ui.jpg`、`ref-04-treehouse-outline-palette.jpg`（仅供内部风格参考，严禁进入 `app/`）。
 6. **分工方式**：
    - 主控负责接口契约把关、安全/隐私/支付宝规范验收与浏览器端到端验证；
