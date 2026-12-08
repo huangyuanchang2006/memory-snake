@@ -49,7 +49,15 @@ function resolveBaseUrls(env: NodeJS.ProcessEnv = process.env): {
   returnUrl: string;
   notifyUrl?: string;
 } {
-  const baseUrl = (env.PUBLIC_BASE_URL?.trim() || 'http://localhost:5173').replace(/\/+$/, '');
+  const vercelHost = (
+    env.VERCEL_PROJECT_PRODUCTION_URL?.trim() ||
+    env.VERCEL_URL?.trim() ||
+    ''
+  ).replace(/^https?:\/\//i, '');
+  const baseUrl = (
+    env.PUBLIC_BASE_URL?.trim() ||
+    (vercelHost ? `https://${vercelHost}` : 'http://localhost:5173')
+  ).replace(/\/+$/, '');
   const returnUrl = `${baseUrl}/payment/result`;
   const rawNotify = env.ALIPAY_NOTIFY_URL?.trim();
   // Omit notify_url unless a real HTTP(S) URL is configured (never pass empty/placeholder)

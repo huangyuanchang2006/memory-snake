@@ -141,6 +141,37 @@ export function createApp() {
     const outTradeNo = String(req.params.outTradeNo || '').trim();
     const order = defaultOrderStore.getOrder(outTradeNo);
     if (!order) {
+      // Cross-instance serverless fallback: verify directly against Alipay when local /tmp missed the order
+      if (process.env.VERCEL && /^SS\d+[A-Z0-9]+$/.test(outTradeNo) && getPayMode() !== 'unconfigured') {
+        try {
+          const outcome = await queryAlipayTrade(outTradeNo);
+          const expectedCents = 990;
+          const amountCents = outcome.totalAmount ? yuanToCents(outcome.totalAmount) : null;
+          const unlocked = outcome.mappedStatus === 'PAID' && amountCents === expectedCents;
+          res.json({
+            order: {
+              outTradeNo,
+              stageId: 'verified',
+              sku: 'stage_keepsake_scroll',
+              totalAmount: outcome.totalAmount ?? '9.90',
+              totalCents: amountCents ?? expectedCents,
+              subject: 'SnackSnake 情绪贪吃蛇｜精装水彩回忆画卷',
+              status: unlocked ? 'PAID' : outcome.mappedStatus === 'CLOSED' ? 'CLOSED' : 'CREATED',
+              alipayTradeNo: outcome.alipayTradeNo,
+              createdAt: new Date().toISOString(),
+              refundedCents: 0,
+              refunds: [],
+              processedNotifyIds: [],
+            },
+            tradeStatus: outcome.tradeStatus,
+            unlocked,
+          });
+          return;
+        } catch {
+          res.status(404).json({ error: 'ORDER_NOT_FOUND', message: '未找到对应的商户订单。' });
+          return;
+        }
+      }
       res.status(404).json({ error: 'ORDER_NOT_FOUND', message: '未找到对应的商户订单。' });
       return;
     }

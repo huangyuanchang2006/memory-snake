@@ -47,8 +47,12 @@ export class OrderStore {
   private orders: Map<string, OrderRecord>;
 
   constructor(filePath?: string) {
+    // shortcut: Vercel serverless /tmp is ephemeral across cold starts; query endpoint falls back to live alipay.trade.query
     this.filePath =
-      filePath ?? path.resolve(__dirname, '../../.data/orders.json');
+      filePath ??
+      (process.env.VERCEL
+        ? '/tmp/snacksnake-orders.json'
+        : path.resolve(__dirname, '../../.data/orders.json'));
     this.orders = new Map();
     this.load();
   }
