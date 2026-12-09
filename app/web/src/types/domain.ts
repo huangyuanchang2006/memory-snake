@@ -30,7 +30,7 @@ export interface MoltStage {
 }
 
 export interface SnakeThemePalette {
-  id: 'classic' | EmotionFruitType;
+  id: 'classic' | 'vintage' | EmotionFruitType;
   label: string;
   screen: string;
   grid: string;

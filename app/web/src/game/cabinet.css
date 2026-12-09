@@ -11,13 +11,13 @@
 
 .nokia-bezel {
   position: relative;
-  border: 2px solid #3d2f26;
+  border: 2px solid #594333;
   border-radius: 26px;
-  background: linear-gradient(155deg, #4b3d33 0%, #2d2621 62%, #1d1917 100%);
+  background: linear-gradient(155deg, #564436 0%, #332923 58%, #211b18 100%);
   box-shadow:
-    0 22px 48px rgba(45, 34, 24, 0.32),
-    inset 0 1px rgba(255, 247, 232, 0.18),
-    inset 0 -3px rgba(0, 0, 0, 0.35);
+    0 24px 56px rgba(32, 24, 18, 0.45),
+    inset 0 1px rgba(255, 245, 224, 0.22),
+    inset 0 -4px rgba(0, 0, 0, 0.4);
 }
 
 .nokia-lcd {
@@ -43,7 +43,7 @@
   background: repeating-linear-gradient(
     0deg,
     transparent 0 3px,
-    rgba(24, 34, 28, 0.18) 3px 4px
+    color-mix(in srgb, var(--lcd-wall) 18%, transparent) 3px 4px
   );
   mix-blend-mode: multiply;
 }
@@ -130,6 +130,7 @@
   color: #efe5d5;
   box-shadow: 0 3px 0 #15110f, inset 0 1px rgba(255, 255, 255, 0.12);
   touch-action: manipulation;
+  transition: transform 60ms ease, box-shadow 60ms ease;
 }
 
 .nokia-dpad-btn:active {

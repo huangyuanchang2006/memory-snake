@@ -2,15 +2,21 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import { motion } from 'motion/react';
 import type { SnakeThemePalette } from '../types/domain';
-import { CLASSIC_SNAKE_PALETTE } from './palettes';
+import { CabinetOverlays } from './CabinetOverlays';
 import {
-  BOUNDARY_OPTIONS,
+  ARCADE_THEME_LABELS,
+  ARCADE_THEME_MODES,
+  CLASSIC_SNAKE_PALETTE,
+  VINTAGE_MONO_PALETTE,
+} from './palettes';
+import {
   LEVELS,
-  PACE_OPTIONS,
   SIGNAL_DURATION_MS,
   SnakeAudioController,
   TOTAL_LEVELS,
   clearSignalFruit,
+  createFruitParticles,
+  createFruitRipple,
   createHomeState,
   getTickRate,
   loadArcadePrefs,
@@ -23,31 +29,36 @@ import {
   startLevelState,
   stepGame,
   tickClock,
+  type ArcadeThemeMode,
   type BoundaryMode,
   type Direction,
   type GameEvent,
   type GameState,
+  type MoodWeights,
+  type PixelParticle,
+  type PixelRipple,
   type SpeedMultiplier,
 } from './engine';
 import './cabinet.css';
 
 export interface NokiaSnakeCabinetProps {
   activeMoltPalette: SnakeThemePalette;
+  moodWeights?: MoodWeights;
   onExit: () => void;
 }
 
 const CANVAS_SIZE = 320;
 const SWIPE_THRESHOLD_PX = 24;
-const SPEEDS: SpeedMultiplier[] = [0.75, 1, 1.5, 2];
-const BOUNDARIES: BoundaryMode[] = ['solid', 'wrap'];
+const PARTICLE_FRAME_MS = 1000 / 60;
+const PARTICLE_DAMPING = 0.92;
 
-export function NokiaSnakeCabinet({ activeMoltPalette, onExit }: NokiaSnakeCabinetProps) {
-  const initialPrefs = useRef(loadArcadePrefs()).current;
+export function NokiaSnakeCabinet({ activeMoltPalette, moodWeights, onExit }: NokiaSnakeCabinetProps) {
+  const [initialPrefs] = useState(loadArcadePrefs);
 
   const [bestScore, setBestScore] = useState<number>(initialPrefs.bestScore);
   const [speedMultiplier, setSpeedMultiplier] = useState<SpeedMultiplier>(initialPrefs.speedMultiplier);
   const [boundaryMode, setBoundaryMode] = useState<BoundaryMode>(initialPrefs.boundaryMode);
-  const [useMoltPalette, setUseMoltPalette] = useState<boolean>(initialPrefs.useMoltPalette);
+  const [themeMode, setThemeMode] = useState<ArcadeThemeMode>(initialPrefs.themeMode);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [toast, setToast] = useState<string | null>(null);
   const [gameState, setGameState] = useState<GameState>(() => createHomeState(initialPrefs.boundaryMode));
@@ -56,9 +67,15 @@ export function NokiaSnakeCabinet({ activeMoltPalette, onExit }: NokiaSnakeCabin
   const audioRef = useRef<SnakeAudioController | null>(null);
   const tickTimerRef = useRef<number | null>(null);
   const clockTimerRef = useRef<number | null>(null);
-  const signalTimerRef = useRef<number | null>(null);
+  const signalTimerRef = useRef<{ id: number; expiresAt: number } | null>(null);
+  const signalRemainingMsRef = useRef(SIGNAL_DURATION_MS);
   const toastTimerRef = useRef<number | null>(null);
   const swipeOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const particlesRef = useRef<PixelParticle[]>([]);
+  const ripplesRef = useRef<PixelRipple[]>([]);
+  const effectsRafRef = useRef<number | null>(null);
+  const moodWeightsRef = useRef<MoodWeights | undefined>(moodWeights);
+  moodWeightsRef.current = moodWeights;
 
   const stateRef = useRef(gameState);
   stateRef.current = gameState;
@@ -72,7 +89,13 @@ export function NokiaSnakeCabinet({ activeMoltPalette, onExit }: NokiaSnakeCabin
   const boundaryRef = useRef(boundaryMode);
   boundaryRef.current = boundaryMode;
 
-  const activePalette = useMoltPalette ? activeMoltPalette : CLASSIC_SNAKE_PALETTE;
+  const activePalette = {
+    classic: CLASSIC_SNAKE_PALETTE,
+    vintage: VINTAGE_MONO_PALETTE,
+    molt: activeMoltPalette,
+  }[themeMode];
+  const paletteRef = useRef({ activePalette, themeMode });
+  paletteRef.current = { activePalette, themeMode };
 
   if (!audioRef.current) {
     audioRef.current = new SnakeAudioController(true);
@@ -94,7 +117,7 @@ export function NokiaSnakeCabinet({ activeMoltPalette, onExit }: NokiaSnakeCabin
 
   const clearSignalTimer = useCallback(() => {
     if (signalTimerRef.current !== null) {
-      window.clearTimeout(signalTimerRef.current);
+      window.clearTimeout(signalTimerRef.current.id);
       signalTimerRef.current = null;
     }
   }, []);
@@ -111,6 +134,15 @@ export function NokiaSnakeCabinet({ activeMoltPalette, onExit }: NokiaSnakeCabin
     clearClock();
     clearSignalTimer();
   }, [clearClock, clearSignalTimer, clearTick]);
+
+  const clearEffects = useCallback(() => {
+    if (effectsRafRef.current !== null) {
+      window.cancelAnimationFrame(effectsRafRef.current);
+      effectsRafRef.current = null;
+    }
+    particlesRef.current = [];
+    ripplesRef.current = [];
+  }, []);
 
   const showToast = useCallback(
     (message: string) => {
@@ -132,18 +164,71 @@ export function NokiaSnakeCabinet({ activeMoltPalette, onExit }: NokiaSnakeCabin
     }
   }, []);
 
-  const scheduleSignalFruit = useCallback(() => {
+  const startSignalTimer = useCallback((durationMs: number) => {
     clearSignalTimer();
-    const withSignal = spawnSignalFruit(stateRef.current);
-    stateRef.current = withSignal;
-    setGameState(withSignal);
-    signalTimerRef.current = window.setTimeout(() => {
+    const id = window.setTimeout(() => {
       signalTimerRef.current = null;
       const cleared = clearSignalFruit(stateRef.current, boundaryRef.current, false);
       stateRef.current = cleared;
       setGameState(cleared);
-    }, SIGNAL_DURATION_MS);
+    }, durationMs);
+    signalTimerRef.current = { id, expiresAt: performance.now() + durationMs };
   }, [clearSignalTimer]);
+
+  const scheduleSignalFruit = useCallback(() => {
+    const current = stateRef.current;
+    if (current.phase !== 'playing') return;
+    const withSignal = spawnSignalFruit(current);
+    if (withSignal === current) return;
+    stateRef.current = withSignal;
+    setGameState(withSignal);
+    startSignalTimer(SIGNAL_DURATION_MS);
+  }, [startSignalTimer]);
+
+  const drawBoard = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const { activePalette, themeMode } = paletteRef.current;
+    renderSnakeBoard(ctx, CANVAS_SIZE, CANVAS_SIZE, stateRef.current, activePalette, {
+      useMoodFruits: themeMode === 'molt',
+      particles: particlesRef.current,
+      ripples: ripplesRef.current,
+    });
+  }, []);
+
+  const animateEffects = useCallback(() => {
+    if (effectsRafRef.current !== null) return;
+    let previousTime = performance.now();
+
+    const frame = (timestamp: number) => {
+      const dt = Math.max(0, timestamp - previousTime);
+      previousTime = Math.max(previousTime, timestamp);
+      const frames = dt / PARTICLE_FRAME_MS;
+      const damping = PARTICLE_DAMPING ** frames;
+      const travel = (1 - damping) / (1 - PARTICLE_DAMPING);
+      particlesRef.current = particlesRef.current
+        .map((p) => ({
+          ...p,
+          x: p.x + p.vx * travel,
+          y: p.y + p.vy * travel,
+          vx: p.vx * damping,
+          vy: p.vy * damping,
+          life: p.life - frames,
+        }))
+        .filter((p) => p.life > 0);
+      ripplesRef.current = ripplesRef.current
+        .map((ripple) => ({ ...ripple, elapsedMs: ripple.elapsedMs + dt }))
+        .filter((ripple) => ripple.elapsedMs < ripple.durationMs);
+      drawBoard();
+      effectsRafRef.current = particlesRef.current.length > 0 || ripplesRef.current.length > 0
+        ? window.requestAnimationFrame(frame)
+        : null;
+    };
+
+    effectsRafRef.current = window.requestAnimationFrame(frame);
+  }, [drawBoard]);
 
   const processEvents = useCallback(
     (nextState: GameState, events: GameEvent[]) => {
@@ -152,7 +237,15 @@ export function NokiaSnakeCabinet({ activeMoltPalette, onExit }: NokiaSnakeCabin
 
       for (const event of events) {
         if (event.type === 'tone') {
-          audioRef.current?.play(event.kind);
+          audioRef.current?.play(event.kind, event.fruitType);
+        } else if (event.type === 'particles') {
+          particlesRef.current.push(
+            ...createFruitParticles(event.cell, event.color, CANVAS_SIZE, CANVAS_SIZE, event.count),
+          );
+          animateEffects();
+        } else if (event.type === 'ripple') {
+          ripplesRef.current.push(createFruitRipple(event.cell, event.fruitType, event.isSignal));
+          animateEffects();
         } else if (event.type === 'toast') {
           showToast(event.message);
         } else if (event.type === 'clear_signal') {
@@ -169,7 +262,7 @@ export function NokiaSnakeCabinet({ activeMoltPalette, onExit }: NokiaSnakeCabin
         }
       }
     },
-    [clearSignalTimer, scheduleSignalFruit, showToast, stopAllLoops, syncBest],
+    [animateEffects, clearSignalTimer, scheduleSignalFruit, showToast, stopAllLoops, syncBest],
   );
 
   const startLoops = useCallback(
@@ -180,7 +273,13 @@ export function NokiaSnakeCabinet({ activeMoltPalette, onExit }: NokiaSnakeCabin
       tickTimerRef.current = window.setInterval(() => {
         const current = stateRef.current;
         if (current.phase !== 'playing') return;
-        const result = stepGame(current, boundaryRef.current, bestScoreRef.current);
+        const result = stepGame(
+          current,
+          boundaryRef.current,
+          bestScoreRef.current,
+          Math.random,
+          moodWeightsRef.current,
+        );
         processEvents(result.state, result.events);
       }, getTickRate(levelIndex, pace));
 
@@ -197,7 +296,14 @@ export function NokiaSnakeCabinet({ activeMoltPalette, onExit }: NokiaSnakeCabin
   const startLevel = useCallback(
     (levelIndex: number, prevScore: number, playStartTone: boolean) => {
       stopAllLoops();
-      const next = startLevelState(levelIndex, prevScore, boundaryRef.current);
+      clearEffects();
+      const next = startLevelState(
+        levelIndex,
+        prevScore,
+        boundaryRef.current,
+        Math.random,
+        moodWeightsRef.current,
+      );
       stateRef.current = next;
       setGameState(next);
       const level = LEVELS[levelIndex];
@@ -207,7 +313,7 @@ export function NokiaSnakeCabinet({ activeMoltPalette, onExit }: NokiaSnakeCabin
       showToast(`LEVEL ${String(levelIndex + 1).padStart(2, '0')} · ${level.name}`);
       startLoops(levelIndex, speedRef.current);
     },
-    [showToast, startLoops, stopAllLoops],
+    [clearEffects, showToast, startLoops, stopAllLoops],
   );
 
   const resetCampaign = useCallback(() => {
@@ -223,24 +329,38 @@ export function NokiaSnakeCabinet({ activeMoltPalette, onExit }: NokiaSnakeCabin
 
   const showMenuView = useCallback(
     (phase: 'home' | 'mode' | 'settings') => {
-      stopAllLoops();
-      const next: GameState = {
-        ...stateRef.current,
-        phase,
-        signalFruit: null,
-        signalStatus: boundaryRef.current === 'wrap' ? 'wraparound on' : 'signal ready',
-      };
+      if (phase === 'home') {
+        stopAllLoops();
+        clearEffects();
+        clearToastTimer();
+        setToast(null);
+      }
+      const next: GameState = phase === 'home'
+        ? createHomeState(boundaryRef.current)
+        : { ...stateRef.current, phase };
       stateRef.current = next;
       setGameState(next);
     },
-    [stopAllLoops],
+    [clearEffects, clearToastTimer, stopAllLoops],
   );
+
+  const backFromSettings = useCallback(() => {
+    const current = stateRef.current;
+    const hasPausedRun = current.snake.length > 0;
+    const next: GameState = { ...current, phase: hasPausedRun ? 'paused' : 'home' };
+    stateRef.current = next;
+    setGameState(next);
+  }, []);
 
   const togglePause = useCallback(() => {
     const current = stateRef.current;
     if (current.phase === 'playing') {
-      clearTick();
-      clearClock();
+      const signalTimer = signalTimerRef.current;
+      if (signalTimer) {
+        signalRemainingMsRef.current = Math.max(0, signalTimer.expiresAt - performance.now());
+      }
+      stopAllLoops();
+      swipeOriginRef.current = null;
       const paused: GameState = { ...current, phase: 'paused' };
       stateRef.current = paused;
       setGameState(paused);
@@ -256,9 +376,10 @@ export function NokiaSnakeCabinet({ activeMoltPalette, onExit }: NokiaSnakeCabin
       };
       stateRef.current = resumed;
       setGameState(resumed);
+      if (resumed.signalFruit) startSignalTimer(signalRemainingMsRef.current);
       startLoops(resumed.levelIndex, speedRef.current);
     }
-  }, [clearClock, clearTick, startLoops]);
+  }, [startLoops, startSignalTimer, stopAllLoops]);
 
   const handleDirection = useCallback(
     (nextDir: Direction) => {
@@ -270,6 +391,12 @@ export function NokiaSnakeCabinet({ activeMoltPalette, onExit }: NokiaSnakeCabin
       }
       if (current.phase !== 'playing') return;
       const updated = queueDirection(current, nextDir);
+      if (updated !== current) {
+        audioRef.current?.play('turn');
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          navigator.vibrate(8);
+        }
+      }
       stateRef.current = updated;
       setGameState(updated);
     },
@@ -299,9 +426,9 @@ export function NokiaSnakeCabinet({ activeMoltPalette, onExit }: NokiaSnakeCabin
     audioRef.current?.play('eat');
   }, []);
 
-  const handlePaletteModeChange = useCallback((nextUseMolt: boolean) => {
-    setUseMoltPalette(nextUseMolt);
-    saveArcadePref('useMoltPalette', nextUseMolt);
+  const handleThemeChange = useCallback((nextTheme: ArcadeThemeMode) => {
+    setThemeMode(nextTheme);
+    saveArcadePref('themeMode', nextTheme);
     audioRef.current?.play('eat');
   }, []);
 
@@ -317,12 +444,8 @@ export function NokiaSnakeCabinet({ activeMoltPalette, onExit }: NokiaSnakeCabin
 
   // Draw canvas whenever gameState or activePalette changes
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    renderSnakeBoard(ctx, CANVAS_SIZE, CANVAS_SIZE, gameState, activePalette);
-  }, [gameState, activePalette]);
+    drawBoard();
+  }, [gameState, activePalette, themeMode, drawBoard]);
 
   // Scoped keyboard listener — removed strictly on unmount
   useEffect(() => {
@@ -359,6 +482,7 @@ export function NokiaSnakeCabinet({ activeMoltPalette, onExit }: NokiaSnakeCabin
 
       const phase = stateRef.current.phase;
       if (key === 'Enter' || key === ' ') {
+        if (target?.closest('button') || event.repeat) return;
         event.preventDefault();
         if (phase === 'home' || phase === 'over' || phase === 'complete') {
           resetCampaign();
@@ -372,10 +496,11 @@ export function NokiaSnakeCabinet({ activeMoltPalette, onExit }: NokiaSnakeCabin
 
       if (key === 'Escape') {
         event.preventDefault();
+        if (event.repeat) return;
         if (phase === 'playing' || phase === 'paused') {
           togglePause();
         } else if (phase === 'mode' || phase === 'settings') {
-          showMenuView('home');
+          backFromSettings();
         } else {
           onExit();
         }
@@ -386,16 +511,17 @@ export function NokiaSnakeCabinet({ activeMoltPalette, onExit }: NokiaSnakeCabin
     return () => {
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [continueToNextLevel, handleDirection, onExit, resetCampaign, showMenuView, togglePause]);
+  }, [backFromSettings, continueToNextLevel, handleDirection, onExit, resetCampaign, togglePause]);
 
-  // Strict unmount cleanup: timers + AudioContext
+  // Strict unmount cleanup: timers, animation frame + AudioContext
   useEffect(() => {
     return () => {
       stopAllLoops();
       clearToastTimer();
+      clearEffects();
       audioRef.current?.dispose();
     };
-  }, [clearToastTimer, stopAllLoops]);
+  }, [clearEffects, clearToastTimer, stopAllLoops]);
 
   // Touch & pointer swipe handlers on playfield
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -424,8 +550,8 @@ export function NokiaSnakeCabinet({ activeMoltPalette, onExit }: NokiaSnakeCabin
   };
 
   const currentLevel = LEVELS[gameState.levelIndex] ?? LEVELS[0];
-  const nextLevel = LEVELS[gameState.levelIndex + 1];
   const canPause = gameState.phase === 'playing' || gameState.phase === 'paused';
+  const nextTheme = ARCADE_THEME_MODES[(ARCADE_THEME_MODES.indexOf(themeMode) + 1) % ARCADE_THEME_MODES.length];
 
   const cabinetVars = {
     '--lcd-screen': activePalette.screen,
@@ -440,10 +566,10 @@ export function NokiaSnakeCabinet({ activeMoltPalette, onExit }: NokiaSnakeCabin
     <motion.section
       className="nokia-cabinet mx-auto w-full max-w-[440px]"
       style={cabinetVars}
-      initial={{ opacity: 0, scale: 0.94, y: 12 }}
-      animate={{ opacity: 1, scale: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.95, y: 12 }}
-      transition={{ duration: 0.24, ease: 'easeOut' }}
+      initial={{ opacity: 0, scale: 0.28, x: '22vw', y: '20vh' }}
+      animate={{ opacity: 1, scale: 1, x: 0, y: 0 }}
+      exit={{ opacity: 0, scale: 0.28, x: '22vw', y: '20vh' }}
+      transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
       aria-label="Nokia 6230 怀旧像素贪吃蛇机台"
     >
       <div className="nokia-bezel p-3.5 sm:p-4">
@@ -455,11 +581,11 @@ export function NokiaSnakeCabinet({ activeMoltPalette, onExit }: NokiaSnakeCabin
             </span>
             <button
               type="button"
-              onClick={() => handlePaletteModeChange(!useMoltPalette)}
+              onClick={() => handleThemeChange(nextTheme)}
               className="rounded-full border border-[#736152] bg-[#3a3029] px-2.5 py-1 text-[11px] text-[#f3e8d7] transition hover:bg-[#493c33]"
-              aria-label="一键切换经典诺基亚绿或主世界最新蜕皮色"
+              aria-label={`色板：${ARCADE_THEME_LABELS[themeMode]}。切换至${ARCADE_THEME_LABELS[nextTheme]}`}
             >
-              色板：{useMoltPalette ? activeMoltPalette.label : '经典诺基亚绿'}
+              色板：{ARCADE_THEME_LABELS[themeMode]}
             </button>
           </div>
           <button
@@ -531,278 +657,22 @@ export function NokiaSnakeCabinet({ activeMoltPalette, onExit }: NokiaSnakeCabin
               </div>
             )}
 
-            {/* Home Overlay */}
-            {gameState.phase === 'home' && (
-              <div className="nokia-overlay" role="dialog" aria-label="游戏首页">
-                <div className="nokia-mono mb-1 text-[10px] tracking-[0.14em] opacity-75">
-                  NOKIA 6230
-                </div>
-                <h2 className="nokia-mono m-0 text-3xl font-bold tracking-tight">Snake</h2>
-                <p className="nokia-mono my-2.5 text-[11px] leading-relaxed opacity-90">
-                  清掉苹果，接住信号果。
-                  <br />
-                  独立小游戏 · 无任务压力
-                </p>
-                <div className="grid w-full max-w-[168px] gap-2">
-                  <button type="button" className="nokia-btn" onClick={resetCampaign}>
-                    Start game
-                  </button>
-                  <button
-                    type="button"
-                    className="nokia-btn nokia-btn-quiet"
-                    onClick={() => showMenuView('mode')}
-                  >
-                    Mode / 色板
-                  </button>
-                  <button
-                    type="button"
-                    className="nokia-btn nokia-btn-quiet"
-                    onClick={() => showMenuView('settings')}
-                  >
-                    Pace / 速度
-                  </button>
-                </div>
-                <span className="nokia-mono mt-2.5 text-[9px] opacity-75">
-                  12 关 · {PACE_OPTIONS[speedMultiplier].lowercase} {speedMultiplier}x ·{' '}
-                  {BOUNDARY_OPTIONS[boundaryMode].zhLabel}
-                </span>
-              </div>
-            )}
-
-            {/* Mode Overlay */}
-            {gameState.phase === 'mode' && (
-              <div className="nokia-overlay" role="dialog" aria-label="色板与边界模式">
-                <div className="nokia-mono mb-1 text-[10px] tracking-[0.14em] opacity-75">MODE</div>
-                <h2 className="nokia-mono mb-2 text-lg font-bold">画面与边界</h2>
-
-                <div className="mb-2.5 w-full max-w-[230px]">
-                  <span className="nokia-mono mb-1 block text-[9px] uppercase tracking-widest opacity-75">
-                    LCD Palette
-                  </span>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button
-                      type="button"
-                      className="nokia-chip px-1.5 py-2 text-[10px]"
-                      data-selected={String(!useMoltPalette)}
-                      onClick={() => handlePaletteModeChange(false)}
-                    >
-                      <strong className="block">经典绿屏</strong>
-                      <span className="text-[8px] opacity-80">Nokia 6230</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="nokia-chip px-1.5 py-2 text-[10px]"
-                      data-selected={String(useMoltPalette)}
-                      onClick={() => handlePaletteModeChange(true)}
-                    >
-                      <strong className="block">最新蜕皮色</strong>
-                      <span className="block truncate text-[8px] opacity-80">
-                        {activeMoltPalette.label}
-                      </span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="mb-3 w-full max-w-[230px]">
-                  <span className="nokia-mono mb-1 block text-[9px] uppercase tracking-widest opacity-75">
-                    Boundary
-                  </span>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {BOUNDARIES.map((mode) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        className="nokia-chip px-1.5 py-2 text-[10px]"
-                        data-selected={String(boundaryMode === mode)}
-                        onClick={() => handleBoundaryChange(mode)}
-                      >
-                        <strong className="block">{BOUNDARY_OPTIONS[mode].zhLabel}</strong>
-                        <span className="text-[8px] opacity-80">
-                          {BOUNDARY_OPTIONS[mode].label}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  className="nokia-btn nokia-btn-quiet"
-                  onClick={() => showMenuView('home')}
-                >
-                  Back
-                </button>
-              </div>
-            )}
-
-            {/* Settings / Pace Overlay */}
-            {gameState.phase === 'settings' && (
-              <div className="nokia-overlay" role="dialog" aria-label="速度档位设置">
-                <div className="nokia-mono mb-1 text-[10px] tracking-[0.14em] opacity-75">
-                  SETTINGS
-                </div>
-                <h2 className="nokia-mono mb-1 text-xl font-bold">Pace</h2>
-                <p className="nokia-mono mb-2.5 text-[10px] opacity-80">选择 4 档移动速度</p>
-                <div className="mb-3 grid w-full max-w-[210px] grid-cols-2 gap-1.5">
-                  {SPEEDS.map((pace) => (
-                    <button
-                      key={pace}
-                      type="button"
-                      className="nokia-chip px-2 py-2 text-[11px]"
-                      data-selected={String(speedMultiplier === pace)}
-                      onClick={() => handleSpeedChange(pace)}
-                    >
-                      <strong className="block">{pace}x</strong>
-                      <span className="text-[9px] opacity-80">
-                        {PACE_OPTIONS[pace].label} · {PACE_OPTIONS[pace].zhLabel}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  className="nokia-btn nokia-btn-quiet"
-                  onClick={() => showMenuView('home')}
-                >
-                  Back
-                </button>
-              </div>
-            )}
-
-            {/* Paused Overlay */}
-            {gameState.phase === 'paused' && (
-              <div className="nokia-overlay !inset-[5%] !p-2.5" role="dialog" aria-label="游戏已暂停">
-                <div className="nokia-mono text-[9px] tracking-[0.14em] opacity-75">PAUSED</div>
-                <h2 className="nokia-mono my-0.5 text-xl font-bold">Hold</h2>
-
-                <div className="mb-1.5 w-full max-w-[235px]">
-                  <span className="nokia-mono mb-0.5 block text-[8px] uppercase opacity-75">
-                    Pace
-                  </span>
-                  <div className="grid grid-cols-4 gap-1">
-                    {SPEEDS.map((pace) => (
-                      <button
-                        key={pace}
-                        type="button"
-                        className="nokia-chip py-1 text-[10px]"
-                        data-selected={String(speedMultiplier === pace)}
-                        onClick={() => handleSpeedChange(pace)}
-                      >
-                        {pace}x
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="mb-1.5 w-full max-w-[235px]">
-                  <span className="nokia-mono mb-0.5 block text-[8px] uppercase opacity-75">
-                    Palette
-                  </span>
-                  <div className="grid grid-cols-2 gap-1">
-                    <button
-                      type="button"
-                      className="nokia-chip py-1 text-[9px]"
-                      data-selected={String(!useMoltPalette)}
-                      onClick={() => handlePaletteModeChange(false)}
-                    >
-                      经典绿屏
-                    </button>
-                    <button
-                      type="button"
-                      className="nokia-chip truncate px-1 py-1 text-[9px]"
-                      data-selected={String(useMoltPalette)}
-                      onClick={() => handlePaletteModeChange(true)}
-                    >
-                      {activeMoltPalette.label}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="mb-2 w-full max-w-[235px]">
-                  <span className="nokia-mono mb-0.5 block text-[8px] uppercase opacity-75">
-                    Boundary
-                  </span>
-                  <div className="grid grid-cols-2 gap-1">
-                    {BOUNDARIES.map((mode) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        className="nokia-chip py-1 text-[9px]"
-                        data-selected={String(boundaryMode === mode)}
-                        onClick={() => handleBoundaryChange(mode)}
-                      >
-                        {BOUNDARY_OPTIONS[mode].zhLabel}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex gap-2">
-                  <button type="button" className="nokia-btn !py-1.5" onClick={togglePause}>
-                    Resume
-                  </button>
-                  <button
-                    type="button"
-                    className="nokia-btn nokia-btn-quiet !py-1.5"
-                    onClick={() => showMenuView('home')}
-                  >
-                    Home
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Level Transition / Over / Complete Overlay */}
-            {(gameState.phase === 'levelTransition' ||
-              gameState.phase === 'over' ||
-              gameState.phase === 'complete') && (
-              <div className="nokia-overlay" role="dialog" aria-live="polite">
-                <div className="nokia-mono mb-1 text-[10px] tracking-[0.14em] opacity-75">
-                  {gameState.phase === 'levelTransition'
-                    ? 'LEVEL CLEAR'
-                    : gameState.phase === 'complete'
-                      ? 'CAMPAIGN CLEAR'
-                      : gameState.endReason || 'GAME OVER'}
-                </div>
-                <h2 className="nokia-mono m-0 text-2xl font-bold">
-                  {gameState.phase === 'levelTransition'
-                    ? `Level ${String(gameState.levelIndex + 1).padStart(2, '0')}`
-                    : gameState.phase === 'complete'
-                      ? 'You made it'
-                      : gameState.isNewBest
-                        ? 'New best'
-                        : 'Again?'}
-                </h2>
-                <p className="nokia-mono my-2.5 text-[11px] leading-relaxed">
-                  round {padScore(gameState.levelScore)}
-                  <br />
-                  total {padScore(gameState.score)} · best {padScore(bestScore)}
-                </p>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    className="nokia-btn"
-                    onClick={
-                      gameState.phase === 'levelTransition' ? continueToNextLevel : resetCampaign
-                    }
-                  >
-                    {gameState.phase === 'levelTransition' ? 'Continue' : 'Play again'}
-                  </button>
-                  <button
-                    type="button"
-                    className="nokia-btn nokia-btn-quiet"
-                    onClick={() => showMenuView('home')}
-                  >
-                    Home
-                  </button>
-                </div>
-                <span className="nokia-mono mt-2 text-[9px] opacity-75">
-                  {gameState.phase === 'levelTransition' && nextLevel
-                    ? `next: ${nextLevel.name.toLowerCase()}`
-                    : 'Enter / 空格或点击继续'}
-                </span>
-              </div>
-            )}
+            <CabinetOverlays
+              gameState={gameState}
+              bestScore={bestScore}
+              speedMultiplier={speedMultiplier}
+              boundaryMode={boundaryMode}
+              themeMode={themeMode}
+              moltPaletteLabel={activeMoltPalette.label}
+              resetCampaign={resetCampaign}
+              showMenuView={showMenuView}
+              backFromSettings={backFromSettings}
+              handleThemeChange={handleThemeChange}
+              handleBoundaryChange={handleBoundaryChange}
+              handleSpeedChange={handleSpeedChange}
+              togglePause={togglePause}
+              continueToNextLevel={continueToNextLevel}
+            />
           </div>
 
           {/* LCD Footer */}
@@ -861,6 +731,7 @@ export function NokiaSnakeCabinet({ activeMoltPalette, onExit }: NokiaSnakeCabin
               className="nokia-dpad-btn h-10 w-12 text-sm font-bold"
               aria-label="暂停或继续"
               onClick={togglePause}
+              disabled={!canPause}
             >
               Ⅱ
             </button>

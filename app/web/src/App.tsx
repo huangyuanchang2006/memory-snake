@@ -1,6 +1,7 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import type { EmotionFruitType, HealthResponse, MoltStage } from './types/domain';
+import type { MoodWeights } from './game/engine';
 import { MOLT_SNAKE_PALETTES } from './game/palettes';
 import { NokiaSnakeCabinet } from './game/NokiaSnakeCabinet';
 import { fetchHealth, requestCompanionResponse } from './lib/api';
@@ -136,6 +137,14 @@ export default function App() {
     setExporterState(null);
     setPaywallStageId(stage.id);
   }, []);
+
+  const recentMoodWeights = useMemo<MoodWeights>(() => {
+    const weights: MoodWeights = {};
+    for (const entry of store.entries.slice(-7)) {
+      weights[entry.fruitType] = (weights[entry.fruitType] ?? 0) + 1;
+    }
+    return weights;
+  }, [store.entries]);
 
   if (isPaymentResultRoute) {
     return (
@@ -376,6 +385,7 @@ export default function App() {
           >
             <NokiaSnakeCabinet
               activeMoltPalette={activeMoltPalette}
+              moodWeights={recentMoodWeights}
               onExit={() => setArcadeOpen(false)}
             />
           </div>

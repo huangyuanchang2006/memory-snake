@@ -1,4 +1,5 @@
 import type { EmotionFruitType, SnakeThemePalette } from '../types/domain';
+import type { ArcadeThemeMode } from './engine';
 
 export const CLASSIC_SNAKE_PALETTE: SnakeThemePalette = {
   id: 'classic',
@@ -12,6 +13,28 @@ export const CLASSIC_SNAKE_PALETTE: SnakeThemePalette = {
   leaf: '#e0edaa',
   goldLeaf: '#f4df8b',
   highlight: 'rgba(214, 227, 155, 0.16)',
+};
+
+export const VINTAGE_MONO_PALETTE: SnakeThemePalette = {
+  id: 'vintage',
+  label: '泛黄黑白',
+  screen: '#ECE4CD',
+  grid: 'rgba(30, 27, 22, 0.12)',
+  wall: '#1E1B16',
+  tail: '#544D42',
+  apple: '#1E1B16',
+  gold: '#544D42',
+  leaf: '#ECE4CD',
+  goldLeaf: '#ECE4CD',
+  highlight: '#817663',
+};
+
+export const ARCADE_THEME_MODES = ['classic', 'vintage', 'molt'] as const;
+
+export const ARCADE_THEME_LABELS: Record<ArcadeThemeMode, string> = {
+  classic: CLASSIC_SNAKE_PALETTE.label,
+  vintage: VINTAGE_MONO_PALETTE.label,
+  molt: '最新蜕皮色',
 };
 
 export const MOLT_SNAKE_PALETTES: Record<EmotionFruitType, SnakeThemePalette> = {
