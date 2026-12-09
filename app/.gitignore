@@ -17,3 +17,5 @@ server/data/
 /.alipay-sandbox.*
 server/.data/
 api/_server.cjs
+.vercel
+.env*

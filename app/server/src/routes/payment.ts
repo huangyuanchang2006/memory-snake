@@ -10,12 +10,12 @@ import {
   refundAlipayTrade,
   verifyAlipayNotifySignature,
 } from '../pay/alipayClient.js';
-import { defaultOrderStore, yuanToCents } from '../pay/orderStore.js';
+import { defaultOrderStore, type OrderRecord, type OrderStoreLike, yuanToCents } from '../pay/orderStore.js';
 
-export function createPaymentRouter() {
+export function createPaymentRouter(store: OrderStoreLike = defaultOrderStore) {
   const router = Router();
   // --- Alipay Vibe Pay (alipay.trade.page.pay) ---
-  router.post('/create', (req, res) => {
+  router.post('/create', async (req, res) => {
     const { stageId, stageIndex = 1, sku } = req.body ?? {};
     if (typeof stageId !== 'string' || !stageId.trim()) {
       res.status(400).json({ error: 'INVALID_STAGE', message: '缺少有效的蜕皮阶段标识。' });
@@ -35,7 +35,7 @@ export function createPaymentRouter() {
     try {
       const safeIndex = Number.isFinite(Number(stageIndex)) ? Math.max(1, Math.floor(Number(stageIndex))) : 1;
       // Server-authoritative pricing: ¥9.90 per stage keepsake scroll + 3 postcards
-      const order = defaultOrderStore.createOrder({
+      const order = await store.createOrder({
         stageId: stageId.trim(),
         sku: 'stage_keepsake_scroll',
         totalAmount: '9.90',
@@ -59,9 +59,15 @@ export function createPaymentRouter() {
 
   router.get('/query/:outTradeNo', async (req, res) => {
     const outTradeNo = String(req.params.outTradeNo || '').trim();
-    const order = defaultOrderStore.getOrder(outTradeNo);
+    let order: OrderRecord | undefined;
+    try {
+      order = await store.getOrder(outTradeNo);
+    } catch {
+      res.status(502).json({ error: 'ORDER_STORE_UNAVAILABLE', message: '暂时无法读取订单，请稍后重试。' });
+      return;
+    }
     if (!order) {
-      // Cross-instance serverless fallback: verify directly against Alipay when local /tmp missed the order
+      // Verify directly against Alipay when the serverless order store misses.
       if (process.env.VERCEL && /^SS\d+[A-Z0-9]+$/.test(outTradeNo) && getPayMode() !== 'unconfigured') {
         try {
           const outcome = await queryAlipayTrade(outTradeNo);
@@ -108,7 +114,7 @@ export function createPaymentRouter() {
       if (outcome.mappedStatus === 'PAID') {
         const amountCents = outcome.totalAmount ? yuanToCents(outcome.totalAmount) : order.totalCents;
         if (amountCents === order.totalCents) {
-          const updated = defaultOrderStore.markPaid(outTradeNo, {
+          const updated = await store.markPaid(outTradeNo, {
             alipayTradeNo: outcome.alipayTradeNo,
           });
           res.json({
@@ -120,7 +126,7 @@ export function createPaymentRouter() {
         }
       }
       if (outcome.mappedStatus === 'CLOSED') {
-        const updated = defaultOrderStore.markClosed(outTradeNo);
+        const updated = await store.markClosed(outTradeNo);
         res.json({ order: updated ?? order, tradeStatus: outcome.tradeStatus, unlocked: false });
         return;
       }
@@ -131,7 +137,7 @@ export function createPaymentRouter() {
     }
   });
 
-  router.post('/notify', (req, res) => {
+  router.post('/notify', async (req, res) => {
     const rawBody = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
     const params: Record<string, string> = {};
     for (const [k, v] of Object.entries(rawBody)) {
@@ -143,34 +149,42 @@ export function createPaymentRouter() {
       return;
     }
 
-    const cfg = loadAlipayConfig();
-    const outTradeNo = params.out_trade_no;
-    const order = outTradeNo ? defaultOrderStore.getOrder(outTradeNo) : undefined;
-    if (!cfg || !order) {
-      res.type('text/plain').send('fail');
-      return;
-    }
+    try {
+      const cfg = loadAlipayConfig();
+      const outTradeNo = params.out_trade_no;
+      const order = outTradeNo ? await store.getOrder(outTradeNo) : undefined;
+      if (!cfg || !order) {
+        res.type('text/plain').send('fail');
+        return;
+      }
 
-    const evaluation = evaluateNotifyBusinessRules(params, {
-      appId: cfg.appId,
-      totalCents: order.totalCents,
-      sellerId: cfg.sellerId,
-    });
-
-    if (!evaluation.shouldAckSuccess) {
-      res.type('text/plain').send('fail');
-      return;
-    }
-
-    if (evaluation.isPaymentSuccess) {
-      defaultOrderStore.markPaid(order.outTradeNo, {
-        alipayTradeNo: params.trade_no,
-        notifyId: params.notify_id,
+      const evaluation = evaluateNotifyBusinessRules(params, {
+        appId: cfg.appId,
+        totalCents: order.totalCents,
+        sellerId: cfg.sellerId,
       });
-    } else if (params.notify_id) {
-      defaultOrderStore.recordNotifySeen(order.outTradeNo, params.notify_id);
+
+      if (!evaluation.shouldAckSuccess) {
+        res.type('text/plain').send('fail');
+        return;
+      }
+
+      if (evaluation.isPaymentSuccess) {
+        const updated = await store.markPaid(order.outTradeNo, {
+          alipayTradeNo: params.trade_no,
+          notifyId: params.notify_id,
+        });
+        if (!updated) {
+          res.type('text/plain').send('fail');
+          return;
+        }
+      } else if (params.notify_id) {
+        await store.recordNotifySeen(order.outTradeNo, params.notify_id);
+      }
+      res.type('text/plain').send('success');
+    } catch {
+      res.type('text/plain').send('fail');
     }
-    res.type('text/plain').send('success');
   });
 
   router.post('/refund', async (req, res) => {
@@ -189,12 +203,12 @@ export function createPaymentRouter() {
         ? outRequestNo.trim()
         : `RF${Date.now()}`;
 
-    const guard = defaultOrderStore.canRefund(outTradeNo, refundCents, requestNo);
-    if (!guard.ok) {
-      res.status(400).json({ error: guard.reason, message: '该订单当前不满足退款条件。' });
-      return;
-    }
     try {
+      const guard = await store.canRefund(outTradeNo, refundCents, requestNo);
+      if (!guard.ok) {
+        res.status(400).json({ error: guard.reason, message: '该订单当前不满足退款条件。' });
+        return;
+      }
       const outcome = await refundAlipayTrade({
         outTradeNo,
         refundAmount: (refundCents / 100).toFixed(2),
@@ -205,7 +219,7 @@ export function createPaymentRouter() {
         res.status(502).json({ error: 'REFUND_REJECTED', message: outcome.subMsg || '退款请求未被受理。' });
         return;
       }
-      const updated = defaultOrderStore.saveRefund(outTradeNo, {
+      const updated = await store.saveRefund(outTradeNo, {
         outRequestNo: requestNo,
         refundCents,
         status: outcome.fundChange ? 'REFUND_SUCCESS' : 'PENDING',
@@ -242,17 +256,15 @@ export function createPaymentRouter() {
       res.status(400).json({ error: 'INVALID_TRADE_NO', message: '缺少商户订单号。' });
       return;
     }
-    const order = defaultOrderStore.getOrder(outTradeNo.trim());
-    if (!order) {
-      res.status(404).json({ error: 'ORDER_NOT_FOUND', message: '未找到对应订单。' });
-      return;
-    }
     try {
-      const outcome = await closeAlipayTrade(order.outTradeNo);
-      if (outcome.closed) {
-        defaultOrderStore.markClosed(order.outTradeNo);
+      const order = await store.getOrder(outTradeNo.trim());
+      if (!order) {
+        res.status(404).json({ error: 'ORDER_NOT_FOUND', message: '未找到对应订单。' });
+        return;
       }
-      res.json({ ok: outcome.closed, order: defaultOrderStore.getOrder(order.outTradeNo) });
+      const outcome = await closeAlipayTrade(order.outTradeNo);
+      const updated = outcome.closed ? await store.markClosed(order.outTradeNo) : await store.getOrder(order.outTradeNo);
+      res.json({ ok: outcome.closed, order: updated });
     } catch {
       res.status(502).json({ error: 'CLOSE_FAILED', message: '关闭未付款交易失败。' });
     }

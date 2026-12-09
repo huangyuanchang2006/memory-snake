@@ -7,6 +7,7 @@ import { resolveRuntimeModes } from './runtime.js';
 import { createCompanionRouter } from './routes/companion.js';
 import { createPaymentRouter } from './routes/payment.js';
 import { handleUploadError } from './middleware/uploadError.js';
+import { getOrderStoreMode } from './pay/orderStore.js';
 
 const __filename = import.meta?.url ? fileURLToPath(import.meta.url) : '';
 const __dirname = __filename ? path.dirname(__filename) : process.cwd();
@@ -19,7 +20,7 @@ export function createApp() {
 
   app.get('/api/health', (_req, res) => {
     const { aiMode, payMode } = resolveRuntimeModes();
-    res.json({ ok: true, aiMode, payMode });
+    res.json({ ok: true, aiMode, payMode, orderStoreMode: getOrderStoreMode() });
   });
 
   app.use('/api', createCompanionRouter());

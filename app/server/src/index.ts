@@ -1,6 +1,6 @@
+import './loadEnv.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import dotenv from 'dotenv';
 import { createApp } from './app.js';
 import { resolveRuntimeModes } from './runtime.js';
 
@@ -10,9 +10,6 @@ export { resolveRuntimeModes } from './runtime.js';
 export type { AiMode, PayMode } from './runtime.js';
 
 const __filename = import.meta?.url ? fileURLToPath(import.meta.url) : '';
-const __dirname = __filename ? path.dirname(__filename) : process.cwd();
-
-dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
 const isEntrypoint = process.argv[1] && path.resolve(process.argv[1]) === __filename;
 if (isEntrypoint) {

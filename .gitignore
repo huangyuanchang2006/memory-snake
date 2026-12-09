@@ -20,3 +20,5 @@ app/server/data/
 assets/reference/
 assets/design/
 assets/bug/
+.vercel
+.env*

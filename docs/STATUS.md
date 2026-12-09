@@ -10,6 +10,8 @@
 
 ## 既有记录与证据边界
 
+2026-12-09 后台复核：PAYATHON 参赛作品列表显示 1 件作品；本人作品详情显示「当前生效内容 / 已生效」，且 AI付接入凭证「已通过核验」。此前“尚无成功提交证据”的限制由本轮后台事实更新。用户明确同意原创/合法授权与持续可用声明后，恢复过期登录并重新提交网址修改；返回作品详情已确认「当前生效内容 / 已生效」中的体验地址为 `https://www.snack-snake.site/`，支付凭证再次通过核验。标题、正文、原图片与附件未修改，未核对附件内部链接和二维码。支付宝开放平台应用已上线，网址字段原为空，开发设置未发现旧 `.cn` 配置；补填网址会触发应用审核，尚未改动。AI付控制台显示「暂无已接入产品」，与开放平台已上线应用分属不同页面，不能据此推断收款失效。
+
 | 记录时间/来源 | 记录内容 | 边界 |
 |---|---|---|
 | 12-08 讨论补记、提交包 | `301efde` 已进行 WebP、导出按需加载和启动提示；记录 typecheck/build 及前端 37、后端 16 项测试通过 | 历史结果，非本轮重跑；当轮浏览器因监听权限受阻未完成 |
@@ -18,6 +20,8 @@
 | 12-09 提交排查笔记 | 附件压缩后上传成功，作品提交接口业务校验仍拒绝交易号 | 不能宣称已成功提交赛事；最终结果待核对 |
 
 ## 下一步核对
+
+2026-12-09 备用域名接入：`https://www.snack-snake.site/` 已绑定现有 Vercel 项目，HTTPS、根域名 308、首页和室内外切换已验证；健康接口为 `aiMode: fallback` / `payMode: production`。用户完成身份验证后，同一既有源码重新部署已为 Ready / Production / Current，生成的未提交支付表单确认回跳至 `.site/payment/result`，未配置异步通知；未真实付款、未大陆真机验收、未暂停 `.cn` 或提交 ICP。详见 [备用域名记录](../notes/2026-12-09-site-backup-domain.md)。
 
 1. 确认赛事作品列表/回执中的最终提交状态；既有失败记录要求成功且未退款、未关闭、与收款方匹配的支付宝交易号。不要重复上传后就认定提交成功。
 2. 在实际运行环境验证文字/语音、果实纠正、5 条蜕皮、原始记录访问/删除/导出、室内外热区、小游戏、分享卡 PNG 与付费交付。
@@ -49,3 +53,57 @@
 - 新增本地 HTTP 回归覆盖：路由挂载、无 Key 回应、参数校验、未配置 ASR、无效支付通知、音频缺失与超限错误。未进行真实 AI、支付、浏览器或线上验收。
 - 本轮重跑通过：前端 37 项、后端 20 项（含父测试与 3 项 HTTP 子测试）、`npm run typecheck`、`npm run build`（含 Serverless bundle）。HTTP 测试首次受沙箱监听限制，获准在沙箱外重跑后通过。
 - 后续架构候选：前端录音/场景组件职责与状态更新、Serverless 订单持久化。仅为助手建议，尚未实施。
+
+## 2026-12-09：贪吃蛇街机模块升级与实测
+
+- 通过 `cospan` 委派 Codex 完成街机升级，并同步更新 [PRD.md](PRD.md) 第 3.3 节：
+  - 基准速度放慢至 `BASE_TICK = 350ms`（保留 `0.75x / 1x / 1.5x / 2x` 显示，默认 `1x` 对应原 `0.5x` 节奏），默认边界改为穿墙（`wrap`），`queueDirection` 支持最多 2 步方向缓冲。
+  - 新增「泛黄黑白」第 3 套主题（与经典诺基亚绿、最新蜕皮色并列），支持随时暂停并在菜单修改速度/主题/边界后返回继续原局。
+  - 情绪配色下接入主世界最近 7 条日记的情绪占比加权刷果、4 种情绪果子独立像素造型、蛇身节段染色、分色 8-bit 音效，以及「格子色波 + 4px 阶梯像素外环」叠加的水波纹涟漪与粒子反馈（已移除原底部脉冲条）。
+  - 机台弹窗改为从室内右下角街机位置推镜拉近；LCD 覆盖层拆入 `app/web/src/game/CabinetOverlays.tsx`。
+- 本机重跑通过：`npm --prefix app run typecheck`、前端 `50` 项测试（含 `engine.test.ts` `39` 项）、后端 `20` 项测试及 `npm --prefix app run build`（含 `api/_server.cjs`）。
+- 浏览器实测：首轮已通过浏览器子代理验证推镜、默认穿墙/`1x`、吃果子得分与配色；终版（水波纹、泛黄黑白、暂停改设置）已由用户在 `http://localhost:5173/` 人工实测确认完成。
+- 下一步优先模块待选：**Serverless 订单持久化**（`app/server/src/pay/orderStore.ts`）或主世界前端组件（`WorldStage` / `RecordDock` / 分享卡导出与二维码核对）。
+
+## 2026-12-09 街机波纹、主题与暂停菜单
+
+- 双层像素波纹已接入普通果子和信号果。前端测试覆盖了五套波纹参数、绘制顺序、单色效果和旧主题偏好的读取。
+- Chromium 本地机台检查覆盖了三档色板循环与保存、三种暂停入口、局中设置返回、保留棋盘与 HUD、按新速度续玩、暂停期间保留信号果，以及结束本局后清空 HUD。
+- 类型检查、生产构建及 50 项前端测试通过。后端 16 项测试通过，1 项 HTTP 集成测试因沙箱拒绝监听 `127.0.0.1` 返回 `EPERM`。
+
+## 2026-12-10：Serverless 订单持久化（外部存储环境变量缺失，按熔断规则停止）
+
+- **已核实代码现场**：
+  - `app/server/src/pay/orderStore.ts` 在 `process.env.VERCEL` 下仅写入易失路径 `/tmp/snacksnake-orders.json`（本地写入 `app/server/.data/orders.json`）。
+  - `app/server/src/routes/payment.ts` 仅在 `GET /api/pay/query/:outTradeNo` 未命中 `/tmp` 时回退调用 `queryAlipayTrade` 并返回临时拼装的 `stageId: 'verified'`；`POST /api/pay/notify`、`POST /api/pay/refund`、`POST /api/pay/close` 均依赖 `defaultOrderStore`，在 Serverless 冷启动或跨实例命中时会返回 `fail` 或 `ORDER_NOT_FOUND`。
+- **已核实环境阻塞（仅检查变量名，未读取或记录密钥值）**：
+  - `app/server/.env` 仅存在 `PORT`、`PUBLIC_BASE_URL`、`AI_*`、`ALIPAY_ENV`、`AIPAY_*`，缺少外部持久化存储环境变量（无 `KV_REST_API_*`、`UPSTASH_REDIS_REST_*`、`POSTGRES_URL`、`DATABASE_URL`、`BLOB_READ_WRITE_TOKEN`、`SUPABASE_*`、`TURSO_*` 等）。
+  - 宿主 shell 环境中同样不存在上述存储或 Vercel 相关环境变量。
+  - 本机未安装 `vercel` CLI（`vercel not found`），且 `app/` 下无 `.vercel/` 项目链接，无法从本机核查或配置 Vercel 线上环境变量。
+  - `app/server/package.json` 未安装外部存储客户端依赖，`docs/PRD.md` 与 `docs/ARCH.md` 也未选定外部存储服务商。
+- **执行边界**：触发「缺少线上外部存储环境变量 / 外部阻塞」熔断规则，已直接停止；未发起 `cospan` 委派，未改动 `app/` 业务代码，未运行本轮 `typecheck`/`test`/`build`。
+- **解除阻塞所需条件（待用户确认与配置）**：
+  1. 在 Vercel 项目中选定并开通一个外部持久化存储（例如 Upstash Redis / Vercel KV REST API，零额外 SDK 即可用 Node 20 原生 `fetch` 对接；或 Postgres / Supabase）。
+  2. 在 Vercel Production/Preview 环境变量中写入对应连接凭证，并告知选定的服务与变量名（如需本机联调也同步填入 `app/server/.env`）。
+  3. 条件齐备后，再通过 `cospan` 委派 Codex 实现 `OrderStore` 异步持久化适配与回归测试，并在主机执行全量 `typecheck`/`test`/`build`。
+
+## 2026-12-10：Serverless 订单持久化（按方式 2 完成代码适配与本机全量校验）
+
+- **方案与改动范围**（经用户确认按方式 2 先落地代码，通过 `cospan` 委派 Codex 完成，零新增 npm 依赖）：
+  - `app/server/src/pay/orderStore.ts`：保留本地同步文件版 `OrderStore` 与公共状态迁移逻辑；新增基于 Node 20 原生 `fetch` 的 `KvOrderStore`（Upstash Redis / Vercel KV REST API，使用 `SET ... NX` 与 Lua `EVAL` 原子比较替换防并发覆盖）；兼容 `KV_REST_API_URL`/`KV_REST_API_TOKEN` 与 `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`，缺失时回退本地 `.data/orders.json` 或 Vercel `/tmp/snacksnake-orders.json`；导出 `OrderStoreLike`、`resolveKvConfig`、`getOrderStoreMode`、`createOrderStore`。
+  - `app/server/src/routes/payment.ts`：所有支付路由改为异步 `await` 订单存储（支持注入自定义 `store`），`/notify` 存储异常返回纯文本 `fail` 供支付宝重试，保留 `/query/:outTradeNo` 的 Vercel 查单回退逻辑。
+  - `app/server/src/app.ts`、`app/server/src/index.ts`、`app/server/src/loadEnv.ts`、`.env.example`、`app/server/.gitignore`：`/api/health` 新增 `orderStoreMode`（`'kv' | 'file' | 'tmp'`）；入口先加载 `.env` 再初始化默认订单存储；模板补充 KV/Upstash 可选变量说明。
+  - `app/server/src/pay/pay.test.ts`：新增跨实例生命周期、并发通知/退款合并、环境变量选择与 HTTP/Redis 错误透传的 mock 单测。
+- **主机全量校验通过**：
+  - `npm --prefix app run typecheck` 通过（前后端 `tsc --noEmit` 零报错）。
+  - `npm --prefix app run test` 通过：前端 5 个文件 **50/50** 通过；后端 **23/23** 通过（含 `app.test.ts` 本地 HTTP 监听测试及 `pay.test.ts` 新增 KV 测试）。
+  - `npm --prefix app run build` 通过（前端 Vite、后端 `tsc` 与 Serverless bundle `app/api/_server.cjs` 均构建成功）。
+- **尚未验证 / 线上生效前提**：
+  - 尚未在真实 Upstash Redis / Vercel KV 凭据下做在线连通实测，也未部署到 Vercel。
+  - 需在 Vercel 项目的 Storage / Marketplace 开通 Upstash Redis（自动注入 `UPSTASH_REDIS_REST_*` 或 `KV_REST_API_*`），重新部署后访问 `https://www.snack-snake.site/api/health` 确认 `orderStoreMode` 返回 `"kv"`。
+- **2026-12-10 线上开通与实测更新**：
+  - 已在 Vercel `huangyuanchang2006/snack-snake` 项目绑定 Upstash for Redis（Tokyo），`vercel env ls` 核实 `KV_REST_API_URL` 与 `KV_REST_API_TOKEN` 已注入 Preview/Production。
+  - 通过本机 `vercel --prod` 发布新生产部署 `6owNKUEToHcEiEAyNruwbjhBBNbm`（Ready，33s）。
+  - 线上实测 `GET https://www.snack-snake.site/api/health` 返回 `{"ok":true,"aiMode":"fallback","payMode":"production","orderStoreMode":"kv"}`。
+  - 线上执行不提交支付宝收银台的下单与查单验证（`POST /api/pay/create` → `GET /api/pay/query/SS1796859519069F200DA`），成功从 Upstash Redis 读回完整订单（`stageId: "kv-smoke-20261210"`、`status: "CREATED"`、`unlocked: false`）。
+  - 边界：本轮未提交真实支付宝付款、未验证真实异步通知回调或退款；本次 CLI 直接部署了当前本地工作区（含此前已验收的贪吃蛇街机升级与本次订单持久化改动），本地 Git 尚未提交与推送。
