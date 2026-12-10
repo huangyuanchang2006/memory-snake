@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import type { EmotionFruitType, HealthResponse, MoltStage } from './types/domain';
 import type { MoodWeights } from './game/engine';
@@ -15,6 +15,7 @@ import type { ExporterTab } from './components/ShareCardExporter';
 import { PaywallModal } from './components/PaywallModal';
 import { PaymentResult } from './pages/PaymentResult';
 
+const BreathworkModal = lazy(() => import('./components/BreathworkModal'));
 const ShareCardExporter = lazy(async () => {
   const { ShareCardExporter } = await import('./components/ShareCardExporter');
   return { default: ShareCardExporter };
@@ -25,6 +26,7 @@ export default function App() {
 
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [arcadeOpen, setArcadeOpen] = useState(false);
+  const [breathworkOpen, setBreathworkOpen] = useState(false);
   const [albumOpen, setAlbumOpen] = useState(false);
   const [exporterState, setExporterState] = useState<{
     stageId: string;
@@ -37,6 +39,7 @@ export default function App() {
   const [isResponding, setIsResponding] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [latestReply, setLatestReply] = useState<ActiveReplyState | null>(null);
+  const pendingBreathworkReply = useRef<ActiveReplyState | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [isPaymentResultRoute, setIsPaymentResultRoute] = useState(() =>
     typeof window !== 'undefined' && window.location.pathname.endsWith('/payment/result'),
@@ -74,6 +77,8 @@ export default function App() {
         });
 
         if (res.isCrisis) {
+          pendingBreathworkReply.current = null;
+          setBreathworkOpen(false);
           store.completeOnboarding();
           setLatestReply({
             entryId: `crisis-${Date.now()}`,
@@ -304,6 +309,7 @@ export default function App() {
             onOpenExporter={openExporter}
             onOpenPaywall={openPaywall}
             onOpenArcade={() => setArcadeOpen(true)}
+            onOpenBreathwork={() => setBreathworkOpen(true)}
             onChangeReplyFruit={handleChangeReplyFruit}
             onDismissReply={() => setLatestReply(null)}
             onDismissMoltNotice={store.dismissMoltNotice}
@@ -330,6 +336,36 @@ export default function App() {
           非医疗情绪记录与陪伴 · 数据仅存本机 · 纪念册内永久免费导出
         </footer>
       </div>
+
+      {breathworkOpen && !latestReply?.isCrisis && (
+        <Suspense fallback={null}>
+          <BreathworkModal
+            snakeName={store.snakeName}
+            activeSnakeFruit={store.activeSnakeFruit}
+            silentMode={store.silentMode}
+            onRecordCalmEntry={(payload) => {
+              const created = store.recordEntry({
+                source: 'text',
+                ...payload,
+                reply: store.silentMode ? '' : payload.reply,
+              });
+              pendingBreathworkReply.current = {
+                entryId: created.id,
+                fruitType: created.fruitType,
+                reply: created.reply,
+                isCrisis: false,
+                mode: 'fallback',
+              };
+            }}
+            onClose={() => {
+              setBreathworkOpen(false);
+              const reply = pendingBreathworkReply.current;
+              pendingBreathworkReply.current = null;
+              if (reply) setLatestReply((current) => current?.isCrisis ? current : reply);
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* First-Time Onboarding Modal */}
       <AnimatePresence>

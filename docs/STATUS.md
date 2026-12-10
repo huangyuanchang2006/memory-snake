@@ -124,3 +124,19 @@
   - 验证 `PaywallModal` 正确命中已完成未解锁的 Stage 2，展示个性化长卷与 3 款明信片缩略预览、免费/付费对比，点击「先看完整大图试阅」平滑跳转至 `ShareCardExporter`。
   - 验证免费轻分享卡、精装长卷双版本与 3 套明信片的品牌、副标、`https://www.snack-snake.site/` 链接（无 `github.io`）与二维码渲染正常，免费轻分享卡点击「导出高清 PNG」触发下载并显示成功提示；全程 0 控制台报错、0 网络失败请求。
   - 边界：本轮未点击真实生产支付宝支付提交，未在真机/线上环境验证付款回跳与部署；本地改动尚未提交 Git 与发布到 Vercel。
+  - **2026-12-10 线上发布更新**：商业化前端优化与 PRD 决策更新已提交推送 `a3ece75` 至 `origin/main`，并通过 `vercel --prod` 发布生产部署 `8HdP4E1j2DWLSom1fgrrYAvePmAh`（Ready，37s）。
+
+## 2026-12-10：P1 Breathwork 极简呼吸与正念模块
+
+- **方案与改动范围**（通过 `cospan` 委派 Codex 完成，仅改动 `app/web/`，零新增依赖，不改后端代码）：
+  - `app/web/src/lib/breathwork.ts` 与 `app/web/src/lib/breathwork.test.ts`：实现纯计时与动画状态引擎 `getBreathworkSnapshot`（支持方盒呼吸 `4-4-4-4`、放松呼吸 `4-7-8`、极简正念静坐 `1/3/5 分钟` 预设、平滑呼吸光晕缩放 `orbScale`）及非医疗克制文案生成 `buildBreathworkCalmEntry`，新增 20 项 Vitest 单测。
+  - `app/web/src/components/BreathworkModal.tsx` 与 `app/web/src/components/breathwork.css`：水彩同心光晕呼吸动画、小蛇静伴、轮数/时长切换、开始/暂停/继续/重置/提前结束、默认关闭的可选 Web Audio 阶段提示音，以及零强迫完成页（「收下这份平静 · 记一颗青露果」与「直接返回洞屋」平权并列，防重复提交）。
+  - `app/web/src/components/WorldStage.tsx` 与 `app/web/src/App.tsx`：在室内洞屋与室外小院场景左下角接入克制的「呼吸」暖纸入口（录音/输入展开态自动避让），按需懒加载 `BreathworkModal` 并打通静默模式与青露果落果反馈。
+- **主机全量校验通过**：
+  - `npm --prefix app run typecheck` 通过（前后端零报错）。
+  - `npm --prefix app run test` 通过：前端 7 个文件 **87/87**（含新增 `breathwork.test.ts` 20 项）、后端 **23/23** 全部通过。
+  - `npm --prefix app run build` 通过（`BreathworkModal` 按需拆包 `9.09 kB` / gzip `4.11 kB`，Server 与 `api/_server.cjs` 均构建成功）。
+- **本地浏览器实测通过（`http://localhost:5173/`）**：
+  - 验证洞屋与小院左下角「呼吸」入口无重叠；验证 3 种模式切换与预设、`4-7-8` 开始/暂停/续计/提前结束、完成页点击「收下这份平静 · 记一颗青露果」后纪念册计数 +1 且防重复提交、返回洞屋后展示青露果回应与 `/art/fruit-calm_dew.webp`（HTTP 200）；全程 0 控制台报错、0 网络失败请求。
+  - **方盒 4-4-4-4 像素冥想屏升级与实测**：将方盒呼吸主画布升级为 33×33 奇网格严格居中的暖纸像素屏（80 格 45° 切角顺时针轨道，无外角顶点、拐角微光露珠果 + 吃果阶梯涟漪、7 节渐隐像素小蛇、中心多层像素莲环与微光尘、4 套主世界蜕皮色联动）及 `.font-handwritten` 手写拙感字体栈（`"Wawati SC", "Yuppy SC", "HanziPen SC", "Chalkboard SE", ...`）；重跑主机全量校验通过（前端 **89/89** 含 `breathwork.test.ts` 22 项、后端 **23/23**、`typecheck` 与 `build` 均通过），本地浏览器实测 4 秒拐角换拍、手写字体渲染与三模式切换全部通过（0 控制台报错、0 网络失败）。
+  - 边界：本轮尚未提交 Breathwork 改动到 Git 或部署到线上；下一步可按确认方向推进 **P0 场景 DLC**（需先定首批新场景主题与美术底图方案）或先提交部署 Breathwork。

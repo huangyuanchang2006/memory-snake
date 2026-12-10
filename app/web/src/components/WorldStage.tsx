@@ -40,6 +40,7 @@ interface WorldStageProps {
   onOpenExporter: (stage: MoltStage, tab: ExporterTab) => void;
   onOpenPaywall: (stage: MoltStage) => void;
   onOpenArcade: () => void;
+  onOpenBreathwork: () => void;
   onChangeReplyFruit: (entryId: string, fruitType: EmotionFruitType) => void;
   onDismissReply: () => void;
   onDismissMoltNotice: () => void;
@@ -111,6 +112,7 @@ export function WorldStage({
   onOpenAlbum,
   onOpenExporter,
   onOpenArcade,
+  onOpenBreathwork,
   onChangeReplyFruit,
   onDismissReply,
   onDismissMoltNotice,
@@ -362,9 +364,28 @@ export function WorldStage({
             </div>
           )}
 
+          {!isRecording && !isResponding && !dockExpanded && !latestReply?.isCrisis && (
+            <button
+              type="button"
+              onClick={onOpenBreathwork}
+              aria-label="打开极简呼吸与正念练习"
+              className="paper-tag-btn absolute bottom-2.5 left-2.5 z-20 inline-flex min-h-9 items-center gap-1 bg-[#FAF5EB]/95 px-2 text-xs font-medium text-[#3D2F26] hover:bg-[#F3EDE2] focus-visible:ring-2 focus-visible:ring-[#3D2F26]"
+            >
+              <svg viewBox="0 0 20 20" fill="none" className="h-4 w-4" aria-hidden="true">
+                <path
+                  d="M3 8h10a2 2 0 1 0-2-2M2 11h14a1.5 1.5 0 1 1-1.5 1.5M5 14h5a1 1 0 1 1-1 1"
+                  stroke="#4F7E7B"
+                  strokeWidth="1.3"
+                  strokeLinecap="round"
+                />
+              </svg>
+              呼吸
+            </button>
+          )}
+
           {/* Quiet horizontal pan hint for exterior panorama (auto-fades on first scroll) */}
           {scene === 'yard' && yardPanHintVisible && !isRecording && !isResponding && (
-            <div className="pointer-events-none absolute inset-x-0 bottom-2.5 z-20 flex justify-center">
+            <div className="pointer-events-none absolute inset-x-0 bottom-[3.25rem] z-20 flex justify-center">
               <span className="rounded-full border border-[#3D2F26]/35 bg-[#FAF5EB]/88 px-2.5 py-0.5 text-[10px] text-[#523B26] shadow-2xs">
                 ← 左右滑动浏览小院与小溪 →
               </span>
