@@ -673,13 +673,13 @@ export function RecordDock({
       </AnimatePresence>
 
       {/* Main Bottom Hand-Drawn Paper & Pebble Controls */}
-      <div className="dock-tray flex items-center justify-between gap-2.5 px-3 py-2.5">
+      <div className="dock-tray flex items-center justify-between gap-1.5 px-2 py-2 sm:gap-2.5 sm:px-3 sm:py-2.5">
         {/* Left: Silent Mode Paper Tag */}
         <button
           type="button"
           onClick={onToggleSilentMode}
           aria-pressed={silentMode}
-          className={`paper-tag-btn flex min-w-[66px] flex-col items-center px-2.5 py-1.5 text-[11px] transition ${
+          className={`paper-tag-btn flex min-w-[60px] shrink-0 flex-col items-center px-2 py-1.5 text-[11px] transition sm:min-w-[66px] sm:px-2.5 ${
             silentMode
               ? 'border-[#3D2F26] bg-[#3D2F26] text-[#FAF5EB]'
               : 'bg-[#FAF5EB]/90 text-[#6C6156] hover:border-[#3D2F26] hover:text-[#2F2923]'
@@ -710,7 +710,7 @@ export function RecordDock({
                 ? 'linear-gradient(180deg, #CC685B 0%, #B45145 100%)'
                 : 'linear-gradient(180deg, #523F33 0%, #3A2C23 100%)',
           }}
-          className="pebble-voice-btn flex flex-1 items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-[#FAF5EB] transition hover:brightness-105 disabled:opacity-55"
+          className="pebble-voice-btn flex min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap px-2.5 py-2.5 text-[13px] font-medium text-[#FAF5EB] transition hover:brightness-105 disabled:opacity-55 sm:gap-2 sm:px-4 sm:text-sm"
         >
           <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0" fill="none" aria-hidden="true">
             {voiceState === 'recording_cloud' || voiceState === 'listening_browser' ? (
@@ -748,7 +748,7 @@ export function RecordDock({
             onComposerOpenChange(!composerOpen);
           }}
           aria-expanded={showTextSheet}
-          className={`paper-tag-btn flex min-w-[60px] flex-col items-center px-2.5 py-1.5 text-[11px] transition ${
+          className={`paper-tag-btn flex min-w-[54px] shrink-0 flex-col items-center px-2 py-1.5 text-[11px] transition sm:min-w-[60px] sm:px-2.5 ${
             showTextSheet
               ? 'border-[#3D2F26] bg-[#3D2F26] text-[#FAF5EB]'
               : 'bg-[#FAF5EB]/90 text-[#2F2923] hover:border-[#3D2F26]'

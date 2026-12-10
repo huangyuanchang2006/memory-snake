@@ -207,17 +207,17 @@ export default function App() {
       {/* Unified 440px storybook column: snug stage-to-dock spacing on tall phones, bounded scrollable main on short screens */}
       <div className="mx-auto flex h-full w-full max-w-[440px] flex-col justify-center gap-2.5">
         {/* Compact Single-Line Storybook Header with Collapsible Demo Menu */}
-        <header className="relative flex shrink-0 items-center justify-between gap-2 px-1">
-          <div className="min-w-0">
-            <div className="flex items-baseline gap-1.5">
-              <h1 className="font-storybook text-[15px] font-semibold tracking-wide text-[#3D2F26]">
+        <header className="relative flex shrink-0 items-center justify-between gap-1.5 px-0.5 sm:gap-2 sm:px-1">
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-baseline gap-1 sm:gap-1.5">
+              <h1 className="font-storybook shrink-0 whitespace-nowrap text-[14.5px] font-semibold tracking-wide text-[#3D2F26] sm:text-[15px]">
                 SnackSnake
               </h1>
-              <span className="font-storybook text-[11px] font-medium text-[#6C6156]">
+              <span className="font-storybook shrink-0 whitespace-nowrap text-[11px] font-medium text-[#6C6156]">
                 情绪贪吃蛇
               </span>
               {store.snakeName && (
-                <span className="truncate text-[10.5px] text-[#8C7A68]">· {store.snakeName}</span>
+                <span className="min-w-0 truncate text-[10.5px] text-[#8C7A68]">· {store.snakeName}</span>
               )}
             </div>
             <p className="truncate text-[9.5px] text-[#7D6C5D]">
@@ -225,7 +225,7 @@ export default function App() {
             </p>
           </div>
 
-          <div className="relative flex shrink-0 items-center gap-1.5">
+          <div className="relative flex shrink-0 items-center gap-1 sm:gap-1.5">
             <button
               type="button"
               onClick={() => {
@@ -235,7 +235,7 @@ export default function App() {
                   openPaywall(preferredCommercialStage);
                 }
               }}
-              className={`paper-tag-btn inline-flex min-h-[30px] items-center px-2 py-0.5 text-[11px] font-semibold transition ${
+              className={`paper-tag-btn inline-flex min-h-[30px] items-center whitespace-nowrap px-1.5 py-0.5 text-[10.5px] font-semibold transition sm:px-2 sm:text-[11px] ${
                 preferredCommercialStage.premiumScrollUnlocked
                   ? 'bg-[#EEF5F3] text-[#2A4D50] ring-1 ring-[#4F7E7B]/50 ring-inset hover:bg-[#E0EFEA]'
                   : 'bg-[#F7ECDA] text-[#5A4635] ring-1 ring-[#B68D65]/65 ring-inset hover:bg-[#F3EDE2]'
@@ -247,7 +247,7 @@ export default function App() {
               type="button"
               onClick={() => setDemoMenuOpen((open) => !open)}
               aria-expanded={demoMenuOpen}
-              className="paper-tag-btn inline-flex min-h-[30px] items-center gap-1 bg-[#F8EFE0]/95 px-2.5 py-0.5 text-[11px] text-[#5C4E41] transition hover:border-[#3D2F26] hover:text-[#2F2923]"
+              className="paper-tag-btn inline-flex min-h-[30px] items-center gap-0.5 whitespace-nowrap bg-[#F8EFE0]/95 px-2 py-0.5 text-[10.5px] text-[#5C4E41] transition hover:border-[#3D2F26] hover:text-[#2F2923] sm:gap-1 sm:px-2.5 sm:text-[11px]"
             >
               <span>体验工具</span>
               <span className="text-[9px]">{demoMenuOpen ? '▲' : '▼'}</span>

@@ -159,4 +159,7 @@
 - **2026-12-10 正式水彩母图定稿与替换更新**：
   - 按用户定稿（方案 A v2 全室内视角 + 丰富底部前景层次），归档母版 `assets/design/bg-greenhouse-rain-master.jpg`，压缩导出 `app/web/public/art/bg-greenhouse-rain.webp`（864×1152，300 KB）；切换 `GreenhouseBackdrop.tsx` 启用正式底图，微调 `WorldStage.tsx` 温室地毯/藤椅/花架 3 处落位与热区坐标，并更新 `scenes.ts` 卖点文案（移除「水彩母图上线后免费升级」旧文案）。
   - 同步在 `docs/PRD.md` 与 `docs/VISUAL-SPEC.md` 写入 2 条已确认设计决策（复古街机固定留在洞屋；后续场景架构采用「水彩基础底图 + 轻量环境叠层 + 预留插槽」路线，全室内视角规范）。
-  - 替换后重跑主机全量校验（`typecheck`、前端 91/91、后端 24/24、`build`）与本地浏览器实测（390×844）：`/art/bg-greenhouse-rain.webp` 加载 HTTP 200、旧「水彩母图待置入」角标已消失、椭圆地毯小蛇落位与底部预览条间距自然、`ScenePaywallModal` 缩略预览正常，全程 0 控制台报错、0 网络失败。尚未提交 Git 或部署 Vercel，待用户确认。
+  - 替换后重跑主机全量校验（`typecheck`、前端 91/91、后端 24/24、`build`）与本地浏览器实测（390×844）：`/art/bg-greenhouse-rain.webp` 加载 HTTP 200、旧「水彩母图待置入」角标已消失、椭圆地毯小蛇落位与底部预览条间距自然、`ScenePaywallModal` 缩略预览正常，全程 0 控制台报错、0 网络失败。
+  - **2026-12-10 线上发布与窄屏打磨更新**：
+    - 首批 P0 场景 DLC 与正式水彩母图已提交推送 `e7fb246` 至 `origin/main`，并发布 Vercel 生产部署 `6MZS9veo7xtWgc93hrpvVLUS3hJk`（Ready，41s）；线上核实 `/api/health`（`payMode: production`、`orderStoreMode: kv`）、`/art/bg-greenhouse-rain.webp`（HTTP 200、`307 KB`）与非法 SKU 拦截（`400 INVALID_SKU`）。
+    - 随后修复 360px/390px 窄屏顶栏「情绪贪吃蛇」折行与底部 `RecordDock` 紧凑间距，并为 `html, body` 补充 `overflow-x: clip`；重跑主机全量校验通过，本地浏览器 360×800 与 390×844 复测均确认 0px 横向溢出、单行顶栏与温室预览排布正常、0 控制台报错、0 网络失败。
