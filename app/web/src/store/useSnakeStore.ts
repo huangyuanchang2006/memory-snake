@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { EmotionFruitType, JournalEntry, MoltStage, SceneId } from '../types/domain';
+import type { DlcSceneId, EmotionFruitType, JournalEntry, MoltStage, SceneId } from '../types/domain';
 import {
   MOLT_THRESHOLD,
   computeDominantFruit,
@@ -9,12 +9,16 @@ import {
   reconcileStages,
 } from '../lib/molt';
 
+import { isDlcScene, isSceneUnlocked } from '../lib/scenes';
+
 const STORAGE_KEY = 'memory-snake-world-v1';
 
 interface PersistedWorldState {
   onboardingDone: boolean;
   snakeName: string;
   currentScene: SceneId;
+  unlockedScenes: DlcSceneId[];
+  sceneOrderNos?: Partial<Record<DlcSceneId, string>>;
   silentMode: boolean;
   entries: JournalEntry[];
   stages: MoltStage[];
@@ -29,6 +33,7 @@ function createDefaultState(): PersistedWorldState {
     onboardingDone: false,
     snakeName: '',
     currentScene: 'attic',
+    unlockedScenes: [],
     silentMode: false,
     entries: [],
     stages: [firstStage],
@@ -49,10 +54,18 @@ function loadWorldState(): PersistedWorldState {
         ? parsed.activeStageId
         : parsed.stages[parsed.stages.length - 1].id;
 
+    const unlockedScenes = Array.isArray(parsed.unlockedScenes)
+      ? [...new Set(parsed.unlockedScenes.filter(isDlcScene))]
+      : [];
+    const greenhouseOrderNo = parsed.sceneOrderNos?.greenhouse;
     return {
       onboardingDone: Boolean(parsed.onboardingDone),
       snakeName: typeof parsed.snakeName === 'string' ? parsed.snakeName : '',
-      currentScene: parsed.currentScene === 'yard' ? 'yard' : 'attic',
+      currentScene: isSceneUnlocked(parsed.currentScene, unlockedScenes) ? parsed.currentScene : 'attic',
+      unlockedScenes,
+      sceneOrderNos: unlockedScenes.includes('greenhouse') && typeof greenhouseOrderNo === 'string' && greenhouseOrderNo
+        ? { greenhouse: greenhouseOrderNo }
+        : undefined,
       silentMode: Boolean(parsed.silentMode),
       entries: parsed.entries,
       stages: reconcileStages(parsed.stages, parsed.entries),
@@ -85,7 +98,9 @@ export function useSnakeStore() {
   }, []);
 
   const setScene = useCallback((scene: SceneId) => {
-    setState((prev) => ({ ...prev, currentScene: scene }));
+    setState((prev) => isSceneUnlocked(scene, prev.unlockedScenes) && prev.currentScene !== scene
+      ? { ...prev, currentScene: scene }
+      : prev);
   }, []);
 
   const toggleSilentMode = useCallback(() => {
@@ -204,14 +219,16 @@ export function useSnakeStore() {
   const clearAllRecords = useCallback(() => {
     const fresh = createDefaultState();
     setLatestMoltNotice(null);
-    setState({
+    setState((prev) => ({
       ...fresh,
       onboardingDone: true,
-      snakeName: state.snakeName,
-      currentScene: state.currentScene,
-      silentMode: state.silentMode,
-    });
-  }, [state.currentScene, state.silentMode, state.snakeName]);
+      snakeName: prev.snakeName,
+      currentScene: prev.currentScene,
+      silentMode: prev.silentMode,
+      unlockedScenes: prev.unlockedScenes,
+      sceneOrderNos: prev.sceneOrderNos,
+    }));
+  }, []);
 
   const loadSyntheticDemoPack = useCallback(() => {
     const pack = createSyntheticDemoPack();
@@ -270,6 +287,18 @@ export function useSnakeStore() {
     }));
   }, []);
 
+  const unlockScene = useCallback((sceneId: DlcSceneId, orderNo: string) => {
+    setState((prev) => {
+      const alreadyUnlocked = prev.unlockedScenes.includes(sceneId);
+      if (alreadyUnlocked && prev.sceneOrderNos?.[sceneId]) return prev;
+      return {
+        ...prev,
+        unlockedScenes: alreadyUnlocked ? prev.unlockedScenes : [...prev.unlockedScenes, sceneId],
+        sceneOrderNos: { ...prev.sceneOrderNos, [sceneId]: orderNo },
+      };
+    });
+  }, []);
+
   const registerMonthlyInterest = useCallback(() => {
     setState((prev) => ({ ...prev, monthlyPassInterested: true }));
   }, []);
@@ -297,6 +326,7 @@ export function useSnakeStore() {
     triggerDemoMoltNow,
     dismissMoltNotice,
     unlockStageScroll,
+    unlockScene,
     registerMonthlyInterest,
   };
 }

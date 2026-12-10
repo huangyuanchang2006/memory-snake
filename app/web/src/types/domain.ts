@@ -4,7 +4,9 @@ export type EmotionFruitType =
   | 'evening_wind'    // 疲惫/委屈/难过 -> 晚风果（柔雾暮蓝）
   | 'amber_pinecone'; // 焦虑/杂乱 -> 琥珀松果（暖雾陶土）
 
-export type SceneId = 'attic' | 'yard';
+export type DlcSceneId = 'greenhouse';
+export type SceneId = 'attic' | 'yard' | DlcSceneId;
+export type OrderSku = 'stage_keepsake_scroll' | 'scene_dlc_greenhouse';
 
 export interface JournalEntry {
   id: string;
@@ -47,8 +49,9 @@ export type OrderStatus = 'CREATED' | 'PAID' | 'CLOSED' | 'REFUNDED';
 
 export interface OrderRecord {
   outTradeNo: string;
-  stageId: string;
-  sku: 'stage_keepsake_scroll';
+  sku: OrderSku;
+  stageId?: string;
+  sceneId?: DlcSceneId;
   totalAmount: string;         // 固定两位小数，如 "9.90"
   subject: string;
   status: OrderStatus;

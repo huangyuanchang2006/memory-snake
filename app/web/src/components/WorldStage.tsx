@@ -8,6 +8,8 @@ import type {
   SceneId,
 } from '../types/domain';
 import { FRUIT_META } from '../game/palettes';
+import { SCENE_META } from '../lib/scenes';
+import { GreenhouseBackdrop } from './GreenhouseBackdrop';
 import { FRUIT_ORDER, MOLT_THRESHOLD } from '../lib/molt';
 import type { ExporterTab } from './ShareCardExporter';
 import { FruitIcon, SnakeCharacter, type SnakePosture } from './SnakeIllustration';
@@ -23,6 +25,9 @@ export interface ActiveReplyState {
 
 interface WorldStageProps {
   scene: SceneId;
+  isScenePreview: boolean;
+  greenhouseUnlocked: boolean;
+  onOpenScenePaywall: () => void;
   snakeName: string;
   activeSnakeFruit: EmotionFruitType;
   activeStageIndex: number;
@@ -73,6 +78,21 @@ function LeafWindowIcon() {
   );
 }
 
+function GreenhouseIcon() {
+  return (
+    <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0" aria-hidden="true">
+      <path d="M3 17V8l7-5 7 5v9Z" fill="#a9b6ab" stroke="#3D2F26" strokeWidth="1.4" strokeLinejoin="round" />
+      <path d="M3 9h14M10 3v14" fill="none" stroke="#3D2F26" strokeWidth="1.2" />
+    </svg>
+  );
+}
+
+const greenhouseSpots = {
+  rug: { label: '地毯', hotspot: 'bottom-[15%] left-[29%] h-[15%] w-[43%]', anchor: 'bottom-[18%] left-[50%]' },
+  chair: { label: '藤椅', hotspot: 'top-[52%] left-[15%] h-[19%] w-[22%]', anchor: 'bottom-[34%] left-[27%]' },
+  shelf: { label: '花架', hotspot: 'top-[56%] left-[56%] h-[12%] w-[36%]', anchor: 'bottom-[39%] left-[70%]' },
+};
+
 function ClothBookIcon() {
   return (
     <svg viewBox="0 0 22 22" className="h-4 w-4 shrink-0" fill="none" aria-hidden="true">
@@ -96,6 +116,9 @@ function ClothBookIcon() {
 
 export function WorldStage({
   scene,
+  isScenePreview,
+  greenhouseUnlocked,
+  onOpenScenePaywall,
   snakeName,
   activeSnakeFruit,
   activeStageIndex,
@@ -122,6 +145,7 @@ export function WorldStage({
   const [namingInline, setNamingInline] = useState(false);
   const [nameInput, setNameInput] = useState(snakeName);
   const [loftSpot, setLoftSpot] = useState<'rug' | 'loft' | 'terrace'>('rug');
+  const [greenhouseSpot, setGreenhouseSpot] = useState<keyof typeof greenhouseSpots>('rug');
   const [yardSpot, setYardSpot] = useState<'courtyard' | 'bench' | 'bridge'>('courtyard');
   const [yardPanHintVisible, setYardPanHintVisible] = useState(true);
   const yardScrollerRef = useRef<HTMLDivElement | null>(null);
@@ -138,10 +162,13 @@ export function WorldStage({
     if (scene !== 'attic' || isRecording || isResponding || isComposing || latestReply) {
       setLoftSpot('rug');
     }
+    if (scene !== 'greenhouse' || isScenePreview || isRecording || isResponding || isComposing || latestReply) {
+      setGreenhouseSpot('rug');
+    }
     if (scene !== 'yard' || isRecording || isResponding || isComposing || latestReply) {
       setYardSpot('courtyard');
     }
-  }, [scene, isRecording, isResponding, isComposing, latestReply]);
+  }, [scene, isScenePreview, isRecording, isResponding, isComposing, latestReply]);
 
   useEffect(() => {
     if (scene !== 'yard') return;
@@ -191,7 +218,8 @@ export function WorldStage({
   const dockExpanded = isComposing || isRecording;
   const isSnakeOnLoft = scene === 'attic' && loftSpot === 'loft' && posture === 'idle';
   const isSnakeOnTerrace = scene === 'attic' && loftSpot === 'terrace' && posture === 'idle';
-  const isWarmDuskMood = scene === 'attic' && (isRecording || isResponding || Boolean(latestReply));
+  const isWarmDuskMood = scene !== 'yard' && (isRecording || isResponding || Boolean(latestReply));
+  const activeGreenhouseSpot = posture === 'idle' && !isScenePreview ? greenhouseSpot : 'rug';
 
   return (
     <div className="flex w-full flex-col gap-2.5">
@@ -199,11 +227,11 @@ export function WorldStage({
       <section
         style={{
           width: dockExpanded
-            ? 'min(100%, calc(min(540px, 100dvh - 365px) * 0.75))'
-            : 'min(100%, calc(min(620px, 100dvh - 172px) * 0.75))',
+            ? 'min(100%, max(250px, calc(min(540px, 100dvh - 365px) * 0.75)))'
+            : 'min(100%, max(250px, calc(min(620px, 100dvh - 172px) * 0.75)))',
         }}
         className="storybook-frame relative mx-auto aspect-[3/4] overflow-hidden transition-[width] duration-200 ease-out"
-        aria-label={scene === 'attic' ? '室内半地穴弧顶 Loft 洞屋场景' : '室外山丘苹果树小院场景'}
+        aria-label={SCENE_META[scene].name}
       >
         <div className="relative h-full w-full overflow-hidden bg-[#FAF5EB]">
           {/* Scene Background + Scene-Bound Interactive Layer */}
@@ -221,6 +249,8 @@ export function WorldStage({
                 draggable={false}
               />
             </AnimatePresence>
+          ) : scene === 'greenhouse' ? (
+            <GreenhouseBackdrop />
           ) : (
             /* Wide 3:2 Hobbiton Exterior Panorama — single-finger touch / mouse drag horizontal panning */
             <div
@@ -369,7 +399,7 @@ export function WorldStage({
               type="button"
               onClick={onOpenBreathwork}
               aria-label="打开极简呼吸与正念练习"
-              className="paper-tag-btn absolute bottom-2.5 left-2.5 z-20 inline-flex min-h-9 items-center gap-1 bg-[#FAF5EB]/95 px-2 text-xs font-medium text-[#3D2F26] hover:bg-[#F3EDE2] focus-visible:ring-2 focus-visible:ring-[#3D2F26]"
+              className={`paper-tag-btn absolute left-2.5 z-20 inline-flex min-h-9 items-center gap-1 bg-[#FAF5EB]/95 px-2 text-xs font-medium text-[#3D2F26] hover:bg-[#F3EDE2] focus-visible:ring-2 focus-visible:ring-[#3D2F26] ${isScenePreview ? 'bottom-[5rem]' : 'bottom-2.5'}`}
             >
               <svg viewBox="0 0 20 20" fill="none" className="h-4 w-4" aria-hidden="true">
                 <path
@@ -409,41 +439,30 @@ export function WorldStage({
             <div
               className="wood-plaque inline-flex items-center p-0.5"
               role="tablist"
-              aria-label="切换室内洞屋与室外小院"
+              aria-label="切换场景"
             >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={scene === 'attic'}
-                onClick={() => onSceneChange('attic')}
-                className={`inline-flex items-center gap-1 rounded-[8px] font-medium whitespace-nowrap transition ${
-                  dockExpanded ? 'min-h-[28px] px-1.5 py-0.5 text-[11px]' : 'min-h-[34px] px-2.5 py-1 text-xs'
-                } ${
-                  scene === 'attic'
-                    ? 'bg-[#D6B180]/85 text-[#2F2923] shadow-[inset_0_1px_0_rgba(255,250,240,0.65)]'
-                    : 'text-[#625243] hover:text-[#2F2923]'
-                }`}
-              >
-                <WoodDoorIcon />
-                <span>洞屋</span>
-              </button>
-              <span className="mx-0.5 h-3.5 w-px bg-[#3D2F26]/22" aria-hidden="true" />
-              <button
-                type="button"
-                role="tab"
-                aria-selected={scene === 'yard'}
-                onClick={() => onSceneChange('yard')}
-                className={`inline-flex items-center gap-1 rounded-[8px] font-medium whitespace-nowrap transition ${
-                  dockExpanded ? 'min-h-[28px] px-1.5 py-0.5 text-[11px]' : 'min-h-[34px] px-2.5 py-1 text-xs'
-                } ${
-                  scene === 'yard'
-                    ? 'bg-[#C7DAA8]/85 text-[#2F2923] shadow-[inset_0_1px_0_rgba(255,252,245,0.65)]'
-                    : 'text-[#625243] hover:text-[#2F2923]'
-                }`}
-              >
-                <LeafWindowIcon />
-                <span>小院</span>
-              </button>
+              {([['attic', WoodDoorIcon], ['yard', LeafWindowIcon], ['greenhouse', GreenhouseIcon]] as const).map(([id, Icon]) => {
+                const locked = id === 'greenhouse' && !greenhouseUnlocked;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={scene === id}
+                    aria-label={locked ? '温室（付费场景，可预览）' : undefined}
+                    onClick={() => onSceneChange(id)}
+                    className={`inline-flex items-center gap-0.5 rounded-[8px] px-1.5 font-medium whitespace-nowrap transition ${dockExpanded ? 'min-h-7 text-[11px]' : 'min-h-[34px] text-xs'} ${
+                      scene === id
+                        ? 'bg-[#D6B180]/85 text-[#2F2923] shadow-[inset_0_1px_0_rgba(255,250,240,0.65)]'
+                        : 'text-[#625243] hover:text-[#2F2923]'
+                    }`}
+                  >
+                    <Icon />
+                    <span>{SCENE_META[id].shortLabel}</span>
+                    {locked && <span className="h-1 w-1 shrink-0 rounded-full bg-[#8F382E]" aria-hidden="true" />}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -459,14 +478,14 @@ export function WorldStage({
             <ClothBookIcon />
             <span className="font-storybook">纪念册</span>
             {!dockExpanded && (
-              <span className="text-[10px] font-normal text-[#6C5846]">
+              <span className="hidden text-[10px] font-normal text-[#6C5846] min-[360px]:inline">
                 {Math.min(activeStageEntryCount, MOLT_THRESHOLD)}/{MOLT_THRESHOLD}
               </span>
             )}
           </button>
 
           {/* Gentle inline naming chip in attic if user skipped naming */}
-          {scene === 'attic' && !snakeName && (
+          {scene !== 'yard' && !isScenePreview && !snakeName && (
             <div className="absolute top-14 left-2.5 z-20">
               {namingInline ? (
                 <div className="flex items-center gap-1 rounded-xl border-[1.5px] border-[#3D2F26] bg-[#FAF5EB]/96 px-2.5 py-1 shadow-xs">
@@ -575,15 +594,35 @@ export function WorldStage({
             </>
           )}
 
-          {/* Attic Companion Snake Anchor (flagstone clearing / Loft / oval cushion terrace) */}
-          {scene === 'attic' && (
+          {scene === 'greenhouse' && !isScenePreview && (['rug', 'chair', 'shelf'] as const).map((id) => {
+            const spot = greenhouseSpots[id];
+            const label = id !== 'rug' && activeGreenhouseSpot === id ? '回地毯' : spot.label;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setGreenhouseSpot((previous) => previous === id ? 'rug' : id)}
+                className={`group absolute z-10 min-h-9 rounded-2xl focus-visible:ring-2 focus-visible:ring-[#FAF5EB] hover:bg-[#FAF5EB]/12 ${spot.hotspot}`}
+                aria-label={`让小蛇${label === spot.label ? `去${label}歇息` : label}`}
+              >
+                <span className="pointer-events-none absolute right-0 -bottom-2 rounded-md bg-[#FAF5EB]/95 px-1.5 py-0.5 text-[10px] whitespace-nowrap opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">
+                  {label}
+                </span>
+              </button>
+            );
+          })}
+
+          {/* Indoor companion and fruit response */}
+          {scene !== 'yard' && (
             <div
               className={`pointer-events-none absolute z-20 flex w-full -translate-x-1/2 justify-center transition-[left,bottom] duration-300 ease-out ${
-                isSnakeOnLoft
-                  ? 'bottom-[67%] left-[34%]'
-                  : isSnakeOnTerrace
-                    ? 'bottom-[46%] left-[82%]'
-                    : 'bottom-[7.5%] left-[52%]'
+                scene === 'greenhouse'
+                  ? greenhouseSpots[activeGreenhouseSpot].anchor
+                  : isSnakeOnLoft
+                    ? 'bottom-[67%] left-[34%]'
+                    : isSnakeOnTerrace
+                      ? 'bottom-[46%] left-[82%]'
+                      : 'bottom-[7.5%] left-[52%]'
               }`}
             >
               <div className="relative flex w-full justify-center">
@@ -596,7 +635,7 @@ export function WorldStage({
                       animate={{ y: 0, opacity: 1, scale: 1 }}
                       exit={{ opacity: 0, scale: 0.8 }}
                       transition={{ type: 'spring', stiffness: 260, damping: 20 }}
-                      className="pointer-events-none absolute bottom-[6%] left-[68%] z-30 h-9 w-9 sm:h-10 sm:w-10"
+                      className={`pointer-events-none absolute bottom-[6%] ${scene === 'greenhouse' ? 'left-[60%]' : 'left-[68%]'} z-30 h-9 w-9 sm:h-10 sm:w-10`}
                       aria-hidden="true"
                     >
                       <div
@@ -611,13 +650,13 @@ export function WorldStage({
                   )}
                 </AnimatePresence>
 
-                <div className="pointer-events-auto flex w-full justify-center">
+                <div className="flex w-full justify-center [&>button]:pointer-events-auto">
                   <SnakeCharacter
                     fruitType={activeSnakeFruit}
                     posture={posture}
                     name={snakeName}
                     sizeClassName={
-                      isSnakeOnLoft || isSnakeOnTerrace
+                      isSnakeOnLoft || isSnakeOnTerrace || (scene === 'greenhouse' && activeGreenhouseSpot !== 'rug')
                         ? 'w-[17%] min-w-[48px] max-w-[68px]'
                         : 'w-[32%] min-w-[82px] max-w-[144px]'
                     }
@@ -625,12 +664,38 @@ export function WorldStage({
                       if (isSnakeOnLoft || isSnakeOnTerrace) {
                         setLoftSpot('rug');
                       }
+                      if (scene === 'greenhouse') setGreenhouseSpot('rug');
                       onTapSnake();
                     }}
                   />
                 </div>
               </div>
             </div>
+          )}
+
+          {isScenePreview && (
+            <aside className="parchment-note absolute inset-x-2 bottom-2 z-30 px-2.5 py-1.5 text-[#3D2F26]">
+              <p className="text-[10px] font-semibold">
+                预览 · {SCENE_META.greenhouse.name}（单场景买断 ¥{SCENE_META.greenhouse.priceYuan}）
+              </p>
+              <div className="mt-1 flex gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={onOpenScenePaywall}
+                  disabled={latestReply?.isCrisis}
+                  className="min-h-8 rounded-lg bg-[#8F382E] px-2.5 font-semibold text-[#FAF5EB] disabled:opacity-50"
+                >
+                  ¥9.9 解锁场景
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSceneChange('attic')}
+                  className="min-h-8 rounded-lg border border-[#8C6545]/55 px-2.5"
+                >
+                  回洞屋
+                </button>
+              </div>
+            </aside>
           )}
 
           {/* Show transient listening/responding cue ONLY during active listening — zero idle pill clutter */}
@@ -640,7 +705,7 @@ export function WorldStage({
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: 6 }}
-                className="pointer-events-none absolute inset-x-4 bottom-2.5 z-20 flex justify-center"
+                className={`pointer-events-none absolute inset-x-4 z-20 flex justify-center ${isScenePreview ? 'bottom-[5rem]' : 'bottom-2.5'}`}
               >
                 <span className="rounded-full border border-[#3D2F26]/40 bg-[#FAF5EB]/94 px-3 py-1 text-[11px] text-[#523B26] shadow-2xs">
                   {isRecording

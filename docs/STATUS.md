@@ -140,3 +140,23 @@
   - 验证洞屋与小院左下角「呼吸」入口无重叠；验证 3 种模式切换与预设、`4-7-8` 开始/暂停/续计/提前结束、完成页点击「收下这份平静 · 记一颗青露果」后纪念册计数 +1 且防重复提交、返回洞屋后展示青露果回应与 `/art/fruit-calm_dew.webp`（HTTP 200）；全程 0 控制台报错、0 网络失败请求。
   - **方盒 4-4-4-4 像素冥想屏升级与实测**：将方盒呼吸主画布升级为 33×33 奇网格严格居中的暖纸像素屏（80 格 45° 切角顺时针轨道，无外角顶点、拐角微光露珠果 + 吃果阶梯涟漪、7 节渐隐像素小蛇、中心多层像素莲环与微光尘、4 套主世界蜕皮色联动）及 `.font-handwritten` 手写拙感字体栈（`"Wawati SC", "Yuppy SC", "HanziPen SC", "Chalkboard SE", ...`）；重跑主机全量校验通过（前端 **89/89** 含 `breathwork.test.ts` 22 项、后端 **23/23**、`typecheck` 与 `build` 均通过），本地浏览器实测 4 秒拐角换拍、手写字体渲染与三模式切换全部通过（0 控制台报错、0 网络失败）。
   - 边界：本轮尚未提交 Breathwork 改动到 Git 或部署到线上；下一步可按确认方向推进 **P0 场景 DLC**（需先定首批新场景主题与美术底图方案）或先提交部署 Breathwork。
+
+
+## 2026-12-10：P0 付费场景 DLC（雨夜温室花房框架、占位底图与 SKU 支付闭环）
+
+- **方案与改动范围**（经用户确认首批做 1 个场景「雨夜温室花房」、先用占位底图、前后端同步扩展 SKU 支付与权益分发，通过 `cospan` 委派 Codex 完成，零新增依赖）：
+  - 后端（`app/server/src/pay/orderStore.ts`、`app/server/src/routes/payment.ts`、`app/server/src/app.test.ts`）：扩展 `OrderSku` 支持 `scene_dlc_greenhouse`（服务端权威定价 `¥9.90`、`sceneId: 'greenhouse'`、`SSGH` 订单前缀），支持下单、异步通知验签、主动查单、退款与 Vercel KV 未命中时的 `SSGH` 查单回退识别，既有 `stage_keepsake_scroll` 订单与导出流程保持兼容。
+  - 前端（`app/web/src/types/domain.ts`、`app/web/src/lib/scenes.ts`、`scenes.test.ts`、`app/web/src/lib/api.ts`、`app/web/src/store/useSnakeStore.ts`、`app/web/src/components/GreenhouseBackdrop.tsx`、`app/web/public/art/bg-greenhouse-rain-placeholder.svg`、`app/web/src/components/WorldStage.tsx`、`app/web/src/components/ScenePaywallModal.tsx`、`app/web/src/pages/PaymentResult.tsx`、`app/web/src/App.tsx`）：
+    - 顶左场景切换栏新增「温室」Tab，未解锁时点击可直接在 3:4 舞台中进入原位预览态，底部展示克制暖纸预览条与「¥9.9 解锁场景 / 回洞屋」操作；预留 `art/bg-greenhouse-rain.webp` 单点切换位以便后续置入正式水彩母图。
+    - 新增 `ScenePaywallModal` 复用支付宝网页支付闭环；`PaymentResult` 按 `order.sku` 分流发放画卷或温室权益，解锁后提供「立即进入雨夜温室花房」直达按钮；解锁后开放地毯/藤椅/花架 3 处歇脚点；`clearAllRecords` 清空日记时保留已解锁的场景权益。
+- **主机全量校验通过**：
+  - `npm --prefix app run typecheck` 通过（前后端零报错）。
+  - `npm --prefix app run test` 通过：前端 8 个文件 **91/91**（含新增 `scenes.test.ts` 2 项）、后端 **24/24**（含温室 SKU 验签/查单/退款 HTTP 回归测试）全部通过。
+  - `npm --prefix app run build` 通过（Vite、Server `tsc` 与 `app/api/_server.cjs` 均构建成功）。
+- **本地浏览器实测（`http://localhost:5173/`，390×844）**：
+  - 核实顶左「洞屋 / 小院 / 温室」与顶右「纪念册」单行排布无重叠裁切；核实「温室」原位预览态加载 `/art/bg-greenhouse-rain-placeholder.svg`（HTTP 200）、小蛇落位与底部预览条；核实 `ScenePaywallModal` 价格（¥9.90 单场景买断）、4 条亮点、支付宝入口与永久免费承诺展示正常；关闭弹窗并点击「回洞屋」恢复正常；全程 0 控制台报错、预览流程 0 网络失败。
+  - 边界：本轮未点击真实支付宝付款提交，未在浏览器工具内拦截 `/api/pay/query/` 模拟付款成功回跳（支付结果页访问未知单号正常呈现 404 错误提示与返回洞屋；真实 SKU 查单/验签/退款由后端自动化集成测试覆盖）；正式水彩母图待生成定稿后替换占位图；改动尚未提交 Git 或部署到 Vercel。
+- **2026-12-10 正式水彩母图定稿与替换更新**：
+  - 按用户定稿（方案 A v2 全室内视角 + 丰富底部前景层次），归档母版 `assets/design/bg-greenhouse-rain-master.jpg`，压缩导出 `app/web/public/art/bg-greenhouse-rain.webp`（864×1152，300 KB）；切换 `GreenhouseBackdrop.tsx` 启用正式底图，微调 `WorldStage.tsx` 温室地毯/藤椅/花架 3 处落位与热区坐标，并更新 `scenes.ts` 卖点文案（移除「水彩母图上线后免费升级」旧文案）。
+  - 同步在 `docs/PRD.md` 与 `docs/VISUAL-SPEC.md` 写入 2 条已确认设计决策（复古街机固定留在洞屋；后续场景架构采用「水彩基础底图 + 轻量环境叠层 + 预留插槽」路线，全室内视角规范）。
+  - 替换后重跑主机全量校验（`typecheck`、前端 91/91、后端 24/24、`build`）与本地浏览器实测（390×844）：`/art/bg-greenhouse-rain.webp` 加载 HTTP 200、旧「水彩母图待置入」角标已消失、椭圆地毯小蛇落位与底部预览条间距自然、`ScenePaywallModal` 缩略预览正常，全程 0 控制台报错、0 网络失败。尚未提交 Git 或部署 Vercel，待用户确认。

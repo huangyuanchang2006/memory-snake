@@ -5,6 +5,9 @@ import { fileURLToPath } from 'node:url';
 const __filename = import.meta?.url ? fileURLToPath(import.meta.url) : '';
 const __dirname = __filename ? path.dirname(__filename) : process.cwd();
 
+export type DlcSceneId = 'greenhouse';
+export type OrderSku = 'stage_keepsake_scroll' | 'scene_dlc_greenhouse';
+
 export type OrderStatus = 'CREATED' | 'PAID' | 'CLOSED' | 'REFUNDED';
 
 export interface RefundRecord {
@@ -17,8 +20,9 @@ export interface RefundRecord {
 
 export interface OrderRecord {
   outTradeNo: string;
-  stageId: string;
-  sku: 'stage_keepsake_scroll';
+  sku: OrderSku;
+  stageId?: string;
+  sceneId?: DlcSceneId;
   totalAmount: string;
   totalCents: number;
   subject: string;
@@ -31,7 +35,7 @@ export interface OrderRecord {
   processedNotifyIds: string[];
 }
 
-type CreateOrderInput = Pick<OrderRecord, 'stageId' | 'sku' | 'totalAmount' | 'subject'>;
+type CreateOrderInput = Pick<OrderRecord, 'stageId' | 'sceneId' | 'sku' | 'totalAmount' | 'subject'>;
 type PaymentInfo = { alipayTradeNo?: string; notifyId?: string };
 type RefundInput = Pick<RefundRecord, 'outRequestNo' | 'refundCents' | 'status'>;
 type RefundGuard = { ok: boolean; reason?: string; existing?: RefundRecord };
@@ -63,11 +67,9 @@ function buildOrder(input: CreateOrderInput, outTradeNo: string, createdAt: stri
   if (totalCents === null || totalCents <= 0) throw new Error('INVALID_AMOUNT');
   return {
     outTradeNo,
-    stageId: input.stageId,
-    sku: input.sku,
+    ...input,
     totalAmount: centsToYuan(totalCents),
     totalCents,
-    subject: input.subject,
     status: 'CREATED',
     createdAt,
     refundedCents: 0,
@@ -79,7 +81,8 @@ function buildOrder(input: CreateOrderInput, outTradeNo: string, createdAt: stri
 function newOrder(input: CreateOrderInput): OrderRecord {
   const now = new Date();
   const suffix = Math.random().toString(36).slice(2, 8).toUpperCase();
-  return buildOrder(input, `SS${now.getTime()}${suffix}`, now.toISOString());
+  const prefix = input.sku === 'scene_dlc_greenhouse' ? 'SSGH' : 'SS';
+  return buildOrder(input, `${prefix}${now.getTime()}${suffix}`, now.toISOString());
 }
 
 function withNotifySeen(order: OrderRecord, notifyId: string): OrderRecord {

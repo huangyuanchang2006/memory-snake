@@ -1,8 +1,65 @@
 import assert from 'node:assert/strict';
-import { once } from 'node:events';
-import type { AddressInfo } from 'node:net';
+import { generateKeyPairSync, sign } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import express from 'express';
+import { AlipaySdk } from 'alipay-sdk';
+import { OrderStore } from './pay/orderStore.js';
+import { createPaymentRouter } from './routes/payment.js';
+import { createServer, request } from 'node:http';
+import { Duplex } from 'node:stream';
 import test from 'node:test';
 import { createApp } from './app.js';
+
+// Exercise the real HTTP parser and Express stack without binding a network port.
+function requestApp(app: express.Express) {
+  const server = createServer(app);
+  return async (path: string, init?: RequestInit): Promise<Response> => {
+    const input = new Request(new URL(path, 'http://localhost'), init);
+    const body = Buffer.from(await input.arrayBuffer());
+    const headers = Object.fromEntries(input.headers);
+    if (body.length) headers['content-length'] = String(body.length);
+
+    const endpoint = (peer: () => Duplex) => new Duplex({
+      read() {},
+      write(chunk, _encoding, done) {
+        peer().push(chunk);
+        done();
+      },
+      final(done) {
+        peer().push(null);
+        done();
+      },
+    });
+    const client = endpoint(() => connection);
+    const connection = endpoint(() => client);
+    server.emit('connection', connection);
+
+    try {
+      return await new Promise<Response>((resolve, reject) => {
+        const req = request({
+          path,
+          method: input.method,
+          headers,
+          createConnection: () => client,
+        }, (res) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (chunk: Buffer) => chunks.push(chunk));
+          res.on('error', reject);
+          res.on('end', () => resolve(new Response(Buffer.concat(chunks), {
+            status: res.statusCode,
+          })));
+        });
+        req.on('error', reject);
+        req.end(body);
+      });
+    } finally {
+      client.destroy();
+      connection.destroy();
+    }
+  };
+}
 
 test('application mounts companion and payment routers with the existing HTTP contracts', async (t) => {
   const originalKey = process.env.AI_API_KEY;
@@ -12,21 +69,15 @@ test('application mounts companion and payment routers with the existing HTTP co
     else process.env.AI_API_KEY = originalKey;
   });
 
-  const server = createApp().listen(0, '127.0.0.1');
-  t.after(() => new Promise<void>((resolve, reject) => {
-    server.close((error) => error ? reject(error) : resolve());
-    server.closeAllConnections();
-  }));
-  await once(server, 'listening');
-  const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const post = (url: string, body: unknown) => fetch(baseUrl + url, {
+  const send = requestApp(createApp());
+  const post = (url: string, body: unknown) => send(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
 
   await t.test('health and offline companion response remain available', async () => {
-    const health = await fetch(baseUrl + '/api/health');
+    const health = await send('/api/health');
     assert.equal(health.status, 200);
     assert.equal((await health.json()).aiMode, 'fallback');
 
@@ -44,7 +95,9 @@ test('application mounts companion and payment routers with the existing HTTP co
       ['/api/respond', { text: 'hello', source: 'other' }, 400, 'INVALID_SOURCE'],
       ['/api/respond', { text: 'hello', silentMode: 'yes' }, 400, 'INVALID_SILENT_MODE'],
       ['/api/transcribe', {}, 501, 'ASR_UNCONFIGURED'],
-      ['/api/pay/create', {}, 400, 'INVALID_STAGE'],
+      ['/api/pay/create', {}, 400, 'INVALID_SKU'],
+      ['/api/pay/create', { sku: 'stage_keepsake_scroll' }, 400, 'INVALID_STAGE'],
+      ['/api/pay/create', { sku: 'scene_dlc_greenhouse', sceneId: 'yard' }, 400, 'INVALID_SCENE'],
       ['/api/pay/create', { stageId: 'test', sku: 'other' }, 400, 'INVALID_SKU'],
       ['/api/pay/refund', {}, 400, 'INVALID_REFUND_PARAMS'],
       ['/api/pay/close', {}, 400, 'INVALID_TRADE_NO'],
@@ -54,7 +107,7 @@ test('application mounts companion and payment routers with the existing HTTP co
       assert.equal(response.status, status, url);
       assert.equal((await response.json()).error, error, url);
     }
-    const refundQuery = await fetch(baseUrl + '/api/pay/refund/test');
+    const refundQuery = await send('/api/pay/refund/test');
     assert.equal(refundQuery.status, 400);
     assert.equal((await refundQuery.json()).error, 'MISSING_PARAMS');
     const notify = await post('/api/pay/notify', {});
@@ -70,8 +123,141 @@ test('application mounts companion and payment routers with the existing HTTP co
 
     const form = new FormData();
     form.append('audio', new Blob([new Uint8Array(15 * 1024 * 1024 + 1)]), 'large.webm');
-    const oversized = await fetch(baseUrl + '/api/transcribe', { method: 'POST', body: form });
+    const oversized = await send('/api/transcribe', { method: 'POST', body: form });
     assert.equal(oversized.status, 413);
     assert.equal((await oversized.json()).error, 'AUDIO_TOO_LARGE');
   });
+});
+
+test('greenhouse SKU can be verified by notify or query and refunded', async (t) => {
+  const orderDir = mkdtempSync(join(tmpdir(), 'snacksnake-greenhouse-orders-'));
+  t.after(() => rmSync(orderDir, { recursive: true }));
+  const store = new OrderStore(join(orderDir, 'orders.json'));
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+    privateKeyEncoding: { format: 'pem', type: 'pkcs8' },
+    publicKeyEncoding: { format: 'pem', type: 'spki' },
+  });
+  const appId = '2021000000000001';
+  const env = {
+    ALIPAY_ENV: 'production',
+    ALIPAY_APP_ID: appId,
+    ALIPAY_PRIVATE_KEY: privateKey,
+    ALIPAY_PUBLIC_KEY: publicKey,
+    ALIPAY_SELLER_ID: '2088000000000001',
+    ALIPAY_GATEWAY: 'https://alipay.example.test/gateway.do',
+    ALIPAY_NOTIFY_URL: '',
+    PUBLIC_BASE_URL: 'https://snacksnake.example.test',
+    VERCEL: '1',
+  };
+  for (const [key, value] of Object.entries(env)) {
+    const previous = process.env[key];
+    process.env[key] = value;
+    t.after(() => {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    });
+  }
+  let queryAmount = '9.90';
+  let queryStatus = 'WAIT_BUYER_PAY';
+  const gateway = t.mock.method(AlipaySdk.prototype, 'exec', async (method: string) => {
+    if (method === 'alipay.trade.query') {
+      return { tradeStatus: queryStatus, totalAmount: queryAmount, tradeNo: 'alipay-trade-test' };
+    }
+    assert.equal(method, 'alipay.trade.refund');
+    return { code: '10000', fundChange: 'Y' };
+  });
+  const send = requestApp(express().use(
+    express.json(), express.urlencoded({ extended: false }), createPaymentRouter(store),
+  ));
+  const post = (url: string, body: unknown) => send(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const query = async (outTradeNo: string) => {
+    const response = await send(`/query/${outTradeNo}`);
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+
+  const subject = 'SnackSnake 情绪贪吃蛇｜雨夜温室花房场景';
+  const created = await post('/create', { sku: 'scene_dlc_greenhouse', totalAmount: '0.01' });
+  assert.equal(created.status, 200);
+  const first = await created.json();
+  assert.match(first.outTradeNo, /^SSGH\d+[A-Z0-9]+$/);
+  assert.match(first.formHtml, /<form/);
+  assert.equal(first.totalAmount, '9.90');
+  assert.equal(first.subject, subject);
+
+  const pending = await query(first.outTradeNo);
+  assert.equal(pending.order.sku, 'scene_dlc_greenhouse');
+  assert.equal(pending.order.sceneId, 'greenhouse');
+  assert.equal(pending.order.stageId, undefined);
+  assert.equal(pending.order.totalCents, 990);
+  assert.equal(pending.unlocked, false);
+
+  const params = {
+    app_id: appId,
+    seller_id: env.ALIPAY_SELLER_ID,
+    notify_id: 'greenhouse-notify',
+    out_trade_no: first.outTradeNo,
+    total_amount: '9.90',
+    trade_no: 'alipay-notify-trade',
+    trade_status: 'TRADE_SUCCESS',
+  };
+  const signContent = Object.entries(params).sort(([a], [b]) => a < b ? -1 : 1)
+    .map(([key, value]) => `${key}=${value}`).join('&');
+  const notify = await send('/notify', {
+    method: 'POST',
+    body: new URLSearchParams({ ...params, sign_type: 'RSA2', sign: sign('RSA-SHA256', Buffer.from(signContent), privateKey).toString('base64') }),
+  });
+  assert.equal(await notify.text(), 'success');
+  const notified = await query(first.outTradeNo);
+  assert.equal(notified.unlocked, true);
+  assert.equal(notified.order.alipayTradeNo, params.trade_no);
+  assert.deepEqual(notified.order.processedNotifyIds, [params.notify_id]);
+
+  const secondResponse = await post('/create', { sku: 'scene_dlc_greenhouse', sceneId: 'greenhouse' });
+  assert.equal(secondResponse.status, 200);
+  const second = await secondResponse.json();
+  queryStatus = 'TRADE_SUCCESS';
+  queryAmount = '0.01';
+  assert.equal((await query(second.outTradeNo)).unlocked, false);
+  queryAmount = '9.90';
+  const paid = await query(second.outTradeNo);
+  assert.equal(paid.unlocked, true);
+  assert.equal(paid.order.status, 'PAID');
+  assert.equal(store.getOrder(second.outTradeNo)?.status, 'PAID');
+
+  const refund = await post('/refund', { outTradeNo: second.outTradeNo, refundAmount: '9.90', outRequestNo: 'refund-test' });
+  assert.equal(refund.status, 200);
+  assert.equal((await refund.json()).order.status, 'REFUNDED');
+  const callCount = gateway.mock.callCount();
+  const refunded = await query(second.outTradeNo);
+  assert.equal(refunded.order.sceneId, 'greenhouse');
+  assert.equal(refunded.order.status, 'REFUNDED');
+  assert.equal(refunded.unlocked, false);
+  assert.equal(gateway.mock.callCount(), callCount);
+
+  const fallbackNo = 'SSGH1796859519069F200DA';
+  const fallback = await query(fallbackNo);
+  assert.equal(fallback.unlocked, true);
+  assert.equal(fallback.order.sku, 'scene_dlc_greenhouse');
+  assert.equal(fallback.order.sceneId, 'greenhouse');
+  assert.equal(fallback.order.subject, subject);
+  assert.equal(fallback.order.totalAmount, '9.90');
+  assert.equal(fallback.order.stageId, undefined);
+  assert.equal(store.getOrder(fallbackNo), undefined);
+
+  const stageResponse = await post('/create', { sku: 'stage_keepsake_scroll', stageIndex: 2, stageId: ' stage-2 ' });
+  assert.equal(stageResponse.status, 200);
+  const stage = await stageResponse.json();
+  assert.match(stage.outTradeNo, /^SS\d+[A-Z0-9]+$/);
+  assert.equal(stage.subject, 'SnackSnake 情绪贪吃蛇｜第2阶段精装水彩回忆画卷');
+  assert.equal((await query(stage.outTradeNo)).order.stageId, 'stage-2');
+  const legacy = await query('SS1796859519069F200DA');
+  assert.equal(legacy.unlocked, true);
+  assert.equal(legacy.order.sku, 'stage_keepsake_scroll');
+  assert.equal(legacy.order.stageId, 'verified');
 });

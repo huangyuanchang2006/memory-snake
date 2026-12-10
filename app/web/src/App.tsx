@@ -1,10 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
-import type { EmotionFruitType, HealthResponse, MoltStage } from './types/domain';
+import type { DlcSceneId, EmotionFruitType, HealthResponse, MoltStage, SceneId } from './types/domain';
 import type { MoodWeights } from './game/engine';
 import { MOLT_SNAKE_PALETTES } from './game/palettes';
 import { NokiaSnakeCabinet } from './game/NokiaSnakeCabinet';
 import { fetchHealth, requestCompanionResponse } from './lib/api';
+import { isDlcScene, isSceneUnlocked } from './lib/scenes';
 import { selectPreferredCommercialStage } from './lib/share';
 import { useSnakeStore } from './store/useSnakeStore';
 import { OnboardingModal } from './components/OnboardingModal';
@@ -13,6 +14,7 @@ import { RecordDock } from './components/RecordDock';
 import { KeepsakeAlbum } from './components/KeepsakeAlbum';
 import type { ExporterTab } from './components/ShareCardExporter';
 import { PaywallModal } from './components/PaywallModal';
+import { ScenePaywallModal } from './components/ScenePaywallModal';
 import { PaymentResult } from './pages/PaymentResult';
 
 const BreathworkModal = lazy(() => import('./components/BreathworkModal'));
@@ -32,6 +34,8 @@ export default function App() {
     stageId: string;
     tab: ExporterTab;
   } | null>(null);
+  const [previewScene, setPreviewScene] = useState<DlcSceneId | null>(null);
+  const [scenePaywallOpen, setScenePaywallOpen] = useState(false);
   const [paywallStageId, setPaywallStageId] = useState<string | null>(null);
   const [demoMenuOpen, setDemoMenuOpen] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
@@ -79,6 +83,7 @@ export default function App() {
         if (res.isCrisis) {
           pendingBreathworkReply.current = null;
           setBreathworkOpen(false);
+          setScenePaywallOpen(false);
           store.completeOnboarding();
           setLatestReply({
             entryId: `crisis-${Date.now()}`,
@@ -139,6 +144,16 @@ export default function App() {
     ? store.stages.find((s) => s.id === paywallStageId)
     : null;
 
+  const greenhouseUnlocked = isSceneUnlocked('greenhouse', store.unlockedScenes);
+  const handleSceneChange = (scene: SceneId) => {
+    if (isDlcScene(scene) && !greenhouseUnlocked) {
+      setPreviewScene(scene);
+      return;
+    }
+    setPreviewScene(null);
+    store.setScene(scene);
+  };
+
   const openExporter = useCallback((stage: MoltStage, tab: ExporterTab) => {
     setPaywallStageId(null);
     setExporterState({ stageId: stage.id, tab });
@@ -168,6 +183,11 @@ export default function App() {
       <PaymentResult
         outTradeNo={paymentResultTradeNo}
         onUnlocked={store.unlockStageScroll}
+        onUnlockedScene={store.unlockScene}
+        onEnterUnlockedScene={(scene) => {
+          store.setScene(scene);
+          returnHome();
+        }}
         onReturnHome={returnHome}
         onOpenUnlockedExporter={(stageId) => {
           const stage = store.stages.find((item) => item.id === stageId && item.premiumScrollUnlocked);
@@ -291,7 +311,10 @@ export default function App() {
         {/* Scrollable Stage & Reply Region — shrink-to-fit so tall phones never show a 250px void above RecordDock */}
         <main className="min-h-0 flex-initial overflow-y-auto pr-0.5 pb-0.5">
           <WorldStage
-            scene={store.currentScene}
+            scene={previewScene ?? store.currentScene}
+            isScenePreview={previewScene !== null}
+            greenhouseUnlocked={greenhouseUnlocked}
+            onOpenScenePaywall={() => setScenePaywallOpen(true)}
             snakeName={store.snakeName}
             activeSnakeFruit={store.activeSnakeFruit}
             activeStageIndex={store.activeStage.index}
@@ -303,7 +326,7 @@ export default function App() {
             latestReply={latestReply}
             latestEntry={latestEntry}
             latestMoltNotice={latestMoltNotice}
-            onSceneChange={store.setScene}
+            onSceneChange={handleSceneChange}
             onTapSnake={() => setComposerOpen(true)}
             onOpenAlbum={() => setAlbumOpen(true)}
             onOpenExporter={openExporter}
@@ -441,6 +464,12 @@ export default function App() {
             onRegisterMonthlyInterest={store.registerMonthlyInterest}
             onClose={() => setPaywallStageId(null)}
           />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {scenePaywallOpen && !latestReply?.isCrisis && (
+          <ScenePaywallModal payMode={health?.payMode ?? 'offline'} onClose={() => setScenePaywallOpen(false)} />
         )}
       </AnimatePresence>
 

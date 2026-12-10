@@ -12,17 +12,33 @@ import {
 } from '../pay/alipayClient.js';
 import { defaultOrderStore, type OrderRecord, type OrderStoreLike, yuanToCents } from '../pay/orderStore.js';
 
+const greenhouseProduct = {
+  sku: 'scene_dlc_greenhouse',
+  sceneId: 'greenhouse',
+  subject: 'SnackSnake 情绪贪吃蛇｜雨夜温室花房场景',
+} as const;
+
+function safeStageIndex(value: unknown): number {
+  const index = Number(value);
+  return Number.isFinite(index) ? Math.max(1, Math.floor(index)) : 1;
+}
+
 export function createPaymentRouter(store: OrderStoreLike = defaultOrderStore) {
   const router = Router();
   // --- Alipay Vibe Pay (alipay.trade.page.pay) ---
   router.post('/create', async (req, res) => {
-    const { stageId, stageIndex = 1, sku } = req.body ?? {};
-    if (typeof stageId !== 'string' || !stageId.trim()) {
+    const { stageId, stageIndex = 1, sku, sceneId = 'greenhouse' } = req.body ?? {};
+    if (sku !== 'stage_keepsake_scroll' && sku !== 'scene_dlc_greenhouse') {
+      res.status(400).json({ error: 'INVALID_SKU', message: '无效的商品编号。' });
+      return;
+    }
+    const safeStageId = typeof stageId === 'string' ? stageId.trim() : '';
+    if (sku === 'stage_keepsake_scroll' && !safeStageId) {
       res.status(400).json({ error: 'INVALID_STAGE', message: '缺少有效的蜕皮阶段标识。' });
       return;
     }
-    if (sku !== 'stage_keepsake_scroll') {
-      res.status(400).json({ error: 'INVALID_SKU', message: '无效的商品编号。' });
+    if (sku === 'scene_dlc_greenhouse' && sceneId !== 'greenhouse') {
+      res.status(400).json({ error: 'INVALID_SCENE', message: '无效的付费场景。' });
       return;
     }
     if (getPayMode() === 'unconfigured') {
@@ -33,14 +49,14 @@ export function createPaymentRouter(store: OrderStoreLike = defaultOrderStore) {
       return;
     }
     try {
-      const safeIndex = Number.isFinite(Number(stageIndex)) ? Math.max(1, Math.floor(Number(stageIndex))) : 1;
-      // Server-authoritative pricing: ¥9.90 per stage keepsake scroll + 3 postcards
-      const order = await store.createOrder({
-        stageId: stageId.trim(),
-        sku: 'stage_keepsake_scroll',
-        totalAmount: '9.90',
-        subject: `SnackSnake 情绪贪吃蛇｜第${safeIndex}阶段精装水彩回忆画卷`,
-      });
+      const product = sku === 'scene_dlc_greenhouse'
+        ? greenhouseProduct
+        : {
+            sku,
+            stageId: safeStageId,
+            subject: `SnackSnake 情绪贪吃蛇｜第${safeStageIndex(stageIndex)}阶段精装水彩回忆画卷`,
+          };
+      const order = await store.createOrder({ ...product, totalAmount: '9.90' });
       const formHtml = createPagePayFormHtml({
         outTradeNo: order.outTradeNo,
         totalAmount: order.totalAmount,
@@ -68,20 +84,24 @@ export function createPaymentRouter(store: OrderStoreLike = defaultOrderStore) {
     }
     if (!order) {
       // Verify directly against Alipay when the serverless order store misses.
-      if (process.env.VERCEL && /^SS\d+[A-Z0-9]+$/.test(outTradeNo) && getPayMode() !== 'unconfigured') {
+      if (process.env.VERCEL && /^SS(?:GH)?\d+[A-Z0-9]+$/.test(outTradeNo) && getPayMode() !== 'unconfigured') {
         try {
           const outcome = await queryAlipayTrade(outTradeNo);
           const expectedCents = 990;
           const amountCents = outcome.totalAmount ? yuanToCents(outcome.totalAmount) : null;
           const unlocked = outcome.mappedStatus === 'PAID' && amountCents === expectedCents;
+          const isGreenhouse = outTradeNo.startsWith('SSGH');
+          const product = isGreenhouse ? greenhouseProduct : {
+            stageId: 'verified',
+            sku: 'stage_keepsake_scroll',
+            subject: 'SnackSnake 情绪贪吃蛇｜精装水彩回忆画卷',
+          };
           res.json({
             order: {
               outTradeNo,
-              stageId: 'verified',
-              sku: 'stage_keepsake_scroll',
-              totalAmount: outcome.totalAmount ?? '9.90',
-              totalCents: amountCents ?? expectedCents,
-              subject: 'SnackSnake 情绪贪吃蛇｜精装水彩回忆画卷',
+              ...product,
+              totalAmount: isGreenhouse ? '9.90' : outcome.totalAmount ?? '9.90',
+              totalCents: isGreenhouse ? expectedCents : amountCents ?? expectedCents,
               status: unlocked ? 'PAID' : outcome.mappedStatus === 'CLOSED' ? 'CLOSED' : 'CREATED',
               alipayTradeNo: outcome.alipayTradeNo,
               createdAt: new Date().toISOString(),
@@ -105,6 +125,10 @@ export function createPaymentRouter(store: OrderStoreLike = defaultOrderStore) {
       res.json({ order, tradeStatus: 'TRADE_SUCCESS', unlocked: true });
       return;
     }
+    if (order.status === 'REFUNDED') {
+      res.json({ order, tradeStatus: 'TRADE_CLOSED', unlocked: false });
+      return;
+    }
     if (getPayMode() === 'unconfigured') {
       res.json({ order, tradeStatus: 'UNKNOWN', unlocked: false });
       return;
@@ -112,7 +136,9 @@ export function createPaymentRouter(store: OrderStoreLike = defaultOrderStore) {
     try {
       const outcome = await queryAlipayTrade(outTradeNo);
       if (outcome.mappedStatus === 'PAID') {
-        const amountCents = outcome.totalAmount ? yuanToCents(outcome.totalAmount) : order.totalCents;
+        const amountCents = outcome.totalAmount
+          ? yuanToCents(outcome.totalAmount)
+          : order.sku === 'stage_keepsake_scroll' ? order.totalCents : null;
         if (amountCents === order.totalCents) {
           const updated = await store.markPaid(outTradeNo, {
             alipayTradeNo: outcome.alipayTradeNo,
@@ -120,7 +146,7 @@ export function createPaymentRouter(store: OrderStoreLike = defaultOrderStore) {
           res.json({
             order: updated ?? order,
             tradeStatus: outcome.tradeStatus,
-            unlocked: true,
+            unlocked: updated?.status === 'PAID',
           });
           return;
         }

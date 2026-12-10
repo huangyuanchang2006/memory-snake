@@ -1,4 +1,4 @@
-import type { CrisisResource, EmotionFruitType, HealthResponse, RespondResponse } from '../types/domain';
+import type { CrisisResource, DlcSceneId, EmotionFruitType, HealthResponse, OrderRecord, RespondResponse } from '../types/domain';
 
 const FREE_CRISIS_RESOURCES: CrisisResource[] = [
   { name: '全国统一心理援助热线', phone: '12356', hours: '24小时', note: '免费心理援助' },
@@ -173,26 +173,15 @@ export interface CreateOrderResponse {
 }
 
 export interface QueryOrderResponse {
-  order: {
-    outTradeNo: string;
-    stageId: string;
-    sku: 'stage_keepsake_scroll';
-    totalAmount: string;
-    subject: string;
-    status: 'CREATED' | 'PAID' | 'CLOSED' | 'REFUNDED';
-    alipayTradeNo?: string;
-    createdAt: string;
-    paidAt?: string;
-  };
+  order: OrderRecord;
   tradeStatus: string;
   unlocked: boolean;
 }
 
-export async function createAlipayOrder(payload: {
-  stageId: string;
-  stageIndex: number;
-  sku: 'stage_keepsake_scroll';
-}): Promise<CreateOrderResponse> {
+export async function createAlipayOrder(payload:
+  | { sku: 'stage_keepsake_scroll'; stageId: string; stageIndex: number }
+  | { sku: 'scene_dlc_greenhouse'; sceneId: DlcSceneId }
+): Promise<CreateOrderResponse> {
   const res = await fetch('/api/pay/create', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

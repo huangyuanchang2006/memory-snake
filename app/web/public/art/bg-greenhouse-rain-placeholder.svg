@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 480">
+  <defs>
+    <linearGradient id="night" x2="15%" y2="100%" gradientUnits="objectBoundingBox">
+      <stop stop-color="#405361"/>
+      <stop offset=".65" stop-color="#71848b"/>
+      <stop offset="1" stop-color="#9caba2"/>
+    </linearGradient>
+    <linearGradient id="floor" x2="0%" y2="100%">
+      <stop stop-color="#9c7861"/>
+      <stop offset="1" stop-color="#e8cc9e"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#ffe2a2" stop-opacity=".83"/>
+      <stop offset="1" stop-color="#f0aa66" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="rain" width="37" height="49" patternUnits="userSpaceOnUse">
+      <path d="m8 5-4 13m24 12-3 9m12-31-5 17M14 47l1-4" stroke="#d1e2dd" stroke-opacity=".38" stroke-linecap="round"/>
+      <path d="m20 12-2 9" stroke="#bdd0d0" stroke-opacity=".22" stroke-width="2" stroke-linecap="round"/>
+    </pattern>
+    <pattern id="weave" width="7" height="8" patternUnits="userSpaceOnUse">
+      <path d="m-2 8 9-9M2 10l8-9M0 1l7 6" fill="none" stroke="#6e513e" stroke-opacity=".46"/>
+    </pattern>
+    <clipPath id="glass"><path d="M12 300V145L83 67Q109 50 180 46q73 3 98 21l70 78v155Z"/></clipPath>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency=".74" numOctaves="3" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+    <g id="plant">
+      <path d="M0 0Q-3-17-11-27M0 0Q3-13 13-20M0 0q4-27 1-35" fill="none" stroke="#464f43" stroke-width="1.6"/>
+      <path d="M-7-16q-18-1-14-15 13 3 14 15ZM5-10q3-16 18-13-5 13-18 13ZM1-21q-10-11 1-20 6 8-1 20Z" fill="#748166" stroke="#4e594b"/>
+      <path d="M-10-3H10L7 10q-7 4-14 0Z" fill="#b27a62" stroke="#745444"/>
+      <path d="M-11-4q10-2 22 0v3q-12 2-22 0Z" fill="#c69270" stroke="#745444"/>
+    </g>
+  </defs>
+  <path fill="#e5cba1" d="M0 0h360v480H0z"/>
+  <path fill="#786356" d="M0 0h360v88Q270 22 180 38 86 28 0 115Z"/>
+  <g clip-path="url(#glass)">
+    <path fill="url(#night)" d="M0 40h360v265H0z"/>
+    <path d="M0 263q37-40 75-27 31-40 60 7 54-22 85-3 36-46 82-18 21-24 58-10v97H0Z" fill="#4c6461" opacity=".55"/>
+    <path d="M0 280q50-20 107-9 48-19 136 7 63-21 117-14v40H0Z" fill="#455b56" opacity=".58"/>
+    <path fill="url(#rain)" d="M0 45h360v252H0z"/>
+    <g fill="none" stroke-linecap="round">
+      <path d="M11 146q167 16 338-1M12 225q167 7 336-1M63 305V151l70-99m46-7 1 254M228 52l69 98-1 151" stroke="#443d3b" stroke-width="7"/>
+      <path d="M11 144q167 16 338-1M12 223q167 7 336-1M61 304V151l70-99m46-7 1 254M226 52l69 98-1 151" stroke="#9e8770" stroke-width="2"/>
+      <path d="m23 157 34 4m15 1 95 6m24 0 91-6m20-1 31-4M28 237v44m173-43v35" stroke="#b8c3bc" opacity=".32"/>
+    </g>
+  </g>
+  <path d="M12 301V145L83 67Q109 50 180 46q73 3 98 21l70 78v155" fill="none" stroke="#4a3d36" stroke-width="10"/>
+  <path d="M12 300V145L83 67Q109 50 180 46q73 3 98 21l70 78v155" fill="none" stroke="#a88a6c" stroke-width="4"/>
+  <path d="M0 307q177-13 360 0v173H0Z" fill="url(#floor)"/>
+  <path d="M0 305q173-11 360 0M0 340q175-10 360 0M0 386q177-13 360 0M0 441q176-13 360 0m-226-83-33 25m31-74-14 27m118 51 23 47m23-117 23 20m-73 106 14 37" fill="none" stroke="#684f43" stroke-opacity=".55" stroke-width="1.6"/>
+  <ellipse cx="180" cy="181" rx="136" ry="144" fill="url(#glow)"/>
+  <path d="M182 47q-2 26-1 55" fill="none" stroke="#50483d" stroke-width="2"/>
+  <path d="M162 114q4-13 18-13t20 13l7 14q-24 6-52 0Z" fill="#be8859" stroke="#62493b" stroke-width="2"/>
+  <ellipse cx="181" cy="127" rx="25" ry="5" fill="#ffe2a0" stroke="#765240"/>
+  <path d="M170 118q3-9 9-12" fill="none" stroke="#f5c58b" stroke-width="2" stroke-linecap="round"/>
+  <path d="M234 306q107 4 122 18l-8 12-113-7Z" fill="#b8a491" stroke="#67584f" stroke-width="2"/>
+  <path d="m240 328 10 1-3 46-10-1Zm97 7 10 1 1 42-11-2Z" fill="#9b8475" stroke="#6c5b50" stroke-width="2"/>
+  <use href="#plant" transform="translate(328 299) scale(1.65)"/>
+  <use href="#plant" transform="translate(299 304) scale(.87)"/>
+  <use href="#plant" transform="translate(18 350) scale(1.1)"/>
+  <path d="M29 349q7-35 14-49m52 52-9-48m-40 22-8 28m48-26 9 25" fill="none" stroke="#614533" stroke-width="4" stroke-linecap="round"/>
+  <path d="M43 307q-16-14-11-41 4-25 29-28 26-4 36 20 6 16-5 45Z" fill="#bc8a62" stroke="#715039" stroke-width="2.5"/>
+  <path d="M43 307q-16-14-11-41 4-25 29-28 26-4 36 20 6 16-5 45Z" fill="url(#weave)"/>
+  <path d="M38 304q24-21 62-8l7 11q-17 16-64 10Z" fill="#b88a78" stroke="#745443" stroke-width="2"/>
+  <path d="M40 317q25 8 65-4m-75-26q6-6 13 8m50-5q8-12 15-5" fill="none" stroke="#79604a" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M85 373q28-27 109-28 81-1 105 25 11 18-38 32-102 22-166-6-20-9-10-23Z" fill="#bc8b75" stroke="#815c4c" stroke-width="2"/>
+  <path d="M96 376q22-23 99-25 67-2 94 21 7 17-41 26-92 17-147-7-12-6-5-15Zm12 1q62-32 166-4-51 29-166 4Z" fill="none" stroke="#edd3ac" stroke-opacity=".8" stroke-width="1.8"/>
+  <path d="m84 376-8 1m8 5-11 2m14 5-8 3m14 1-11 5m213-27 9-2m-5 7 10 1m-13 5 9 4" stroke="#e9ca9f" stroke-width="2" stroke-linecap="round"/>
+  <path d="M0 0h360v480H0z" filter="url(#grain)" opacity=".15" style="mix-blend-mode:multiply"/>
+</svg>

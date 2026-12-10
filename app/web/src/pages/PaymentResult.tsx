@@ -1,27 +1,50 @@
 import { useEffect, useState } from 'react';
 import { queryAlipayOrder, type QueryOrderResponse } from '../lib/api';
+import { getDlcSceneMeta, resolveDlcSceneFromSku } from '../lib/scenes';
+import type { DlcSceneId, OrderRecord } from '../types/domain';
+
+function getPurchasedScene(order: OrderRecord | undefined): DlcSceneId | undefined {
+  if (!order) return undefined;
+  const scene = resolveDlcSceneFromSku(order.sku);
+  return order.sceneId === scene ? scene : undefined;
+}
 
 interface PaymentResultProps {
   outTradeNo: string | null;
   onUnlocked: (stageId: string, outTradeNo: string) => void;
+  onUnlockedScene: (scene: DlcSceneId, outTradeNo: string) => void;
+  onEnterUnlockedScene: (scene: DlcSceneId) => void;
   onOpenUnlockedExporter?: (stageId: string) => void;
   onReturnHome: () => void;
 }
 
-export function PaymentResult({ outTradeNo, onUnlocked, onOpenUnlockedExporter, onReturnHome }: PaymentResultProps) {
+export function PaymentResult({
+  outTradeNo, onUnlocked, onUnlockedScene, onEnterUnlockedScene, onOpenUnlockedExporter, onReturnHome,
+}: PaymentResultProps) {
   const [loading, setLoading] = useState(Boolean(outTradeNo));
   const [result, setResult] = useState<QueryOrderResponse | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const purchasedScene = result?.unlocked ? getPurchasedScene(result.order) : undefined;
+  const sceneMeta = getDlcSceneMeta(purchasedScene);
+  const stageId = result?.unlocked && result.order.sku === 'stage_keepsake_scroll' ? result.order.stageId : undefined;
 
   const checkOrder = async (tradeNo: string) => {
     setLoading(true);
     setErrorMsg(null);
     try {
       const data = await queryAlipayOrder(tradeNo);
-      setResult(data);
       if (data.unlocked) {
-        onUnlocked(data.order.stageId, data.order.outTradeNo);
+        const sceneId = getPurchasedScene(data.order);
+        if (sceneId) {
+          onUnlockedScene(sceneId, data.order.outTradeNo);
+        } else if (data.order.sku === 'stage_keepsake_scroll' && data.order.stageId) {
+          onUnlocked(data.order.stageId, data.order.outTradeNo);
+        } else {
+          throw new Error('订单已付款，暂时无法识别对应商品。');
+        }
       }
+      setResult(data);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : '暂时无法查到该笔订单状态，请稍后重试。');
     } finally {
@@ -78,7 +101,7 @@ export function PaymentResult({ outTradeNo, onUnlocked, onOpenUnlockedExporter, 
             role="status"
           >
             <p className="font-storybook text-sm font-semibold">
-              已核验付款成功 · 精装水彩回忆画卷已解锁
+              已核验付款成功 · {sceneMeta?.name ?? '精装水彩回忆画卷'}已解锁
             </p>
             <dl className="mt-2.5 space-y-1 text-[11px] text-[#3D5A5C]">
               <div className="flex justify-between gap-2">
@@ -100,10 +123,14 @@ export function PaymentResult({ outTradeNo, onUnlocked, onOpenUnlockedExporter, 
                 <dd className="font-mono">{result.tradeStatus}</dd>
               </div>
             </dl>
-            <p className="mt-2.5 text-[11px]">
-              回到洞屋打开「蜕皮纪念册」，即可导出本阶段高清双版本水彩长卷与 3 套定制明信片。
-            </p>
+            {stageId && (
+              <p className="mt-2.5 text-[11px]">
+                回到洞屋打开「蜕皮纪念册」，即可导出本阶段高清双版本水彩长卷与 3 套定制明信片。
+              </p>
+            )}
           </div>
+        ) : result?.order.status === 'REFUNDED' ? (
+          <p className="mt-4 rounded-xl border border-[#B68D65]/60 bg-[#F7ECDA] p-4 text-xs">此订单已退款。</p>
         ) : (
           <div className="mt-4 rounded-xl border border-[#B68D65]/60 bg-[#F7ECDA] p-4 text-xs text-[#5A4635]">
             <p className="font-medium text-[#2F2923]">订单尚未完成付款（{result?.tradeStatus || 'WAIT_BUYER_PAY'}）</p>
@@ -127,10 +154,19 @@ export function PaymentResult({ outTradeNo, onUnlocked, onOpenUnlockedExporter, 
           <p className="w-full text-[10px] text-[#6C6156]">
             前台回跳仅作通知，最终结果以服务端查单/验签为准。
           </p>
-          {!loading && !errorMsg && result?.unlocked && onOpenUnlockedExporter && (
+          {!loading && !errorMsg && purchasedScene && sceneMeta && (
             <button
               type="button"
-              onClick={() => onOpenUnlockedExporter(result.order.stageId)}
+              onClick={() => onEnterUnlockedScene(purchasedScene)}
+              className="rounded-xl border border-[#2A4D50] bg-[#2A4D50] px-4 py-2 text-xs font-semibold text-[#FAF5EB] hover:opacity-90"
+            >
+              立即进入{sceneMeta.name}
+            </button>
+          )}
+          {!loading && !errorMsg && stageId && onOpenUnlockedExporter && (
+            <button
+              type="button"
+              onClick={() => onOpenUnlockedExporter(stageId)}
               className="rounded-xl border border-[#2A4D50] bg-[#2A4D50] px-4 py-2 text-xs font-semibold text-[#FAF5EB] hover:opacity-90"
             >
               立即查看并导出精装画卷
