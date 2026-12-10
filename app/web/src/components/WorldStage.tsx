@@ -9,6 +9,7 @@ import type {
 } from '../types/domain';
 import { FRUIT_META } from '../game/palettes';
 import { FRUIT_ORDER, MOLT_THRESHOLD } from '../lib/molt';
+import type { ExporterTab } from './ShareCardExporter';
 import { FruitIcon, SnakeCharacter, type SnakePosture } from './SnakeIllustration';
 
 export interface ActiveReplyState {
@@ -36,6 +37,8 @@ interface WorldStageProps {
   onSceneChange: (scene: SceneId) => void;
   onTapSnake: () => void;
   onOpenAlbum: () => void;
+  onOpenExporter: (stage: MoltStage, tab: ExporterTab) => void;
+  onOpenPaywall: (stage: MoltStage) => void;
   onOpenArcade: () => void;
   onChangeReplyFruit: (entryId: string, fruitType: EmotionFruitType) => void;
   onDismissReply: () => void;
@@ -106,6 +109,7 @@ export function WorldStage({
   onSceneChange,
   onTapSnake,
   onOpenAlbum,
+  onOpenExporter,
   onOpenArcade,
   onChangeReplyFruit,
   onDismissReply,
@@ -658,9 +662,33 @@ export function WorldStage({
                     type="button"
                     onClick={() => {
                       onDismissMoltNotice();
+                      onOpenExporter(latestMoltNotice, 'premium_scroll');
+                    }}
+                    className={`rounded-lg border px-3 py-1 text-[11px] font-semibold ${
+                      latestMoltNotice.premiumScrollUnlocked
+                        ? 'border-[#4F7E7B] bg-[#EEF5F3] text-[#2A4D50] hover:bg-[#E0EFEA]'
+                        : 'border-[#B68D65] bg-[#F7ECDA] text-[#5A4635] hover:border-[#8C6545]'
+                    }`}
+                  >
+                    {latestMoltNotice.premiumScrollUnlocked ? '导出精装画卷 ✓' : '预览精装画卷 · ¥9.9'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onDismissMoltNotice();
+                      onOpenExporter(latestMoltNotice, 'free_card');
+                    }}
+                    className="rounded-lg border border-[#3D2F26]/35 bg-[#FAF5EB] px-3 py-1 text-[11px] text-[#2F2923] hover:border-[#3D2F26]"
+                  >
+                    免费轻分享卡
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onDismissMoltNotice();
                       onOpenAlbum();
                     }}
-                    className="rounded-lg border border-[#3D2F26] bg-[#3D2F26] px-3 py-1 text-[11px] text-[#FAF5EB]"
+                    className="rounded-lg border border-[#3D2F26]/35 bg-[#FAF5EB] px-3 py-1 text-[11px] text-[#2F2923] hover:border-[#3D2F26]"
                   >
                     翻开纪念册
                   </button>

@@ -107,3 +107,20 @@
   - 线上实测 `GET https://www.snack-snake.site/api/health` 返回 `{"ok":true,"aiMode":"fallback","payMode":"production","orderStoreMode":"kv"}`。
   - 线上执行不提交支付宝收银台的下单与查单验证（`POST /api/pay/create` → `GET /api/pay/query/SS1796859519069F200DA`），成功从 Upstash Redis 读回完整订单（`stageId: "kv-smoke-20261210"`、`status: "CREATED"`、`unlocked: false`）。
   - 边界：本轮未提交真实支付宝付款、未验证真实异步通知回调或退款；本次 CLI 直接部署了当前本地工作区（含此前已验收的贪吃蛇街机升级与本次订单持久化改动），本地 Git 尚未提交与推送。
+
+## 2026-12-10：主世界前端入口、分享导出核对与商业化下单转化优化
+
+- **方案与改动范围**（通过 `cospan` 委派 Codex 完成，仅改动 `app/web/`，零新增依赖，不改后端 `/api/pay/*` 契约与 ¥9.90 定价）：
+  - `app/web/src/lib/share.ts` 与 `app/web/src/lib/share.test.ts`：新增 `CANONICAL_PUBLIC_URL`（`https://www.snack-snake.site/`）、`resolveSharePublicUrl`（统一正式站/本地/旧域名回退）、`selectPreferredCommercialStage`（优先定位最近已完成且未解锁的阶段）与 `summarizeStageKeepsake`（阶段摘要），补充 17 项 Vitest 单测。
+  - `app/web/src/components/ShareCardExporter.tsx`：移除旧 GitHub Pages 默认链接，统一免费轻分享卡、精装水彩长卷（双版本）与 3 套定制明信片底栏品牌、副标、`https://www.snack-snake.site/` 链接与二维码；补充实体纪念编号与未解锁「样张试阅」角标；免费卡继续保持严格去私密化与永久免费导出。
+  - `app/web/src/components/PaywallModal.tsx`：新增结合本阶段真实数据的长卷封套 + 3 套明信片缩略预览区、`永久免费` vs `本阶段精装 · ¥9.90` 对比块、「先看完整大图试阅」跳转与明确单阶段支付宝 CTA，保留原有支付宝表单提交、安全说明、¥19/月意向登记与永久免费承诺。
+  - `app/web/src/App.tsx`、`WorldStage.tsx`、`KeepsakeAlbum.tsx`、`PaymentResult.tsx`：顶栏按钮改为智能定位目标阶段并展示 `精装画卷 · ¥9.9` / `✓`；蜕皮完成仪式卡新增「预览精装画卷 · ¥9.9」与「免费轻分享卡」直达按钮；纪念册每阶段拆出「先预览版式」与「¥9.9 解锁」双路径；支付结果页验签解锁后提供一键直达该阶段长卷导出入口。
+- **主机全量校验通过**：
+  - `npm --prefix app run typecheck` 通过（前后端 `tsc --noEmit` 零报错）。
+  - `npm --prefix app run test` 通过：前端 6 个文件 **67/67**（含新增 `share.test.ts` 17 项）、后端 **23/23** 全部通过。
+  - `npm --prefix app run build` 通过（Vite、Server `tsc` 与 `app/api/_server.cjs` 均构建成功）。
+- **本地浏览器实测通过（`http://localhost:5173/`）**：
+  - 载入 7 天合成体验包并触发阶段蜕皮，确认顶栏 `精装画卷 · ¥9.9`、蜕皮仪式卡快捷入口、纪念册双路径入口渲染无裁切。
+  - 验证 `PaywallModal` 正确命中已完成未解锁的 Stage 2，展示个性化长卷与 3 款明信片缩略预览、免费/付费对比，点击「先看完整大图试阅」平滑跳转至 `ShareCardExporter`。
+  - 验证免费轻分享卡、精装长卷双版本与 3 套明信片的品牌、副标、`https://www.snack-snake.site/` 链接（无 `github.io`）与二维码渲染正常，免费轻分享卡点击「导出高清 PNG」触发下载并显示成功提示；全程 0 控制台报错、0 网络失败请求。
+  - 边界：本轮未点击真实生产支付宝支付提交，未在真机/线上环境验证付款回跳与部署；本地改动尚未提交 Git 与发布到 Vercel。

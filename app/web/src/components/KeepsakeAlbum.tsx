@@ -342,30 +342,59 @@ export function KeepsakeAlbum({
                     </div>
 
                     {/* Stage Share Card & Premium Keepsake Scroll Actions */}
-                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                    <div className="mt-2.5 space-y-2">
                       <button
                         type="button"
                         onClick={() => onOpenExporter(stage, 'free_card')}
-                        className="rounded-lg border border-[#3D2F26]/35 bg-[#FAF5EB] px-2.5 py-1 text-[11px] font-medium text-[#2F2923] transition hover:border-[#3D2F26]"
+                        className="rounded-lg border border-[#3D2F26]/35 bg-[#FAF5EB] px-3 py-1.5 text-[11px] font-medium text-[#2F2923] transition hover:border-[#3D2F26]"
                       >
                         免费轻分享卡
                       </button>
                       {stage.premiumScrollUnlocked ? (
-                        <button
-                          type="button"
-                          onClick={() => onOpenExporter(stage, 'premium_scroll')}
-                          className="rounded-lg border border-[#4F7E7B] bg-[#EEF5F3] px-2.5 py-1 text-[11px] font-medium text-[#2A4D50] transition hover:bg-[#E0EFEA]"
-                        >
-                          已装订精装画卷 & 明信片 ✓
-                        </button>
+                        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#4F7E7B]/55 bg-[#EEF5F3] px-2.5 py-2 text-[11px] text-[#2A4D50]">
+                          <p className="mr-auto font-storybook font-semibold">精装套装已装订 ✓</p>
+                          <button
+                            type="button"
+                            onClick={() => onOpenExporter(stage, 'premium_scroll')}
+                            className="rounded-lg border border-[#4F7E7B]/70 bg-[#FAF5EB] px-2.5 py-1.5 font-medium hover:bg-[#E0EFEA]"
+                          >
+                            导出长卷
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onOpenExporter(stage, 'postcards')}
+                            className="rounded-lg border border-[#4F7E7B]/70 bg-[#FAF5EB] px-2.5 py-1.5 font-medium hover:bg-[#E0EFEA]"
+                          >
+                            导出明信片
+                          </button>
+                        </div>
                       ) : (
-                        <button
-                          type="button"
-                          onClick={() => onOpenPaywall(stage)}
-                          className="rounded-lg border border-[#B68D65] bg-[#F7ECDA] px-2.5 py-1 text-[11px] font-medium text-[#5A4635] transition hover:border-[#3D2F26]"
-                        >
-                          精装画卷 & 3 套明信片（¥9.9）
-                        </button>
+                        <div className="flex items-center gap-2.5 rounded-xl border border-[#B68D65]/60 bg-[#F3EDE2] p-2">
+                          <img
+                            src={`${import.meta.env.BASE_URL}art/card4-keepsake-scroll-art.webp`}
+                            alt=""
+                            className="h-11 w-12 shrink-0 rounded-md border border-[#8C6545]/40 object-cover"
+                          />
+                          <div className="min-w-0">
+                            <p className="font-storybook text-xs font-semibold text-[#3D2F26]">精装水彩长卷 + 3 套明信片</p>
+                            <div className="mt-1 flex flex-wrap gap-1.5 text-[11px] font-medium">
+                              <button
+                                type="button"
+                                onClick={() => onOpenExporter(stage, 'premium_scroll')}
+                                className="rounded-lg border border-[#B68D65] bg-[#FAF5EB] px-2.5 py-1.5 text-[#3D2F26] hover:border-[#8C6545]"
+                              >
+                                先预览版式
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onOpenPaywall(stage)}
+                                className="rounded-lg border border-[#B68D65] bg-[#F7ECDA] px-2.5 py-1.5 text-[#8F382E] hover:border-[#8C6545]"
+                              >
+                                ¥9.9 解锁
+                              </button>
+                            </div>
+                          </div>
+                        </div>
                       )}
                     </div>
 

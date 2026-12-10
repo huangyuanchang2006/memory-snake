@@ -1,11 +1,19 @@
 import { useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import type { HealthResponse, MoltStage } from '../types/domain';
+import type { HealthResponse, JournalEntry, MoltStage } from '../types/domain';
 import { FRUIT_META } from '../game/palettes';
 import { createAlipayOrder } from '../lib/api';
+import { summarizeStageKeepsake } from '../lib/share';
+import type { ExporterTab } from './ShareCardExporter';
+import { FruitIcon } from './SnakeIllustration';
+
+const art = `${import.meta.env.BASE_URL}art/`;
 
 interface PaywallModalProps {
   stage: MoltStage;
+  entries: JournalEntry[];
+  snakeName: string;
+  onPreviewKeepsake: (stage: MoltStage, tab: ExporterTab) => void;
   payMode: HealthResponse['payMode'] | 'offline';
   monthlyPassInterested: boolean;
   onRegisterMonthlyInterest: () => void;
@@ -14,6 +22,9 @@ interface PaywallModalProps {
 
 export function PaywallModal({
   stage,
+  entries,
+  snakeName,
+  onPreviewKeepsake,
   payMode,
   monthlyPassInterested,
   onRegisterMonthlyInterest,
@@ -24,6 +35,7 @@ export function PaywallModal({
   const formHostRef = useRef<HTMLDivElement | null>(null);
 
   const dominantMeta = FRUIT_META[stage.dominantFruit];
+  const { stageEntriesCount, totalFruits } = summarizeStageKeepsake(stage, entries);
   const isAlipayReady = payMode === 'sandbox' || payMode === 'production';
 
   const handlePayWithAlipay = async () => {
@@ -89,14 +101,11 @@ export function PaywallModal({
             <div className="flex items-start justify-between gap-3">
               <div>
                 <span className="inline-block rounded-full bg-[#EFE4D1] px-2.5 py-0.5 text-[10px] font-medium text-[#5A4635]">
-                  单阶段买断 · 付款即解锁
+                  单阶段买断 · 无自动续费
                 </span>
                 <h3 className="font-storybook mt-1.5 text-sm font-semibold text-[#2F2923]">
                   第 {stage.index} 阶段精装水彩回忆画卷 & 3 套定制明信片
                 </h3>
-                <p className="mt-0.5 text-[11px] text-[#6C6156]">
-                  当前阶段主导色泽：{dominantMeta.name}（{dominantMeta.moltColor}）
-                </p>
               </div>
               <div className="text-right">
                 <p className="font-storybook text-xl font-bold text-[#8F382E]">¥9.90</p>
@@ -104,22 +113,81 @@ export function PaywallModal({
               </div>
             </div>
 
-            <ul className="mt-3 space-y-1.5 border-t border-[#3D2F26]/12 pt-3 text-xs text-[#2F2923]">
-              <li>• 解锁本阶段高清双版本水彩长卷 PNG 导出（含文字私藏版 / 去私密分享版）</li>
-              <li>• 解锁 3 套定制水彩明信片模板（复古阁楼窗景风 / 手账风 / 极简色卡风）</li>
-              <li>• 装订入室内「蜕皮纪念册」精装书架标记</li>
-            </ul>
+            <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl border border-[#B68D65]/55 bg-[#F3EDE2] p-2">
+              <figure className="min-w-0 overflow-hidden rounded-lg border border-[#8C6545]/40 bg-[#FAF5EB]">
+                <div className="relative h-25 overflow-hidden bg-[#F3EDE2]">
+                  <img src={`${art}card4-keepsake-scroll-art.webp`} alt="" className="h-full w-full object-cover" />
+                  <img src={`${art}snake-${stage.dominantFruit}.webp`} alt="" className="absolute right-1 bottom-0 h-16 w-16 object-contain" />
+                  <span className="absolute top-1.5 left-1.5 rounded-sm bg-[#FAF5EB] px-1.5 py-0.5 font-mono text-[9px] text-[#3D2F26]">
+                    NO. {String(stage.index).padStart(2, '0')}
+                  </span>
+                </div>
+                <figcaption className="space-y-1 px-2 py-1.5">
+                  <p className="font-storybook break-all text-[11px] font-semibold">{snakeName || '小蛇'}的水彩长卷</p>
+                  <p className="flex flex-wrap items-center gap-x-1 text-[10px] text-[#6C6156]">
+                    <span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: dominantMeta.moltColor }} />
+                    {dominantMeta.name} <span className="font-mono">{dominantMeta.moltColor}</span>
+                  </p>
+                  <p className="text-[10px] text-[#6C6156]">{stageEntriesCount} 条记录 · {totalFruits} 颗果子</p>
+                </figcaption>
+              </figure>
+
+              <div className="grid min-w-0 grid-cols-2 gap-1.5 text-center text-[10px] leading-tight text-[#3D2F26]">
+                <figure className="col-span-2 overflow-hidden rounded-md border border-[#8C6545]/35 bg-[#FAF5EB]">
+                  <img src={`${art}bg-attic-day.webp`} alt="" className="h-11 w-full object-cover" />
+                  <figcaption className="px-0.5 py-1">复古洞屋窗景</figcaption>
+                </figure>
+                <figure className="overflow-hidden rounded-md border border-[#8C6545]/35 bg-[#FAF5EB]">
+                  <div className="m-1 flex h-8 items-center justify-center rounded-sm border border-dashed border-[#B68D65] bg-[#F3EDE2]">
+                    <FruitIcon fruitType={stage.dominantFruit} className="h-5 w-5" />
+                  </div>
+                  <figcaption className="px-0.5 pb-1">手账切片</figcaption>
+                </figure>
+                <figure className="overflow-hidden rounded-md border border-[#8C6545]/35 bg-[#FAF5EB]">
+                  <div className="m-1 h-8 rounded-sm" style={{ backgroundColor: dominantMeta.moltColor }} />
+                  <figcaption className="px-0.5 pb-1">极简色卡</figcaption>
+                </figure>
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => onPreviewKeepsake(stage, 'premium_scroll')}
+              className="mt-2.5 rounded-lg border border-[#B68D65] bg-[#FAF5EB] px-3 py-1.5 text-[11px] font-medium text-[#3D2F26] hover:bg-[#F3EDE2] disabled:opacity-55"
+            >
+              先看完整大图试阅
+            </button>
+
+            <div className="mt-3 grid grid-cols-2 divide-x divide-[#8C6545]/25 rounded-xl border border-[#B68D65]/50 bg-[#F3EDE2] text-[11px] leading-relaxed text-[#2F2923]">
+              <section className="min-w-0 p-2.5">
+                <h4 className="font-storybook font-semibold text-[#3D2F26]">永久免费</h4>
+                <ul className="mt-1.5 list-disc space-y-1 pl-3">
+                  <li>日常记录与陪伴</li>
+                  <li>原始记录查删与 MD / JSON 导出</li>
+                  <li>去私密轻分享卡</li>
+                  <li>像素贪吃蛇</li>
+                </ul>
+              </section>
+              <section className="min-w-0 p-2.5">
+                <h4 className="font-storybook font-semibold text-[#8F382E]">本阶段精装 · ¥9.90</h4>
+                <ul className="mt-1.5 list-disc space-y-1 pl-3">
+                  <li>2x 高清双版本水彩长卷（私藏版 + 分享版）</li>
+                  <li>3 套定制明信片 PNG</li>
+                  <li>纪念册精装书签印记</li>
+                </ul>
+              </section>
+            </div>
 
             {/* Alipay Payment Method Box */}
-            <div className="mt-3.5 rounded-xl border border-[#1677FF]/35 bg-[#F2F7FF] p-3">
+            <div className="mt-3.5 rounded-xl border border-[#B68D65]/60 bg-[#F3EDE2] p-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-[#1677FF] text-xs font-bold text-white">
                     支
                   </span>
                   <div>
-                    <p className="text-xs font-semibold text-[#1D2939]">支付宝网页支付（Alipay）</p>
-                    <p className="text-[10px] text-[#475467]">
+                    <p className="text-xs font-semibold text-[#2F2923]">支付宝网页支付（Alipay）</p>
+                    <p className="text-[10px] text-[#6C6156]">
                       {payMode === 'sandbox'
                         ? '当前为支付宝官方沙箱收银台（alipay.trade.page.pay）'
                         : payMode === 'production'
@@ -128,9 +196,6 @@ export function PaywallModal({
                     </p>
                   </div>
                 </div>
-                <span className="rounded-full bg-[#1677FF]/12 px-2 py-0.5 text-[10px] font-medium text-[#1677FF]">
-                  已选
-                </span>
               </div>
 
               {errorMsg && (
@@ -143,16 +208,16 @@ export function PaywallModal({
                 type="button"
                 disabled={submitting || !isAlipayReady}
                 onClick={() => void handlePayWithAlipay()}
-                className="mt-3 w-full rounded-xl bg-[#1677FF] py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#0958D9] disabled:cursor-not-allowed disabled:opacity-55"
+                className="mt-3 w-full rounded-xl bg-[#8F382E] px-3 py-2.5 text-xs font-semibold text-[#FAF5EB] shadow-xs transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55"
               >
                 {submitting
                   ? '正在前往支付宝收银台…'
                   : isAlipayReady
-                    ? '立即使用支付宝支付 ¥9.90'
-                    : '需连接本机服务端以唤起支付宝沙箱'}
+                    ? `支付宝支付 ¥9.90 · 解锁第 ${stage.index} 阶段精装套装`
+                    : '支付宝暂不可用'}
               </button>
 
-              <p className="mt-2 text-[10px] leading-relaxed text-[#475467]">
+              <p className="mt-2 text-[10px] leading-relaxed text-[#6C6156]">
                 安全说明：付款结果仅以服务端支付宝验签通知或主动查单返回 `TRADE_SUCCESS` 为准，绝不仅凭前端回跳参数发放权益。
               </p>
             </div>

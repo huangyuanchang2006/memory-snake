@@ -4,10 +4,11 @@ import { queryAlipayOrder, type QueryOrderResponse } from '../lib/api';
 interface PaymentResultProps {
   outTradeNo: string | null;
   onUnlocked: (stageId: string, outTradeNo: string) => void;
+  onOpenUnlockedExporter?: (stageId: string) => void;
   onReturnHome: () => void;
 }
 
-export function PaymentResult({ outTradeNo, onUnlocked, onReturnHome }: PaymentResultProps) {
+export function PaymentResult({ outTradeNo, onUnlocked, onOpenUnlockedExporter, onReturnHome }: PaymentResultProps) {
   const [loading, setLoading] = useState(Boolean(outTradeNo));
   const [result, setResult] = useState<QueryOrderResponse | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -122,14 +123,23 @@ export function PaymentResult({ outTradeNo, onUnlocked, onReturnHome }: PaymentR
           </div>
         )}
 
-        <div className="mt-5 flex items-center justify-between gap-2 border-t border-[#3D2F26]/14 pt-4">
-          <p className="text-[10px] text-[#6C6156]">
+        <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-[#3D2F26]/14 pt-4">
+          <p className="w-full text-[10px] text-[#6C6156]">
             前台回跳仅作通知，最终结果以服务端查单/验签为准。
           </p>
+          {!loading && !errorMsg && result?.unlocked && onOpenUnlockedExporter && (
+            <button
+              type="button"
+              onClick={() => onOpenUnlockedExporter(result.order.stageId)}
+              className="rounded-xl border border-[#2A4D50] bg-[#2A4D50] px-4 py-2 text-xs font-semibold text-[#FAF5EB] hover:opacity-90"
+            >
+              立即查看并导出精装画卷
+            </button>
+          )}
           <button
             type="button"
             onClick={onReturnHome}
-            className="shrink-0 rounded-xl border border-[#3D2F26] bg-[#3D2F26] px-4 py-2 text-xs font-medium text-[#FAF5EB] hover:opacity-90"
+            className="shrink-0 rounded-xl border border-[#8C6545] bg-[#FAF5EB] px-4 py-2 text-xs font-medium text-[#3D2F26] hover:bg-[#F3EDE2]"
           >
             返回洞屋
           </button>

@@ -5,6 +5,7 @@ import type { MoodWeights } from './game/engine';
 import { MOLT_SNAKE_PALETTES } from './game/palettes';
 import { NokiaSnakeCabinet } from './game/NokiaSnakeCabinet';
 import { fetchHealth, requestCompanionResponse } from './lib/api';
+import { selectPreferredCommercialStage } from './lib/share';
 import { useSnakeStore } from './store/useSnakeStore';
 import { OnboardingModal } from './components/OnboardingModal';
 import { WorldStage, type ActiveReplyState } from './components/WorldStage';
@@ -118,14 +119,19 @@ export default function App() {
   );
 
   const activeMoltPalette = MOLT_SNAKE_PALETTES[store.activeSnakeFruit];
+  const preferredCommercialStage = useMemo(
+    () => selectPreferredCommercialStage(store.stages, store.activeStage.id),
+    [store.stages, store.activeStage.id],
+  );
+  const latestMoltNotice = store.stages.find((stage) => stage.id === store.latestMoltNotice?.id) ?? null;
   const latestEntry = latestReply
     ? store.entries.find((e) => e.id === latestReply.entryId) ?? null
     : null;
   const exporterStage = exporterState
-    ? store.stages.find((s) => s.id === exporterState.stageId) ?? store.activeStage
+    ? store.stages.find((s) => s.id === exporterState.stageId)
     : null;
   const paywallStage = paywallStageId
-    ? store.stages.find((s) => s.id === paywallStageId) ?? store.activeStage
+    ? store.stages.find((s) => s.id === paywallStageId)
     : null;
 
   const openExporter = useCallback((stage: MoltStage, tab: ExporterTab) => {
@@ -147,13 +153,25 @@ export default function App() {
   }, [store.entries]);
 
   if (isPaymentResultRoute) {
+    const returnHome = () => {
+      const homePath = window.location.pathname.replace(/\/payment\/result$/, '/');
+      window.history.pushState({}, '', homePath);
+      setIsPaymentResultRoute(false);
+    };
+
     return (
       <PaymentResult
         outTradeNo={paymentResultTradeNo}
         onUnlocked={store.unlockStageScroll}
-        onReturnHome={() => {
-          window.history.pushState({}, '', '/');
-          setIsPaymentResultRoute(false);
+        onReturnHome={returnHome}
+        onOpenUnlockedExporter={(stageId) => {
+          const stage = store.stages.find((item) => item.id === stageId && item.premiumScrollUnlocked);
+          returnHome();
+          if (stage) {
+            openExporter(stage, 'premium_scroll');
+          } else {
+            setErrorBanner('付款已核验，本浏览器找不到该阶段的本地记录。');
+          }
         }}
       />
     );
@@ -185,10 +203,20 @@ export default function App() {
           <div className="relative flex shrink-0 items-center gap-1.5">
             <button
               type="button"
-              onClick={() => openPaywall(store.activeStage)}
-              className="paper-tag-btn inline-flex min-h-[30px] items-center bg-[#F7ECDA]/95 px-2 py-0.5 text-[11px] font-medium text-[#5A4635] transition hover:border-[#3D2F26] hover:text-[#2F2923]"
+              onClick={() => {
+                if (preferredCommercialStage.premiumScrollUnlocked) {
+                  openExporter(preferredCommercialStage, 'premium_scroll');
+                } else {
+                  openPaywall(preferredCommercialStage);
+                }
+              }}
+              className={`paper-tag-btn inline-flex min-h-[30px] items-center px-2 py-0.5 text-[11px] font-semibold transition ${
+                preferredCommercialStage.premiumScrollUnlocked
+                  ? 'bg-[#EEF5F3] text-[#2A4D50] ring-1 ring-[#4F7E7B]/50 ring-inset hover:bg-[#E0EFEA]'
+                  : 'bg-[#F7ECDA] text-[#5A4635] ring-1 ring-[#B68D65]/65 ring-inset hover:bg-[#F3EDE2]'
+              }`}
             >
-              精装画卷
+              {preferredCommercialStage.premiumScrollUnlocked ? '精装画卷 ✓' : '精装画卷 · ¥9.9'}
             </button>
             <button
               type="button"
@@ -269,10 +297,12 @@ export default function App() {
             isComposing={composerOpen}
             latestReply={latestReply}
             latestEntry={latestEntry}
-            latestMoltNotice={store.latestMoltNotice}
+            latestMoltNotice={latestMoltNotice}
             onSceneChange={store.setScene}
             onTapSnake={() => setComposerOpen(true)}
             onOpenAlbum={() => setAlbumOpen(true)}
+            onOpenExporter={openExporter}
+            onOpenPaywall={openPaywall}
             onOpenArcade={() => setArcadeOpen(true)}
             onChangeReplyFruit={handleChangeReplyFruit}
             onDismissReply={() => setLatestReply(null)}
@@ -350,6 +380,7 @@ export default function App() {
         <AnimatePresence>
           {exporterStage && exporterState && (
             <ShareCardExporter
+              key={`${exporterState.stageId}:${exporterState.tab}`}
               stage={exporterStage}
               entries={store.entries.filter((e) => e.stageId === exporterStage.id)}
               snakeName={store.snakeName}
@@ -366,6 +397,9 @@ export default function App() {
         {paywallStage && (
           <PaywallModal
             stage={paywallStage}
+            entries={store.entries}
+            snakeName={store.snakeName}
+            onPreviewKeepsake={openExporter}
             payMode={health?.payMode ?? 'offline'}
             monthlyPassInterested={Boolean(store.monthlyPassInterested)}
             onRegisterMonthlyInterest={store.registerMonthlyInterest}
