@@ -189,4 +189,6 @@
 - 本机重新执行 `npm --prefix app run typecheck`、`npm --prefix app run test`、`npm --prefix app run build` 均通过：前端 98/98、后端 24/24。构建有前端主包超过 500 kB 的提示，不影响构建通过。
 - 发布内容为已有室外背景重绘、14 个作物锚点与四阶段 SVG、露叶及六件商品小铺；保留现有实现，不将历史浏览器检查视为本轮已复验。
 - 当前视觉效果仍待用户 Human QA；PRD 的左侧种植描述与实现的左右菜畦分布、记录额外推进一株阶段的行为，留待后续核对。
-- GitHub 推送与生产部署结果在实际完成后补记。
+- 已推送功能提交 `470d6ff` 至 `origin/main`；Vercel 自动生产部署 `dpl_HsRM2Pgy7LjqnzPEfUfEWH8LNNSG`（`snack-snake-8zvp2uco1-huangyuanchang2006.vercel.app`）已 Ready。
+- 正式网址 `https://www.snack-snake.site/` 返回 200；线上主 JS `index-DTLhrsjQ.js`、CSS `index-DlxplSnI.css` 及 `bg-yard-hill.webp`（179294 字节）均与本机最新构建/资源 SHA-256 一致。健康接口返回 `ok: true`、`aiMode: fallback`、`payMode: production`、`orderStoreMode: kv`。
+- 本轮线上浏览器冒烟核实：切入小院可见 14 株的生长阶段与采收入口，小铺弹窗展示六件商品和余额不足禁用态。未实测购买/喂食/摆件全流程，未重新完成坐标视觉验收，未触发真实支付。
