@@ -11,7 +11,17 @@ import { FRUIT_META } from '../game/palettes';
 import { SCENE_META } from '../lib/scenes';
 import { GreenhouseBackdrop } from './GreenhouseBackdrop';
 import { FRUIT_ORDER, MOLT_THRESHOLD } from '../lib/molt';
+import {
+  GARDEN_CROPS,
+  GARDEN_SLOT_ANCHORS,
+  SHOP_ITEMS,
+  type GardenState,
+  type HarvestResult,
+  type ShopItemId,
+  getSlotGrowthStage,
+} from '../lib/garden';
 import type { ExporterTab } from './ShareCardExporter';
+import { DewLeafIcon, GardenCropArt, ShopItemArt, playHarvestChime } from './GardenArt';
 import { FruitIcon, SnakeCharacter, type SnakePosture } from './SnakeIllustration';
 
 export interface ActiveReplyState {
@@ -50,6 +60,11 @@ interface WorldStageProps {
   onDismissReply: () => void;
   onDismissMoltNotice: () => void;
   onSaveSnakeName: (name: string) => void;
+  garden: GardenState;
+  placedDurables: ShopItemId[];
+  companionToast: string | null;
+  onHarvestCrop: (slotId: string) => HarvestResult | null;
+  onOpenShop: () => void;
 }
 
 function WoodDoorIcon() {
@@ -140,6 +155,11 @@ export function WorldStage({
   onDismissReply,
   onDismissMoltNotice,
   onSaveSnakeName,
+  garden,
+  placedDurables,
+  companionToast,
+  onHarvestCrop,
+  onOpenShop,
 }: WorldStageProps) {
   const [fruitPickerOpen, setFruitPickerOpen] = useState(false);
   const [namingInline, setNamingInline] = useState(false);
@@ -148,6 +168,19 @@ export function WorldStage({
   const [greenhouseSpot, setGreenhouseSpot] = useState<keyof typeof greenhouseSpots>('rug');
   const [yardSpot, setYardSpot] = useState<'courtyard' | 'bench' | 'bridge'>('courtyard');
   const [yardPanHintVisible, setYardPanHintVisible] = useState(true);
+  const [floatingPops, setFloatingPops] = useState<
+    Array<{ id: string; xPct: number; yPct: number; reward: number; isRare: boolean }>
+  >([]);
+  const [leafPulse, setLeafPulse] = useState(0);
+  const [nudgeSlotId, setNudgeSlotId] = useState<string | null>(null);
+  const [gardenNowMs, setGardenNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (scene !== 'yard') return;
+    setGardenNowMs(Date.now());
+    const timer = window.setInterval(() => setGardenNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, [scene]);
   const yardScrollerRef = useRef<HTMLDivElement | null>(null);
   const dragPanRef = useRef<{ active: boolean; startX: number; startScrollLeft: number; moved: boolean }>({
     active: false,
@@ -206,6 +239,30 @@ export function WorldStage({
       : latestReply
         ? 'catching'
         : 'idle';
+
+  const yardDurables = SHOP_ITEMS.filter(
+    (item) => item.anchor?.scene === 'yard' && placedDurables.includes(item.id),
+  );
+  const atticDurables = SHOP_ITEMS.filter(
+    (item) => item.anchor?.scene === 'attic' && placedDurables.includes(item.id),
+  );
+
+  const handleHarvestSlot = (slotId: string, xPct: number, yPct: number) => {
+    if (dragPanRef.current.moved) return;
+    const result = onHarvestCrop(slotId);
+    if (!result) return;
+
+    playHarvestChime(result.rarity === 'rare');
+    setLeafPulse((n) => n + 1);
+    const popId = `${slotId}-${Date.now()}`;
+    setFloatingPops((prev) => [
+      ...prev,
+      { id: popId, xPct, yPct, reward: result.reward, isRare: result.rarity === 'rare' },
+    ]);
+    window.setTimeout(() => {
+      setFloatingPops((prev) => prev.filter((item) => item.id !== popId));
+    }, 850);
+  };
 
   const commitInlineName = () => {
     const trimmed = nameInput.trim();
@@ -297,6 +354,126 @@ export function WorldStage({
                   className="h-full w-full select-none object-cover"
                   draggable={false}
                 />
+
+                {/* Perspective-locked multi-stage garden crops aligned 1:1 to tilled soil ridges */}
+                {GARDEN_SLOT_ANCHORS.map((anchor) => {
+                  const slot = garden.slots.find((item) => item.slotId === anchor.id);
+                  if (!slot) return null;
+                  const stage = getSlotGrowthStage(slot, gardenNowMs);
+                  const isReady = stage === 'ready';
+                  const meta = GARDEN_CROPS[slot.cropType];
+                  const stageLabel =
+                    stage === 'ready'
+                      ? slot.rarity === 'rare'
+                        ? meta.rareName
+                        : meta.name
+                      : stage === 'unripe'
+                        ? `青涩的${meta.name}（快熟了）`
+                        : stage === 'leafy'
+                          ? `抽叶开花的${meta.name}`
+                          : `刚冒芽的${meta.name}`;
+                  const isNudged = nudgeSlotId === anchor.id;
+
+                  return (
+                    <div
+                      key={anchor.id}
+                      style={{
+                        left: `${anchor.xPct}%`,
+                        top: `${anchor.yPct}%`,
+                        width: `${anchor.sizePct}%`,
+                        zIndex: 10 + Math.round(anchor.yPct / 10),
+                        transform: 'translate(-50%, -84%)',
+                      }}
+                      className="absolute aspect-square min-h-[26px] min-w-[26px]"
+                    >
+                      <motion.button
+                        key={`${stage}-${slot.cropType}-${slot.rarity}`}
+                        type="button"
+                        initial={{ opacity: 0.25, scale: 0.82 }}
+                        animate={
+                          isNudged
+                            ? {
+                                opacity: 1,
+                                scale: 1,
+                                rotate: [
+                                  anchor.tiltDeg ?? 0,
+                                  (anchor.tiltDeg ?? 0) - 7,
+                                  (anchor.tiltDeg ?? 0) + 6,
+                                  anchor.tiltDeg ?? 0,
+                                ],
+                              }
+                            : { opacity: 1, scale: 1, rotate: anchor.tiltDeg ?? 0 }
+                        }
+                        whileHover={isReady ? { scale: 1.1 } : { scale: 1.04 }}
+                        whileTap={{ scale: 0.92 }}
+                        transition={{ duration: isNudged ? 0.36 : 0.22 }}
+                        onClick={() => {
+                          if (dragPanRef.current.moved) return;
+                          if (isReady) {
+                            handleHarvestSlot(anchor.id, anchor.xPct, anchor.yPct);
+                          } else {
+                            setNudgeSlotId(anchor.id);
+                            window.setTimeout(() => {
+                              setNudgeSlotId((curr) => (curr === anchor.id ? null : curr));
+                            }, 380);
+                          }
+                        }}
+                        className={`group flex h-full w-full items-end justify-center rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3D2F26] ${
+                          isReady ? 'cursor-pointer' : 'cursor-default'
+                        } ${
+                          isReady && slot.rarity === 'rare'
+                            ? 'drop-shadow-[0_0_6px_rgba(243,210,122,0.88)]'
+                            : ''
+                        }`}
+                        aria-label={isReady ? `采收${stageLabel}` : stageLabel}
+                        title={isReady ? `点击采收${stageLabel}` : stageLabel}
+                      >
+                        <GardenCropArt
+                          cropType={slot.cropType}
+                          stage={stage}
+                          rarity={slot.rarity}
+                          className="h-full w-full"
+                        />
+                      </motion.button>
+                    </div>
+                  );
+                })}
+
+                {/* Floating +1 / +3 dew leaf harvest feedback */}
+                <AnimatePresence>
+                  {floatingPops.map((pop) => (
+                    <motion.div
+                      key={pop.id}
+                      initial={{ opacity: 0.95, y: 0, scale: 0.9 }}
+                      animate={{ opacity: 0, y: -28, scale: 1.12 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.75, ease: 'easeOut' }}
+                      style={{ left: `${pop.xPct}%`, top: `${pop.yPct}%` }}
+                      className={`pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-1/2 rounded-full border px-1.5 py-0.5 text-[11px] font-semibold shadow-2xs ${
+                        pop.isRare
+                          ? 'border-[#C59663] bg-[#FFF5D9]/95 text-[#6D4822]'
+                          : 'border-[#3D2F26]/35 bg-[#FAF5EB]/95 text-[#3D2F26]'
+                      }`}
+                      aria-hidden="true"
+                    >
+                      +{pop.reward} 露叶
+                    </motion.div>
+                  ))}
+                </AnimatePresence>
+
+                {/* Placed permanent yard decor anchors */}
+                {yardDurables.map((item) =>
+                  item.anchor ? (
+                    <div
+                      key={item.id}
+                      style={{ left: `${item.anchor.xPct}%`, top: `${item.anchor.yPct}%` }}
+                      className="pointer-events-none absolute z-[13] -translate-x-1/2 -translate-y-1/2"
+                      aria-label={`已摆放：${item.name}`}
+                    >
+                      <ShopItemArt itemId={item.id} className="h-11 w-11 drop-shadow-[0_2px_2px_rgba(61,47,38,0.22)]" />
+                    </div>
+                  ) : null,
+                )}
 
                 {/* Exterior Hobbiton Round Wooden Door (x=43.5..56%, y=38.5..56%) -> Step back into attic */}
                 <button
@@ -413,14 +590,51 @@ export function WorldStage({
             </button>
           )}
 
+          {/* Quiet exterior Dew Leaf pouch & Hill Shop entry */}
+          {scene === 'yard' && !dockExpanded && !isRecording && !isResponding && (
+            <motion.button
+              key={`leaf-pouch-${leafPulse}`}
+              type="button"
+              initial={leafPulse > 0 ? { scale: 1.08 } : false}
+              animate={{ scale: 1 }}
+              transition={{ duration: 0.18 }}
+              onClick={onOpenShop}
+              className="paper-tag-btn absolute right-2.5 bottom-3 z-20 inline-flex min-h-[34px] items-center gap-1.5 bg-[#FAF5EB]/92 px-2.5 py-1 text-[11.5px] font-medium text-[#3D2F26] shadow-2xs transition hover:border-[#3D2F26] hover:bg-[#FAF5EB]"
+              aria-label={`打开山丘小铺，当前有 ${garden.dewLeaves} 片露叶`}
+            >
+              <DewLeafIcon className="h-3.5 w-3.5 shrink-0" />
+              <span className="font-semibold tabular-nums">{garden.dewLeaves}</span>
+              <span className="text-[#7D6C5D]">·</span>
+              <span>小铺</span>
+            </motion.button>
+          )}
+
           {/* Quiet horizontal pan hint for exterior panorama (auto-fades on first scroll) */}
           {scene === 'yard' && yardPanHintVisible && !isRecording && !isResponding && (
             <div className="pointer-events-none absolute inset-x-0 bottom-[3.25rem] z-20 flex justify-center">
               <span className="rounded-full border border-[#3D2F26]/35 bg-[#FAF5EB]/88 px-2.5 py-0.5 text-[10px] text-[#523B26] shadow-2xs">
-                ← 左右滑动浏览小院与小溪 →
+                ← 左滑采山丘果叶 · 右滑去长椅与小溪 →
               </span>
             </div>
           )}
+
+          {/* Gentle transient toast for rare harvests or feeding snacks (non-journal) */}
+          <AnimatePresence>
+            {companionToast && !latestReply && (
+              <motion.div
+                key={companionToast}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.22 }}
+                className="pointer-events-none absolute inset-x-4 top-14 z-30 flex justify-center"
+              >
+                <div className="parchment-note max-w-[330px] bg-[#FAF5EB]/95 px-3 py-1.5 text-center text-[11.5px] leading-snug text-[#3D2F26] shadow-sm">
+                  {companionToast}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {/* Subtle CSS warm-dusk / rain-lamp atmosphere overlay during listening or reply */}
           <div
@@ -528,6 +742,20 @@ export function WorldStage({
           {/* Hobbiton Stone-Dome Master v5 Direct Interactive Hotspots */}
           {scene === 'attic' && (
             <>
+              {/* Placed permanent attic decor anchors */}
+              {atticDurables.map((item) =>
+                item.anchor ? (
+                  <div
+                    key={item.id}
+                    style={{ left: `${item.anchor.xPct}%`, top: `${item.anchor.yPct}%` }}
+                    className="pointer-events-none absolute z-[13] -translate-x-1/2 -translate-y-1/2"
+                    aria-label={`已摆放：${item.name}`}
+                  >
+                    <ShopItemArt itemId={item.id} className="h-11 w-11 drop-shadow-[0_2px_2px_rgba(61,47,38,0.24)]" />
+                  </div>
+                ) : null,
+              )}
+
               {/* Upper-left Loft Quilt Nook (x=4..52%, y=22..34%) — invite the snake up to nap on the loft */}
               <button
                 type="button"

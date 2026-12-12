@@ -15,6 +15,7 @@ import { KeepsakeAlbum } from './components/KeepsakeAlbum';
 import type { ExporterTab } from './components/ShareCardExporter';
 import { PaywallModal } from './components/PaywallModal';
 import { ScenePaywallModal } from './components/ScenePaywallModal';
+import { YardShopModal } from './components/YardShopModal';
 import { PaymentResult } from './pages/PaymentResult';
 
 const BreathworkModal = lazy(() => import('./components/BreathworkModal'));
@@ -29,7 +30,10 @@ export default function App() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [arcadeOpen, setArcadeOpen] = useState(false);
   const [breathworkOpen, setBreathworkOpen] = useState(false);
+  const [shopOpen, setShopOpen] = useState(false);
   const [albumOpen, setAlbumOpen] = useState(false);
+  const [companionToast, setCompanionToast] = useState<string | null>(null);
+  const companionToastTimerRef = useRef<number | null>(null);
   const [exporterState, setExporterState] = useState<{
     stageId: string;
     tab: ExporterTab;
@@ -67,6 +71,47 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (companionToastTimerRef.current !== null) {
+        window.clearTimeout(companionToastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showCompanionToast = useCallback((message: string) => {
+    setCompanionToast(message);
+    if (companionToastTimerRef.current !== null) {
+      window.clearTimeout(companionToastTimerRef.current);
+    }
+    companionToastTimerRef.current = window.setTimeout(() => {
+      setCompanionToast(null);
+      companionToastTimerRef.current = null;
+    }, 3600);
+  }, []);
+
+  const handleHarvestCrop = useCallback(
+    (slotId: string) => {
+      const result = store.harvestCrop(slotId);
+      if (result?.rarity === 'rare') {
+        showCompanionToast(result.reaction);
+      }
+      return result;
+    },
+    [store, showCompanionToast],
+  );
+
+  const handleFeedSnack = useCallback(
+    (itemId: Parameters<typeof store.feedSnack>[0]) => {
+      const res = store.feedSnack(itemId);
+      if (res.ok && res.reaction) {
+        showCompanionToast(res.reaction);
+      }
+      return res;
+    },
+    [store, showCompanionToast],
+  );
+
   const handleSubmitThought = useCallback(
     async ({ text, source }: { text: string; source: 'voice' | 'text' }) => {
       const trimmed = text.trim();
@@ -84,6 +129,7 @@ export default function App() {
           pendingBreathworkReply.current = null;
           setBreathworkOpen(false);
           setScenePaywallOpen(false);
+          setShopOpen(false);
           store.completeOnboarding();
           setLatestReply({
             entryId: `crisis-${Date.now()}`,
@@ -337,6 +383,11 @@ export default function App() {
             onDismissReply={() => setLatestReply(null)}
             onDismissMoltNotice={store.dismissMoltNotice}
             onSaveSnakeName={store.setSnakeName}
+            garden={store.garden}
+            placedDurables={store.shop.placedDurables}
+            companionToast={companionToast}
+            onHarvestCrop={handleHarvestCrop}
+            onOpenShop={() => setShopOpen(true)}
           />
         </main>
 
@@ -470,6 +521,20 @@ export default function App() {
       <AnimatePresence>
         {scenePaywallOpen && !latestReply?.isCrisis && (
           <ScenePaywallModal payMode={health?.payMode ?? 'offline'} onClose={() => setScenePaywallOpen(false)} />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {shopOpen && !latestReply?.isCrisis && (
+          <YardShopModal
+            dewLeaves={store.garden.dewLeaves}
+            shop={store.shop}
+            snakeName={store.snakeName}
+            onBuyItem={store.buyItem}
+            onFeedSnack={handleFeedSnack}
+            onTogglePlaceDurable={store.toggleDurablePlacement}
+            onClose={() => setShopOpen(false)}
+          />
         )}
       </AnimatePresence>
 

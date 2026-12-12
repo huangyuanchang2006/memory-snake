@@ -162,4 +162,31 @@
   - 替换后重跑主机全量校验（`typecheck`、前端 91/91、后端 24/24、`build`）与本地浏览器实测（390×844）：`/art/bg-greenhouse-rain.webp` 加载 HTTP 200、旧「水彩母图待置入」角标已消失、椭圆地毯小蛇落位与底部预览条间距自然、`ScenePaywallModal` 缩略预览正常，全程 0 控制台报错、0 网络失败。
   - **2026-12-10 线上发布与窄屏打磨更新**：
     - 首批 P0 场景 DLC 与正式水彩母图已提交推送 `e7fb246` 至 `origin/main`，并发布 Vercel 生产部署 `6MZS9veo7xtWgc93hrpvVLUS3hJk`（Ready，41s）；线上核实 `/api/health`（`payMode: production`、`orderStoreMode: kv`）、`/art/bg-greenhouse-rain.webp`（HTTP 200、`307 KB`）与非法 SKU 拦截（`400 INVALID_SKU`）。
-    - 随后修复 360px/390px 窄屏顶栏「情绪贪吃蛇」折行与底部 `RecordDock` 紧凑间距，并为 `html, body` 补充 `overflow-x: clip`；重跑主机全量校验通过，本地浏览器 360×800 与 390×844 复测均确认 0px 横向溢出、单行顶栏与温室预览排布正常、0 控制台报错、0 网络失败。
+    - 随后修复 360px/390px 窄屏顶栏「情绪贪吃蛇」折行与底部 `RecordDock` 紧凑间距，并为 `html, body` 补充 `overflow-x: clip`（提交 `76174a7`、生产部署 `2Jj7k7kiFWyjNnqbabbrByC1mwJb`）；重跑主机全量校验通过，本地浏览器 360×800 与 390×844 复测均确认 0px 横向溢出、单行顶栏与温室预览排布正常、0 控制台报错、0 网络失败；线上 `https://www.snack-snake.site` 实测 `SSGH` 温室订单创建与 Upstash Redis 读回通过（未提交真实支付宝付款）。
+
+## 2026-12-10：P2 室外自然生长菜地与山丘小铺（首版轻量 SVG/CSS，待 Human QA）
+
+- **方案与改动范围**（纯前端 `app/web/`，零新增依赖，不改后端 `/api/*` 与人民币付费闭环）：
+  - `app/web/src/lib/garden.ts` 与 `app/web/src/lib/garden.test.ts`：借鉴《旅行青蛙》`CloverFarm` 逐株独立时间差结算与 `Item` 消耗品/永久品二分法，实现 14 个室外左侧锚点槽位（覆盖树下小苹果、嫩露叶、山坡草莓、红覆盆子、黑加仑 5 种外观，6% 概率长出稀有金叶/满露浆果），单株独立 25 分钟～3 小时离线自然生长、无进度条、零枯萎；首次进入小院默认 5 株可采；记录情绪或 Breathwork 青露果静默催熟 1–2 株；采收统一结算为免费院子货币「露叶」（普通 +1、稀有 +3）。内置 6 件小铺商品（3 款小蛇零嘴：烤苹果片/蜂蜜松仁/洋甘菊温茶；3 款永久小物：暖光小提灯/编织小背篓/粗陶小多肉），全量预留单点 `assetPath` 透明 WebP 替换位与 `caveCarry` 远期地下洞穴携带字段；新增 6 项 Vitest 单测。
+  - `app/web/src/store/useSnakeStore.ts`：扩展 `garden` 与 `shop` 本地持久化、旧存档平滑迁移、切入小院与每分钟自动结算、`recordEntry` 静默催熟、`clearAllRecords` 清空日记时保留露叶余额与已购物品。
+  - `app/web/src/components/GardenArt.tsx`、`YardShopModal.tsx`、`WorldStage.tsx`、`App.tsx`：接入暖褐手绘 SVG 作物与物品、采收微放大上浮 `+1/+3 露叶` 动效与轻量 Web Audio 采摘音效、室外右下角「露叶 · 小铺」暖纸入口、山丘小铺弹窗（购买/递给小蛇喂食轻回应不写入日记/永久小物一键摆出与收起）、洞屋与小院 3 处永久摆件挂点；危机预警触发时自动收起小铺弹窗。
+- **主机全量校验通过**：
+  - `npm --prefix app run typecheck` 通过（前后端零报错）。
+  - `npm --prefix app run test` 通过：前端 9 个文件 **97/97**（含新增 `garden.test.ts` 6 项）、后端 **24/24** 全部通过。
+  - `npm --prefix app run build` 通过（Vite、Server `tsc` 与 `api/_server.cjs` 均构建成功）。
+- **本地浏览器实测（`http://localhost:5173/`，390×844 与 360×800）**：
+  - 核实室外小院左滑可见 5 种初生作物并成功采收 3 株，露叶计数由 `0` 增至 `3`，已采收作物消失；核实左下「呼吸」与右下「露叶 · 小铺」无重叠（390px 间距 189px、360px 间距 159px），360px 顶栏单行且 0 横向溢出；核实「山丘小铺」6 件商品及余额不足禁用态渲染正常；全程 0 控制台报错、0 网络失败请求（50 个请求 48×200 + 2×304）。
+  - **边界**：因浏览器测试沙箱禁用 `localStorage` 直接注入，余额充足后的「购买 → 喂食轻回应 → 永久小物摆出/收起」流程在浏览器中未模拟，其状态迁移逻辑已由 `garden.test.ts` 覆盖；改动尚未提交 Git 或部署到线上，待用户完成本地 Human QA 并确认后决定后续水彩 WebP 素材替换或发布。
+- **2026-12-10 室外底图重绘、坐标精确对齐与 4 阶段生长过程素材升级**：
+  - 按 Human QA 反馈，基于 `assets/design/bg-yard-hill-master.jpg` 局部重绘出空泥土菜畦版室外母图 `assets/design/bg-yard-hill-garden-master.jpg` 并导出运行时 `app/web/public/art/bg-yard-hill.webp`（1248×832，严格 3:2 与 200% 宽画幅零裁切对齐），去除底图左右围栏内画死的成熟果丛及石板地苹果篮，保留全部霍比屯山丘建筑与光影。
+  - 参照 5% 网格叠加图逐点标定 14 处锚点坐标（左菜畦 8 处、右菜畦 4 处、苹果树下草坡 2 处），在 `WorldStage.tsx` 中改用相对 200% 画幅的百分比宽度（`3.6%–5.0%` 远小近大透视）、底部根系对齐（`translate(-50%, -84%)` 与 Framer Motion 动画分层防偏移）及按 `yPct` 深度排序。
+  - 在 `garden.ts` 与 `GardenArt.tsx` 中将生长过程升级为 4 个可见阶段（`sprout` 破土嫩芽 → `leafy` 抽叶开花 → `unripe` 青果初成 → `ready` 饱满成熟 / `rare` 稀有金光），采收后立刻退回嫩芽态，点击未熟作物触发轻晃不误收割；每阶段均预留 `stageAssets` 单点透明 WebP 替换位。
+  - 重跑主机全量校验通过（`typecheck`、前端 **98/98** 含 `garden.test.ts` 7 项、后端 **24/24**、`build`），本地浏览器 390×844 复测与截图目检确认左右菜畦作物严格落在泥土田垄内、采收草莓后露叶 +1 并立即转为 `sprout` 嫩芽、点击未熟作物不加币、0 控制台报错、0 网络失败。
+
+## 2026-12-12：接手现有菜地版本并发布（发布前核验）
+
+- 用户要求将当前已实现版本推送 GitHub 并更新公开体验网址；本轮不实现温室扩展包或其他新玩法。
+- 本机重新执行 `npm --prefix app run typecheck`、`npm --prefix app run test`、`npm --prefix app run build` 均通过：前端 98/98、后端 24/24。构建有前端主包超过 500 kB 的提示，不影响构建通过。
+- 发布内容为已有室外背景重绘、14 个作物锚点与四阶段 SVG、露叶及六件商品小铺；保留现有实现，不将历史浏览器检查视为本轮已复验。
+- 当前视觉效果仍待用户 Human QA；PRD 的左侧种植描述与实现的左右菜畦分布、记录额外推进一株阶段的行为，留待后续核对。
+- GitHub 推送与生产部署结果在实际完成后补记。

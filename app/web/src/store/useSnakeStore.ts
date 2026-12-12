@@ -10,6 +10,22 @@ import {
 } from '../lib/molt';
 
 import { isDlcScene, isSceneUnlocked } from '../lib/scenes';
+import {
+  type GardenState,
+  type HarvestResult,
+  type ShopItemId,
+  type ShopState,
+  buyShopItem,
+  createInitialGardenState,
+  createInitialShopState,
+  feedSnakeSnack,
+  harvestGardenSlot,
+  nudgeGardenByEntry,
+  reconcileGardenState,
+  reconcileShopState,
+  settleGardenGrowth,
+  togglePlaceDurable,
+} from '../lib/garden';
 
 const STORAGE_KEY = 'memory-snake-world-v1';
 
@@ -24,10 +40,13 @@ interface PersistedWorldState {
   stages: MoltStage[];
   activeStageId: string;
   monthlyPassInterested?: boolean;
+  garden: GardenState;
+  shop: ShopState;
 }
 
 function createDefaultState(): PersistedWorldState {
-  const nowIso = new Date().toISOString();
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
   const firstStage = createStage(1, nowIso);
   return {
     onboardingDone: false,
@@ -38,6 +57,8 @@ function createDefaultState(): PersistedWorldState {
     entries: [],
     stages: [firstStage],
     activeStageId: firstStage.id,
+    garden: createInitialGardenState(nowMs),
+    shop: createInitialShopState(),
   };
 }
 
@@ -71,6 +92,8 @@ function loadWorldState(): PersistedWorldState {
       stages: reconcileStages(parsed.stages, parsed.entries),
       activeStageId,
       monthlyPassInterested: Boolean(parsed.monthlyPassInterested),
+      garden: reconcileGardenState(parsed.garden, Date.now()),
+      shop: reconcileShopState(parsed.shop),
     };
   } catch {
     return createDefaultState();
@@ -88,6 +111,20 @@ export function useSnakeStore() {
       // Ignore storage quota / private mode failures
     }
   }, [state]);
+
+  useEffect(() => {
+    const settle = () => {
+      setState((prev) => {
+        const nextGarden = settleGardenGrowth(prev.garden, Date.now());
+        return nextGarden === prev.garden ? prev : { ...prev, garden: nextGarden };
+      });
+    };
+    if (state.currentScene === 'yard') {
+      settle();
+    }
+    const timer = globalThis.setInterval(settle, 60_000);
+    return () => globalThis.clearInterval(timer);
+  }, [state.currentScene]);
 
   const setSnakeName = useCallback((name: string) => {
     setState((prev) => ({ ...prev, snakeName: name.trim().slice(0, 16) }));
@@ -162,6 +199,7 @@ export function useSnakeStore() {
           entries: nextEntries,
           stages: nextStages,
           activeStageId: nextActiveStageId,
+          garden: nudgeGardenByEntry(prev.garden, Date.now()),
         };
       });
 
@@ -227,6 +265,8 @@ export function useSnakeStore() {
       silentMode: prev.silentMode,
       unlockedScenes: prev.unlockedScenes,
       sceneOrderNos: prev.sceneOrderNos,
+      garden: prev.garden,
+      shop: prev.shop,
     }));
   }, []);
 
@@ -303,6 +343,56 @@ export function useSnakeStore() {
     setState((prev) => ({ ...prev, monthlyPassInterested: true }));
   }, []);
 
+  const harvestCrop = useCallback((slotId: string): HarvestResult | null => {
+    let result: HarvestResult | null = null;
+    setState((prev) => {
+      const outcome = harvestGardenSlot(prev.garden, slotId, Date.now());
+      result = outcome.harvested;
+      if (!outcome.harvested) return prev;
+      return {
+        ...prev,
+        garden: outcome.nextGarden,
+      };
+    });
+    return result;
+  }, []);
+
+  const buyItem = useCallback((itemId: ShopItemId): { ok: boolean; reason?: 'insufficient_leaves' | 'already_owned' } => {
+    let outcome: { ok: boolean; reason?: 'insufficient_leaves' | 'already_owned' } = { ok: false };
+    setState((prev) => {
+      const res = buyShopItem(prev.garden, prev.shop, itemId);
+      outcome = { ok: res.ok, reason: res.reason };
+      if (!res.ok) return prev;
+      return {
+        ...prev,
+        garden: res.nextGarden,
+        shop: res.nextShop,
+      };
+    });
+    return outcome;
+  }, []);
+
+  const feedSnack = useCallback((itemId: ShopItemId): { ok: boolean; reaction?: string } => {
+    let outcome: { ok: boolean; reaction?: string } = { ok: false };
+    setState((prev) => {
+      const res = feedSnakeSnack(prev.shop, itemId);
+      outcome = { ok: res.ok, reaction: res.reaction };
+      if (!res.ok) return prev;
+      return {
+        ...prev,
+        shop: res.nextShop,
+      };
+    });
+    return outcome;
+  }, []);
+
+  const toggleDurablePlacement = useCallback((itemId: ShopItemId) => {
+    setState((prev) => ({
+      ...prev,
+      shop: togglePlaceDurable(prev.shop, itemId),
+    }));
+  }, []);
+
   const activeStage = state.stages.find((s) => s.id === state.activeStageId) ?? state.stages[0];
   const activeStageEntryCount = state.entries.filter((e) => e.stageId === state.activeStageId).length;
   const activeSnakeFruit = getActiveSnakeFruit(state.stages, state.activeStageId);
@@ -328,5 +418,9 @@ export function useSnakeStore() {
     unlockStageScroll,
     unlockScene,
     registerMonthlyInterest,
+    harvestCrop,
+    buyItem,
+    feedSnack,
+    toggleDurablePlacement,
   };
 }

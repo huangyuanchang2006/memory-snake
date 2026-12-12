@@ -7,7 +7,7 @@
 | 场景 | 设计母版 | 运行时资源 | 关键要求 |
 |---|---|---|---|
 | 室内 | `assets/design/bg-attic-day-master.png`，来自 `composition-04-soft-stone-retro-niche-v5.png` | `app/web/public/art/bg-attic-day.webp` | 3:4 竖版；温暖石砌穹顶、圆门、Loft、宽缓石阶、软垫平台、下沉街机、圆润石边与低护墙 |
-| 室外 | `assets/design/bg-yard-hill-master.jpg` | `app/web/public/art/bg-yard-hill.webp` | 3:2 原图，前端 200% 宽画幅横滑；山丘苹果树、门窗、小院、长椅与小溪石拱桥 |
+| 室外 | `assets/design/bg-yard-hill-garden-master.jpg`（基于 `bg-yard-hill-master.jpg` 局部重绘空泥土菜畦版） | `app/web/public/art/bg-yard-hill.webp` | 3:2 原图（1248×832），前端 200% 宽画幅横滑零裁切；山丘苹果树、门窗、小院、左右木框空泥土菜畦（供多阶段作物锚定）、长椅与小溪石拱桥 |
 | 雨夜温室花房（DLC） | `assets/design/bg-greenhouse-rain-master.jpg` | `app/web/public/art/bg-greenhouse-rain.webp` | 3:4 竖版全室内视角；暖石拱形玻璃穹顶、窗外雨夜、吊灯与落地风灯，含地毯/藤椅/石木花架 3 处落位 |
 
 室内热区对齐绿圆门、右上相册与右下街机，小蛇可在主地面、Loft、椭圆软垫平台落位；室外门、长椅和桥热区随全景一起移动。具体交互见 PRD。
