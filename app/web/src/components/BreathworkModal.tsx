@@ -1,630 +1,272 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { EmotionFruitType } from '../types/domain';
 import {
-  BOX_PIXEL_CENTER,
-  BOX_PIXEL_CORNER_INDICES,
-  BOX_PIXEL_GRID,
-  BOX_PIXEL_LOOP,
-  BREATHWORK_MODES,
-  buildBreathworkCalmEntry,
-  getBoxPixelHeadIndex,
-  getBreathworkSnapshot,
-  type BreathworkModeId,
+  BREATHWORK_MODES, buildBreathworkCalmEntry, getPracticeSnapshot,
+  type BreathworkModeId, type PracticeLength,
 } from '../lib/breathwork';
-import { SNAKE_SPRITE_PATH } from './SnakeIllustration';
+import { QuietScene, SCENES, type Scene, type SceneHandle } from './breathwork/QuietScene';
+import { usePracticeSound } from './breathwork/usePracticeSound';
 import './breathwork.css';
 
 interface BreathworkModalProps {
   snakeName: string;
   activeSnakeFruit: EmotionFruitType;
   silentMode: boolean;
-  onRecordCalmEntry: (payload: ReturnType<typeof buildBreathworkCalmEntry>) => void;
+  greenhouseUnlocked?: boolean;
+  onRecordCalmEntry: (payload: ReturnType<typeof buildBreathworkCalmEntry>) => Promise<boolean>;
   onClose: () => void;
 }
 
-const MODE_TABS = [
-  { id: 'box', label: '方盒 4-4-4-4' },
-  { id: 'relax_478', label: '放松 4-7-8' },
-  { id: 'mindful', label: '正念静坐' },
-] as const;
-
-const BOX_RHYTHM_STEPS = ['吸 4s', '屏 4s', '呼 4s', '停 4s'] as const;
-const PIXEL_CELL = 7;
-const PIXEL_CANVAS_SIZE = BOX_PIXEL_GRID * PIXEL_CELL;
-
-interface BoxPixelPalette {
-  head: string;
-  body: readonly string[];
-  haloCore: string;
-  haloMid: string;
-  haloOuter: string;
-  fruit: string;
-  fruitGlow: string;
-  rippleRgb: string;
-  text: string;
-  pillBg: string;
-}
-
-const BOX_PIXEL_PALETTES: Record<EmotionFruitType, BoxPixelPalette> = {
-  calm_dew: {
-    head: '#2A4D50',
-    body: ['#3D6A6B', '#4F7E7B', '#67978F', '#82B0A0', '#9CC4B2', '#B7D4C5'],
-    haloCore: 'rgba(250, 245, 235, 0.86)',
-    haloMid: 'rgba(143, 185, 164, 0.42)',
-    haloOuter: 'rgba(79, 126, 123, 0.16)',
-    fruit: '#4F7E7B',
-    fruitGlow: 'rgba(143, 185, 164, 0.55)',
-    rippleRgb: '79, 126, 123',
-    text: '#2A4D50',
-    pillBg: 'rgba(79, 126, 123, 0.15)',
-  },
-  happy_apple: {
-    head: '#8F382E',
-    body: ['#A94B3E', '#C96458', '#D47B6A', '#DF9887', '#E8B5A7', '#F0CFC4'],
-    haloCore: 'rgba(250, 245, 235, 0.86)',
-    haloMid: 'rgba(212, 116, 99, 0.34)',
-    haloOuter: 'rgba(201, 100, 88, 0.14)',
-    fruit: '#C96458',
-    fruitGlow: 'rgba(227, 164, 148, 0.6)',
-    rippleRgb: '201, 100, 88',
-    text: '#8F382E',
-    pillBg: 'rgba(201, 100, 88, 0.14)',
-  },
-  evening_wind: {
-    head: '#304359',
-    body: ['#455C76', '#5A738E', '#6C849E', '#899EB5', '#A7B8CA', '#C3CFDC'],
-    haloCore: 'rgba(250, 245, 235, 0.86)',
-    haloMid: 'rgba(146, 142, 184, 0.34)',
-    haloOuter: 'rgba(108, 132, 158, 0.15)',
-    fruit: '#6C849E',
-    fruitGlow: 'rgba(166, 181, 200, 0.55)',
-    rippleRgb: '108, 132, 158',
-    text: '#304359',
-    pillBg: 'rgba(108, 132, 158, 0.15)',
-  },
-  amber_pinecone: {
-    head: '#523B26',
-    body: ['#755537', '#966E48', '#B98B5B', '#C9A173', '#D9B992', '#E7D1B4'],
-    haloCore: 'rgba(250, 245, 235, 0.86)',
-    haloMid: 'rgba(197, 150, 99, 0.34)',
-    haloOuter: 'rgba(185, 139, 91, 0.14)',
-    fruit: '#B98B5B',
-    fruitGlow: 'rgba(216, 186, 146, 0.6)',
-    rippleRgb: '158, 115, 73',
-    text: '#523B26',
-    pillBg: 'rgba(185, 139, 91, 0.16)',
-  },
+const modes = {
+  mindful: '自然呼吸 · 正念静坐',
+  box: '方盒呼吸 · 4-4-4-4',
+  relax_478: '放松呼吸 · 4-7-8',
 };
-
-const actionClass = 'paper-tag-btn min-h-10 px-3 py-1.5 text-sm hover:bg-[#F3EDE2]';
-
-function playChime(context: AudioContext | null) {
-  if (context?.state !== 'running') return;
-
-  const now = context.currentTime;
-  const oscillator = context.createOscillator();
-  const volume = context.createGain();
-  oscillator.type = 'sine';
-  oscillator.frequency.value = 523.25;
-  volume.gain.setValueAtTime(0, now);
-  volume.gain.linearRampToValueAtTime(0.045, now + 0.05);
-  volume.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
-  oscillator.connect(volume);
-  volume.connect(context.destination);
-  oscillator.start(now);
-  oscillator.stop(now + 0.5);
+const reduceQuery = '(prefers-reduced-motion: reduce)';
+function listenToMotion(change: () => void) {
+  const media = window.matchMedia(reduceQuery);
+  media.addEventListener('change', change);
+  return () => media.removeEventListener('change', change);
 }
-
-interface CornerRipple {
-  cx: number;
-  cy: number;
-  bornMs: number;
+function clock(seconds: number) {
+  return [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
+}
+type Panel = 'modes' | 'more' | 'settings' | null;
+type Stage = 'choose' | 'active' | 'paused' | 'end';
+const paths = {
+  back: 'M15 5 8 12l7 7',
+  tune: 'M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0m6 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+  down: 'm6 9 6 6 6-6', close: 'm6 6 12 12M18 6 6 18', pause: 'M9 6v12m6-12v12',
+  check: 'm5 12 4 4 10-10', sound: 'M9 18V6l10-2v12M9 18a3 2 0 1 1-6 0 3 2 0 1 1 6 0m10-2a3 2 0 1 1-6 0 3 2 0 1 1 6 0',
+};
+function Icon({ name }: { name: keyof typeof paths }) {
+  return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth={name === 'pause' ? 2.8 : 1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={paths[name]} />
+  </svg>;
 }
 
 export default function BreathworkModal({
-  snakeName,
-  activeSnakeFruit,
-  silentMode,
-  onRecordCalmEntry,
-  onClose,
+  snakeName, activeSnakeFruit, silentMode, greenhouseUnlocked = false, onRecordCalmEntry, onClose,
 }: BreathworkModalProps) {
-  const [modeId, setModeId] = useState<BreathworkModeId>('box');
-  const [setting, setSetting] = useState(BREATHWORK_MODES.box.defaultSetting);
-  const [elapsedMs, setElapsedMs] = useState(0);
-  const [startedAt, setStartedAt] = useState<number | null>(null);
-  const [endedEarly, setEndedEarly] = useState(false);
+  const [scene, setScene] = useState<Scene>('afternoon');
+  const [stage, setStage] = useState<Stage>('choose');
+  const [panel, setPanel] = useState<Panel>(null);
+  const [mode, setMode] = useState<BreathworkModeId>('mindful');
+  const [length, setLength] = useState<PracticeLength>({ minutes: 1 });
+  const [elapsed, setElapsed] = useState(0);
+  const [freeAt, setFreeAt] = useState<number | null>(null);
   const [recorded, setRecorded] = useState(false);
-  const [chimeEnabled, setChimeEnabled] = useState(false);
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const haloRef = useRef<HTMLDivElement>(null);
-  const pixelCanvasRef = useRef<HTMLCanvasElement>(null);
-  const lastCornerIdxRef = useRef<number>(-1);
-  const ripplesRef = useRef<CornerRipple[]>([]);
-  const completionRef = useRef<HTMLParagraphElement>(null);
-  const recordedRef = useRef(false);
-  const audioRef = useRef<AudioContext | null>(null);
-
-  const mode = BREATHWORK_MODES[modeId];
-  const snapshot = getBreathworkSnapshot(modeId, setting, elapsedMs);
-  const running = startedAt !== null;
-  const completed = snapshot.isCompleted || endedEarly;
-  const chimeOn = chimeEnabled && !silentMode;
-  const isBoxMode = modeId === 'box';
-  const boxPalette = BOX_PIXEL_PALETTES[activeSnakeFruit];
-
-  const drawBoxPixelCanvas = useCallback(
-    (snap: ReturnType<typeof getBreathworkSnapshot>, nowMs: number, activeMotion: boolean) => {
-      const canvas = pixelCanvasRef.current;
-      if (!canvas || snap.boxLapProgress === null) return;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-
-      const reduced =
-        typeof window !== 'undefined' &&
-        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      const pal = BOX_PIXEL_PALETTES[activeSnakeFruit];
-      ctx.clearRect(0, 0, PIXEL_CANVAS_SIZE, PIXEL_CANVAS_SIZE);
-
-      const fillCell = (gx: number, gy: number, color: string, inset = 0) => {
-        if (gx < 0 || gx >= BOX_PIXEL_GRID || gy < 0 || gy >= BOX_PIXEL_GRID) return;
-        ctx.fillStyle = color;
-        ctx.fillRect(
-          gx * PIXEL_CELL + inset,
-          gy * PIXEL_CELL + inset,
-          PIXEL_CELL - inset * 2,
-          PIXEL_CELL - inset * 2,
-        );
-      };
-
-      const breath = reduced ? 0.45 : Math.max(0, Math.min(1, (snap.orbScale - 0.64) / 0.36));
-      const outerR = 4.6 + breath * 3.4;
-      const midR = 3.2 + breath * 2.6;
-      const coreR = 2.6 + breath * 1.1;
-
-      // 1. Strictly centered layered pixel lotus / circular breath halo around (16, 16)
-      for (let gy = BOX_PIXEL_CENTER - 9; gy <= BOX_PIXEL_CENTER + 9; gy += 1) {
-        for (let gx = BOX_PIXEL_CENTER - 9; gx <= BOX_PIXEL_CENTER + 9; gx += 1) {
-          const dx = gx - BOX_PIXEL_CENTER;
-          const dy = gy - BOX_PIXEL_CENTER;
-          const dist = Math.hypot(dx, dy);
-          if (dist <= coreR) {
-            fillCell(gx, gy, pal.haloCore, 0);
-          } else if (dist <= midR) {
-            fillCell(gx, gy, pal.haloMid, 0);
-          } else if (dist <= outerR) {
-            const petalWave = Math.cos(Math.atan2(dy, dx) * 4);
-            const threshold = outerR - (1 - Math.abs(petalWave)) * 0.65;
-            if (dist <= threshold) {
-              fillCell(gx, gy, pal.haloOuter, 0);
-            }
-          }
-        }
-      }
-
-      // 2. Delicate cardinal & diagonal lotus tips + symmetrical floating pixel motes
-      const twinkle = activeMotion && !reduced ? 0.55 + 0.45 * Math.sin(nowMs / 360) : 0.75;
-      if (breath > 0.2) {
-        const alpha = (0.15 + 0.3 * breath * twinkle).toFixed(2);
-        const col = `rgba(${pal.rippleRgb}, ${alpha})`;
-        const petalDist = Math.round(outerR + 0.4);
-        for (const [dx, dy] of [
-          [0, -1],
-          [1, 0],
-          [0, 1],
-          [-1, 0],
-        ] as const) {
-          fillCell(BOX_PIXEL_CENTER + dx * petalDist, BOX_PIXEL_CENTER + dy * petalDist, col, 1);
-        }
-        if (breath > 0.55) {
-          const diagDist = Math.round((outerR - 0.3) * 0.72);
-          for (const [dx, dy] of [
-            [1, -1],
-            [1, 1],
-            [-1, 1],
-            [-1, -1],
-          ] as const) {
-            fillCell(BOX_PIXEL_CENTER + dx * diagDist, BOX_PIXEL_CENTER + dy * diagDist, col, 2);
-          }
-        }
-      }
-
-      const moteLift = Math.round(breath * 2.2);
-      const moteAlpha = (
-        0.14 +
-        0.24 * breath * (activeMotion && !reduced ? 0.6 + 0.4 * Math.sin(nowMs / 480) : 0.7)
-      ).toFixed(2);
-      const moteCol = `rgba(${pal.rippleRgb}, ${moteAlpha})`;
-      fillCell(BOX_PIXEL_CENTER - 6, BOX_PIXEL_CENTER - 5 - moteLift, moteCol, 2);
-      fillCell(BOX_PIXEL_CENTER + 6, BOX_PIXEL_CENTER - 5 - moteLift, moteCol, 2);
-      fillCell(BOX_PIXEL_CENTER - 6, BOX_PIXEL_CENTER + 5 + moteLift, moteCol, 2);
-      fillCell(BOX_PIXEL_CENTER + 6, BOX_PIXEL_CENTER + 5 + moteLift, moteCol, 2);
-
-      // 3. Soft chamfered pixel track (no outer sharp corner vertex dots)
-      for (const [gx, gy] of BOX_PIXEL_LOOP) {
-        fillCell(gx, gy, 'rgba(61, 47, 38, 0.12)', 2);
-      }
-
-      // 4. Upcoming corner micro dew-fruit target & corner eating ripple
-      const headIdx = reduced
-        ? BOX_PIXEL_CORNER_INDICES[snap.phaseIndex % 4]
-        : getBoxPixelHeadIndex(snap.boxLapProgress);
-      const nextCornerIdx = BOX_PIXEL_CORNER_INDICES[(snap.phaseIndex + 1) % 4];
-      const [fx, fy] = BOX_PIXEL_LOOP[nextCornerIdx];
-      const fruitPulse = activeMotion && !reduced && Math.sin(nowMs / 280) > 0 ? 0 : 1;
-      fillCell(fx, fy, pal.fruitGlow, 0);
-      fillCell(fx, fy, pal.fruit, 1 + fruitPulse * 0.5);
-      ctx.fillStyle = '#FAF5EB';
-      ctx.fillRect(fx * PIXEL_CELL + 2, fy * PIXEL_CELL + 2, 1.5, 1.5);
-
-      const isCorner = (BOX_PIXEL_CORNER_INDICES as readonly number[]).includes(headIdx);
-      if (activeMotion && !reduced && isCorner && headIdx !== lastCornerIdxRef.current) {
-        lastCornerIdxRef.current = headIdx;
-        const [rx, ry] = BOX_PIXEL_LOOP[headIdx];
-        ripplesRef.current.push({ cx: rx, cy: ry, bornMs: nowMs });
-      }
-
-      const ripples = ripplesRef.current;
-      for (let i = ripples.length - 1; i >= 0; i -= 1) {
-        const r = ripples[i];
-        const age = (nowMs - r.bornMs) / 900;
-        if (age >= 1) {
-          ripples.splice(i, 1);
-          continue;
-        }
-        const rad = 1 + age * 3.2;
-        const alpha = ((1 - age) * 0.42).toFixed(2);
-        const col = `rgba(${pal.rippleRgb}, ${alpha})`;
-        const rInt = Math.round(rad);
-        for (let dy = -rInt; dy <= rInt; dy += 1) {
-          for (let dx = -rInt; dx <= rInt; dx += 1) {
-            if (Math.abs(Math.hypot(dx, dy) - rad) < 0.55) {
-              fillCell(r.cx + dx, r.cy + dy, col, 1);
-            }
-          }
-        }
-      }
-
-      // 5. Cozy 7-segment minimalist pixel snake gliding clockwise from top-right
-      const loopLen = BOX_PIXEL_LOOP.length;
-      const segLen = 7;
-      for (let s = segLen - 1; s >= 0; s -= 1) {
-        const idx = (headIdx - s + loopLen) % loopLen;
-        const [gx, gy] = BOX_PIXEL_LOOP[idx];
-        if (s === 0) {
-          fillCell(gx, gy, pal.head, 0);
-          ctx.fillStyle = '#FAF5EB';
-          const edge = snap.phaseIndex % 4;
-          if (edge === 0) {
-            ctx.fillRect(gx * PIXEL_CELL + 1, gy * PIXEL_CELL + 4, 2, 2);
-            ctx.fillRect(gx * PIXEL_CELL + 4, gy * PIXEL_CELL + 4, 2, 2);
-          } else if (edge === 1) {
-            ctx.fillRect(gx * PIXEL_CELL + 1, gy * PIXEL_CELL + 1, 2, 2);
-            ctx.fillRect(gx * PIXEL_CELL + 1, gy * PIXEL_CELL + 4, 2, 2);
-          } else if (edge === 2) {
-            ctx.fillRect(gx * PIXEL_CELL + 1, gy * PIXEL_CELL + 1, 2, 2);
-            ctx.fillRect(gx * PIXEL_CELL + 4, gy * PIXEL_CELL + 1, 2, 2);
-          } else {
-            ctx.fillRect(gx * PIXEL_CELL + 4, gy * PIXEL_CELL + 1, 2, 2);
-            ctx.fillRect(gx * PIXEL_CELL + 4, gy * PIXEL_CELL + 4, 2, 2);
-          }
-        } else {
-          const inset = s >= 5 ? 2 : s >= 3 ? 1 : 0.5;
-          fillCell(gx, gy, pal.body[s - 1], inset);
-        }
-      }
-    },
-    [activeSnakeFruit],
-  );
+  const [reduced, setReduced] = useState(false);
+  const systemStill = useSyncExternalStore(listenToMotion, () => window.matchMedia(reduceQuery).matches, () => false);
+  const still = silentMode || systemStill || reduced;
+  const sound = usePracticeSound(silentMode, greenhouseUnlocked, stage === 'paused');
+  const { play, pauseSound, finishSound } = sound;
+  const dialog = useRef<HTMLDialogElement>(null);
+  const art = useRef<SceneHandle>(null);
+  const cue = useRef<HTMLDivElement>(null);
+  const startAt = useRef(0);
+  const saved = useRef(false);
+  const waitingMs = useRef(0);
+  const state = getPracticeSnapshot(mode, length, elapsed, freeAt);
+  const name = snakeName.trim() || '小蛇';
 
   useEffect(() => {
-    const dialog = dialogRef.current;
-    dialog?.showModal();
-    return () => {
-      dialog?.close();
-      void audioRef.current?.close().catch(() => {});
-      audioRef.current = null;
-    };
+    const el = dialog.current;
+    el?.showModal();
+    return () => el?.close();
   }, []);
 
+  // Only the controls for the current sheet are focusable.
   useEffect(() => {
-    if (completed) completionRef.current?.focus();
-  }, [completed]);
+    const target = dialog.current?.querySelector<HTMLElement>('[data-autofocus]');
+    target?.focus({ preventScroll: true });
+  }, [panel, stage]);
+
+  useLayoutEffect(() => {
+    if (stage !== 'active') art.current?.draw(elapsed, state.total, waitingMs.current);
+  }, [elapsed, stage, scene, state.total, still, activeSnakeFruit]);
+
+  // Let the creature look around even if the player never starts a timer.
+  // Carry this offset into the first breath without restarting the pose.
+  useEffect(() => {
+    if (stage !== 'choose' || still) return;
+    const since = performance.now() - waitingMs.current;
+    const timer = window.setInterval(() => {
+      if (document.hidden) return;
+      waitingMs.current = performance.now() - since;
+      art.current?.draw(0, 60000, waitingMs.current);
+    }, 60);
+    return () => window.clearInterval(timer);
+  }, [stage, still]);
+
+  const pause = useCallback(() => {
+    const now = getPracticeSnapshot(mode, length, performance.now() - startAt.current);
+    setElapsed(now.elapsed);
+    setStage(now.done ? 'end' : 'paused');
+    pauseSound();
+  }, [mode, length, pauseSound]);
 
   useEffect(() => {
-    if (isBoxMode && !running) {
-      drawBoxPixelCanvas(snapshot, performance.now(), false);
-    }
-  }, [drawBoxPixelCanvas, isBoxMode, running, snapshot]);
-
-  useEffect(() => {
-    if (startedAt === null) return;
-    let frame: number;
+    if (stage !== 'active') return;
+    let frame = 0;
+    let lastDraw = -Infinity;
     let shownSecond = -1;
-    let previousPhase = getBreathworkSnapshot(modeId, setting, performance.now() - startedAt).phase;
-
-    const tick = (now: number) => {
-      const next = getBreathworkSnapshot(modeId, setting, now - startedAt);
-      haloRef.current?.style.setProperty('--breathwork-scale', String(next.orbScale));
-      if (modeId === 'box') drawBoxPixelCanvas(next, now, true);
-      const second = Math.floor(next.clampedElapsedMs / 1000);
-      if (second !== shownSecond || next.isCompleted) {
-        shownSecond = second;
-        setElapsedMs(next.clampedElapsedMs);
+    let lastPhase = getPracticeSnapshot(mode, length, performance.now() - startAt.current, freeAt).phase;
+    function tick(now: number) {
+      const next = getPracticeSnapshot(mode, length, now - startAt.current, freeAt);
+      if (!still && (now - lastDraw >= 1000 / 30 - 1 || next.done)) {
+        art.current?.draw(next.elapsed, next.total, waitingMs.current);
+        cue.current?.style.setProperty('--fill', String(0.2 + 0.8 * next.fullness));
+        lastDraw = now;
       }
-      if (next.isCompleted) {
-        setStartedAt(null);
+      if (shownSecond !== next.remaining || next.done) {
+        shownSecond = next.remaining;
+        setElapsed(next.elapsed);
+      }
+      if (next.done) {
+        setStage('end');
+        finishSound();
+        play();
         return;
       }
-      if (chimeOn && next.phase !== previousPhase) playChime(audioRef.current);
-      previousPhase = next.phase;
+      if (next.phase !== lastPhase) play();
+      lastPhase = next.phase;
       frame = requestAnimationFrame(tick);
-    };
-
+    }
+    const hide = () => { if (document.hidden) pause(); };
+    document.addEventListener('visibilitychange', hide);
     frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [chimeOn, drawBoxPixelCanvas, modeId, setting, startedAt]);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('visibilitychange', hide);
+    };
+  }, [finishSound, freeAt, length, mode, pause, play, stage, still]);
 
-  const reset = (nextMode: BreathworkModeId, nextSetting: number) => {
-    setStartedAt(null);
-    setElapsedMs(0);
-    setEndedEarly(false);
-    recordedRef.current = false;
-    setRecorded(false);
-    lastCornerIdxRef.current = -1;
-    ripplesRef.current = [];
-    setModeId(nextMode);
-    setSetting(nextSetting);
-  };
-
-  const stopTimer = () => {
-    const actualMs = startedAt === null ? elapsedMs : performance.now() - startedAt;
-    setElapsedMs(getBreathworkSnapshot(modeId, setting, actualMs).clampedElapsedMs);
-    setStartedAt(null);
-  };
-
-  const toggleTimer = () => {
-    if (running) {
-      stopTimer();
-    } else {
-      if (chimeOn) void audioRef.current?.resume().catch(() => {});
-      setStartedAt(performance.now() - elapsedMs);
-    }
-  };
-
-  const toggleChime = () => {
-    if (!chimeEnabled && window.AudioContext) {
-      try {
-        audioRef.current ??= new AudioContext();
-        void audioRef.current.resume().catch(() => {});
-      } catch {
-        // Practice still works when audio is unavailable.
-      }
-    }
-    setChimeEnabled(!chimeEnabled);
-  };
-
-  const record = () => {
-    if (recordedRef.current) return;
-    recordedRef.current = true;
-    onRecordCalmEntry(buildBreathworkCalmEntry(modeId, elapsedMs / 1000, snakeName));
-    setRecorded(true);
-  };
-
-  const countdown = modeId === 'mindful'
-    ? [Math.floor(snapshot.remainingTotalSec / 60), snapshot.remainingTotalSec % 60]
-      .map((value) => String(value).padStart(2, '0')).join(':')
-    : String(snapshot.phaseRemainingSec);
-
+  function begin(next: PracticeLength) {
+    setPanel(null);
+    setFreeAt(null);
+    setLength(next);
+    setElapsed(0);
+    startAt.current = performance.now();
+    setStage('active');
+    sound.resumeSound();
+  }
+  async function record() {
+    if (saved.current) return;
+    saved.current = true;
+    const ok = await onRecordCalmEntry(buildBreathworkCalmEntry(mode, state.elapsed / 1000, snakeName, !state.done, freeAt !== null));
+    saved.current = ok;
+    setRecorded(ok);
+  }
+  const leave = () => panel ? setPanel(null) : onClose();
+  const showIntro = !silentMode && state.elapsed - state.guideEnd < 5000;
   return (
-    <dialog
-      ref={dialogRef}
-      className="breathwork-dialog parchment-note paper-grain m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-[460px] overflow-y-auto px-4 py-4 text-[#2F2923] sm:px-6"
-      aria-labelledby="breathwork-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-    >
-      <header className="flex items-center gap-2">
-        <div className="min-w-0 flex-1">
-          <h2 id="breathwork-title" className="font-handwritten text-xl font-semibold text-[#3D2F26]">
-            {mode.title}
-          </h2>
-          <p className="mt-0.5 text-xs text-[#6C6156]">{mode.subtitle}</p>
-        </div>
-        <button
-          type="button"
-          autoFocus
-          onClick={onClose}
-          aria-label="关闭呼吸练习"
-          className="h-10 w-10 shrink-0 rounded-full text-sm text-[#6C6156] hover:bg-[#F3EDE2]"
-        >
-          ✕
-        </button>
-      </header>
-
-      <div role="group" aria-label="练习模式" className="mt-3 grid grid-cols-3 gap-1 rounded-2xl bg-[#EFE4D1]/65 p-1">
-        {MODE_TABS.map(({ id, label }) => (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={modeId === id}
-            onClick={() => {
-              if (modeId !== id) reset(id, BREATHWORK_MODES[id].defaultSetting);
-            }}
-            className="min-h-10 rounded-xl px-1 text-xs whitespace-nowrap text-[#6C6156] hover:bg-[#F3EDE2] aria-pressed:bg-[#FAF5EB] aria-pressed:font-semibold aria-pressed:text-[#3D2F26] aria-pressed:shadow-xs"
-          >
-            {label}
+    <dialog ref={dialog} className="breathwork-dialog modal-surface" aria-label={`和${name}一起安静一会儿`}
+      onCancel={event => { event.preventDefault(); leave(); }}>
+      <div className="quiet-room" data-view={scene} data-step={stage} data-still={still} data-guided={state.guided}>
+        <QuietScene ref={art} scene={scene} fruit={activeSnakeFruit} still={still} />
+        <div className="quiet-shade" />
+        <header className="quiet-tools">
+          <button className="quiet-round" type="button" aria-label="关闭呼吸练习" onClick={onClose}>
+            <Icon name="back" />
           </button>
-        ))}
+          {!panel && <button type="button" className="quiet-round" aria-label="场景、声音与动态"
+            onClick={() => { if (stage === 'active') pause(); setPanel('settings'); }}>
+            <Icon name={sound.rain || sound.chime ? 'sound' : 'tune'} />
+          </button>}
+        </header>
+        {!panel && (
+          <section className="quiet-controls">
+            {stage === 'choose' && <>
+              <h2>{snakeName.trim() && [...name].length <= 6 ? `和${name}待一会儿` : '一起待一会儿'}</h2>
+              <button type="button" className="quiet-mode" data-autofocus="" onClick={() => setPanel('modes')}>
+                {modes[mode]} <Icon name="down" />
+              </button>
+              <div className="quiet-start" role="group" aria-label="选择时长，直接开始">
+                {[1,2,3].map(minutes => <button key={minutes} type="button"
+                  onClick={() => begin({ minutes })}>{minutes} 分钟</button>)}
+              </div>
+              <button type="button" className="quiet-link" onClick={() => setPanel('more')}>
+                {mode === 'mindful' ? '更多时长' : '按轮数练习'}
+              </button>
+            </>}
+            {stage === 'active' && <>
+              {state.guided ? <div className="quiet-guide">
+                <div aria-live="polite">{state.label}</div>
+                <span role="timer">{state.seconds} 秒</span>
+                {!still && <div ref={cue} className="quiet-breath" aria-hidden="true" />}
+              </div> : showIntro && <p className="quiet-intro" role="status">
+                {mode === 'mindful' ? '按自己的节奏呼吸就好' : '回到自然呼吸'}
+              </p>}
+              <div className="quiet-actions">
+                <button type="button" className="quiet-pause" data-autofocus="" aria-label="暂停" onClick={pause}>
+                  <Icon name="pause" />
+                </button>
+                {state.guided && <button type="button" onClick={() => {
+                  const at = performance.now() - startAt.current;
+                  setFreeAt(at);
+                  setElapsed(at);
+                }}>改为自然呼吸</button>}
+              </div>
+            </>}
+            {stage === 'paused' && <>
+              <p role="status">已暂停 · {clock(state.remaining)}</p>
+              <button type="button" className="quiet-main" data-autofocus="" onClick={() => {
+                startAt.current = performance.now() - elapsed;
+                setStage('active');
+                sound.resumeSound();
+              }}>继续</button>
+              <div className="quiet-pair">
+                <button type="button" onClick={() => { finishSound(); setStage('choose'); setElapsed(0); }}>重新选择</button>
+                <button type="button" onClick={() => { finishSound(); setStage('end'); }}>到这里就好</button>
+              </div>
+            </>}
+            {stage === 'end' && <>
+              <h2 role="status">{state.done ? '再坐一会儿也好' : '今天就到这里'}</h2>
+              <button type="button" className="quiet-main" data-autofocus="" onClick={onClose}>回去</button>
+              {recorded ? <p className="quiet-link" role="status">已记下一颗青露果</p> :
+                <button type="button" className="quiet-link" onClick={record}>记一颗青露果</button>}
+              <small>日期、练习方式和时长仅存本机<br />可在纪念册查看、删除或导出</small>
+            </>}
+          </section>
+        )}
+        {panel && (
+          <section className="quiet-sheet" aria-label="练习选项">
+            <header>
+              <h2>{panel === 'modes' ? '呼吸方式' : panel === 'more' ? modes[mode] : '此刻的角落'}</h2>
+              <button type="button" aria-label="收起选项" data-autofocus="" onClick={leave}><Icon name="close" /></button>
+            </header>
+            {panel === 'modes' && <>
+              {(Object.keys(modes) as BreathworkModeId[]).map(id => <button type="button" key={id}
+                className="quiet-choice" aria-pressed={mode === id} onClick={() => { setMode(id); setPanel(null); }}>
+                {modes[id]}{mode === id && <Icon name="check" />}
+              </button>)}
+              <p>随时可以回到自然呼吸，或停下来。</p>
+            </>}
+            {panel === 'more' && BREATHWORK_MODES[mode].presets.map(preset => {
+              const option = mode === 'mindful' ? { minutes: preset / 60 } : { rounds: preset };
+              return <button type="button" key={preset} className="quiet-choice" onClick={() => begin(option)}>
+                {mode === 'mindful' ? `${preset / 60} 分钟` : `${preset} 轮`}
+                <span>{mode === 'mindful' ? '开始' : clock(getPracticeSnapshot(mode, option, 0).remaining)}</span>
+              </button>;
+            })}
+            {panel === 'settings' && <>
+              <div className="quiet-scenes" role="group" aria-label="选择角落">
+                {(Object.keys(SCENES) as Scene[]).map(id => <button type="button" key={id}
+                  aria-pressed={id === scene} onClick={() => setScene(id)}>{SCENES[id]}</button>)}
+              </div>
+              <button type="button" className="quiet-choice" aria-pressed={still} disabled={silentMode || systemStill}
+                onClick={() => setReduced(!reduced)}>减少动态<span>{systemStill ? '跟随系统' : still ? '开' : '关'}</span></button>
+              <button type="button" className="quiet-choice" aria-pressed={sound.chime} disabled={silentMode}
+                onClick={sound.toggleChime}>提示音<span>{sound.chime ? '开' : '关'}</span></button>
+              {greenhouseUnlocked && <button type="button" className="quiet-choice" aria-pressed={sound.rain}
+                disabled={silentMode} onClick={sound.toggleRain}>伴雨声<span>{sound.rain ? (stage === 'paused' ? '继续时开启' : '开') : '关'}</span></button>}
+              {silentMode ? <p>静默模式下，声音和动态已关闭。</p> : sound.unavailable && <p role="status">声音暂不可用</p>}
+            </>}
+          </section>
+        )}
       </div>
-
-      {isBoxMode ? (
-        <div className="mt-3 flex flex-col items-center">
-          <div className="breathwork-pixel-screen relative flex items-center justify-center rounded-xl p-1.5">
-            <canvas
-              ref={pixelCanvasRef}
-              width={PIXEL_CANVAS_SIZE}
-              height={PIXEL_CANVAS_SIZE}
-              className="breathwork-pixel-canvas block h-[224px] w-[224px] sm:h-[231px] sm:w-[231px]"
-              aria-hidden="true"
-            />
-            {!completed && (
-              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-                <p
-                  className="font-handwritten text-[17px] leading-tight tracking-wider"
-                  style={{ color: boxPalette.text }}
-                  aria-live="polite"
-                >
-                  {snapshot.phaseLabel}
-                </p>
-                <p role="timer" className="font-handwritten mt-0.5 text-[30px] leading-none tabular-nums text-[#2F2923]">
-                  {countdown}
-                  <span className="ml-0.5 text-sm text-[#6C6156]">秒</span>
-                </p>
-              </div>
-            )}
-          </div>
-
-          {!completed && (
-            <>
-              <div
-                aria-label="方盒呼吸四拍节律"
-                className="font-handwritten mt-2.5 flex items-center justify-center gap-2 text-sm text-[#6C6156]"
-              >
-                {BOX_RHYTHM_STEPS.map((label, idx) => {
-                  const active = snapshot.phaseIndex === idx;
-                  return (
-                    <span
-                      key={label}
-                      aria-current={active ? 'step' : undefined}
-                      style={
-                        active
-                          ? { background: boxPalette.pillBg, color: boxPalette.text }
-                          : undefined
-                      }
-                      className={`rounded-md px-2 py-0.5 transition ${
-                        active ? 'font-semibold opacity-100' : 'opacity-65'
-                      }`}
-                    >
-                      {label}
-                    </span>
-                  );
-                })}
-              </div>
-              <p className="font-handwritten mt-1 text-center text-[13px] leading-relaxed text-[#6C6156]">
-                {snapshot.phaseCue}
-              </p>
-            </>
-          )}
-        </div>
-      ) : (
-        <div className="relative mt-2 grid h-[clamp(216px,34dvh,264px)] place-items-center">
-          <div className="relative -mt-8 grid h-48 w-48 place-items-center sm:h-52 sm:w-52">
-            <div
-              ref={haloRef}
-              aria-hidden="true"
-              className="breathwork-halos absolute inset-0 rounded-[48%_52%_49%_51%]"
-              style={running ? undefined : { '--breathwork-scale': snapshot.orbScale } as CSSProperties}
-            />
-            {!completed && (
-              <div className="relative text-center text-[#2F2923]">
-                <p className="font-handwritten text-lg" aria-live="polite">{snapshot.phaseLabel}</p>
-                <p role="timer" className="font-handwritten text-[2.1rem] leading-tight tabular-nums">
-                  {countdown}
-                  {modeId !== 'mindful' && <span className="ml-0.5 text-sm text-[#6C6156]">秒</span>}
-                </p>
-              </div>
-            )}
-          </div>
-          {!completed && (
-            <p className="font-handwritten absolute inset-x-0 bottom-10 text-center text-[13px] leading-relaxed text-[#6C6156]">
-              {snapshot.phaseCue}
-            </p>
-          )}
-          <img
-            src={SNAKE_SPRITE_PATH[activeSnakeFruit]}
-            alt={snakeName || '陪伴小蛇'}
-            draggable={false}
-            className="absolute bottom-0 left-1/2 h-11 w-11 -translate-x-1/2 object-contain drop-shadow-[0_3px_2px_#3D2F2640]"
-          />
-        </div>
-      )}
-
-      {completed ? (
-        <div className="mt-3 space-y-3 text-center">
-          <p ref={completionRef} tabIndex={-1} className="font-handwritten text-lg">
-            这一段呼吸结束了，不用急着做什么。
-          </p>
-          <div className="grid grid-cols-2 gap-2">
-            {recorded ? (
-              <p role="status" className="self-center text-xs text-[#325854]">已夹入一颗「青露果」</p>
-            ) : (
-              <button type="button" onClick={record} className={actionClass}>
-                收下这份平静 · 记一颗青露果
-              </button>
-            )}
-            <button type="button" onClick={onClose} className={actionClass}>直接返回洞屋</button>
-          </div>
-        </div>
-      ) : (
-        <>
-          <div role="group" aria-label="练习时长" className="mt-2.5 flex justify-center gap-2">
-            {mode.presets.map((preset) => (
-              <button
-                key={preset}
-                type="button"
-                aria-pressed={setting === preset}
-                onClick={() => {
-                  if (setting !== preset) reset(modeId, preset);
-                }}
-                className="min-h-9 rounded-full border border-[#3D2F26]/25 px-3 text-xs text-[#6C6156] hover:bg-[#F3EDE2] aria-pressed:border-[#4F7E7B] aria-pressed:bg-[#8FB9A4]/22 aria-pressed:font-semibold aria-pressed:text-[#325854]"
-              >
-                {modeId === 'mindful' ? `${preset / 60} 分钟` : `${preset} 轮`}
-              </button>
-            ))}
-          </div>
-          <div className="mt-3 flex justify-center gap-2">
-            <button
-              type="button"
-              onClick={toggleTimer}
-              className="paper-tag-btn min-h-10 min-w-28 bg-[#4F7E7B]/20 px-4 text-sm font-semibold text-[#2F2923] hover:bg-[#8FB9A4]/45"
-            >
-              {running ? '暂停' : elapsedMs > 0 ? '继续' : '开始呼吸'}
-            </button>
-            <button type="button" onClick={() => reset(modeId, setting)} className={actionClass}>
-              重置
-            </button>
-          </div>
-          <div className="mt-1 flex min-h-9 flex-wrap justify-center gap-x-3 text-xs text-[#6C6156]">
-            <button
-              type="button"
-              aria-pressed={chimeOn}
-              onClick={toggleChime}
-              disabled={silentMode}
-              className="min-h-9 px-1 enabled:hover:underline"
-            >
-              提示音：{chimeOn ? '开' : '关'}
-            </button>
-            {(elapsedMs >= 10000 || (!running && elapsedMs > 0)) && (
-              <button
-                type="button"
-                onClick={() => {
-                  stopTimer();
-                  setEndedEarly(true);
-                }}
-                className="min-h-9 px-1 hover:underline"
-              >
-                提前结束并完成
-              </button>
-            )}
-          </div>
-        </>
-      )}
-
-      <p className="mt-2 border-t border-[#3D2F26]/12 pt-2 text-center text-[11px] leading-relaxed text-[#6C6156]">
-        极简呼吸与正念练习 · 非医疗干预 · 随时可暂停或离开
-      </p>
     </dialog>
   );
 }

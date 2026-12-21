@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#efe2c9" />
+    <title>SnackSnake · 像素贪吃蛇</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #efe2c9;
+      }
+      #arcade {
+        min-height: 100dvh;
+        display: grid;
+        justify-items: center;
+        align-items: center;
+        padding: max(8px, env(safe-area-inset-top)) 12px max(8px, env(safe-area-inset-bottom));
+        background: radial-gradient(ellipse at 50% 10%, #fff7e2, #eadbc1 70%, #dbcaaf);
+      }
+    </style>
+  </head>
+  <body>
+    <main id="arcade"></main>
+    <script type="module" src="./play.tsx"></script>
+  </body>
+</html>

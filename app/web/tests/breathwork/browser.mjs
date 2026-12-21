@@ -1,0 +1,191 @@
+// Local smoke tests. An optional directory argument saves the actual viewport at each checkpoint.
+import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
+import { mkdir } from 'node:fs/promises';
+import { chromium } from 'playwright';
+
+const output = process.argv[2];
+if (output) await mkdir(output, { recursive: true });
+const base = process.env.QUIET_URL ?? 'http://127.0.0.1:5196';
+const browser = await chromium.launch({ channel: 'chrome' });
+const errors = [];
+async function setup(fixture = false) {
+  const p = await browser.newPage({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } });
+  const button = name => p.getByRole('button', { name, exact: true });
+  const click = name => button(name).click();
+  p.on('pageerror', e => { errors.push(e.message); console.error(e.message); });
+  p.setDefaultTimeout(5500);
+  await p.routeWebSocket('**/*', () => {});
+  await p.route('**/api/**', route => {
+    if (!route.request().url().endsWith('/health')) errors.push('Unexpected API call');
+    return route.fulfill({ json: { ok: true, aiMode: 'fallback' } });
+  });
+  await p.goto(fixture ? base + '/tests/breathwork/harness.html' : base);
+  if (!fixture) {
+    await click('先逛逛');
+    await click('打开极简呼吸与正念练习');
+  }
+  const modal = p.locator('dialog');
+  await modal.waitFor();
+  const picture = async name => {
+    await p.evaluate(() => Promise.all([...document.querySelectorAll('dialog img')].map(i => i.decode())));
+    if (output) await p.screenshot({ path: resolve(output, name + '.png') });
+  };
+  const art = () => modal.locator('canvas').evaluate(canvas => canvas.toDataURL());
+  const visible = async label => {
+    await modal.getByText(label, { exact: true }).first().waitFor({ state:'visible' });
+  };
+  const fit = async () => {
+    const hidden = await modal.evaluate(dialog => [...dialog.querySelectorAll('button')].filter(el => {
+      const r = el.getBoundingClientRect();
+      const center = document.elementFromPoint(r.x+r.width/2, r.y+r.height/2);
+      return r.x < 0 || r.y < 0 || r.right > innerWidth+1 || r.bottom > innerHeight+1
+        || r.height < 43 || !el.contains(center);
+    }).map(el => el.outerHTML));
+    assert.deepEqual(hidden, []);
+    assert.equal(await modal.evaluate(el => el.scrollWidth > el.clientWidth), false);
+  };
+  return { p, modal, button, click, picture, fit, art, visible };
+}
+
+try {
+  const { p, modal, button, click, picture, fit, art, visible } = await setup();
+  const saved = () => p.evaluate(() => JSON.parse(localStorage.getItem('memory-snake-world-v1')).entries);
+  assert.equal((await saved()).length, 0);
+  for (const [width,height] of [[320,568],[360,800],[844,390],[390,844]]) {
+    await p.setViewportSize({width,height});
+    await fit();
+    await picture('entry-' + width);
+  }
+  await click('场景、声音与动态');
+  await fit();
+  assert.equal(await modal.getByText('伴雨声').count(), 0);
+  await picture('settings');
+  await click('炉边暖意');
+  await click('收起选项');
+  await picture('hearth-entry');
+  await click('更多时长');
+  await picture('minutes');
+  await modal.getByRole('button', {name:/5 分钟/}).click();
+  await click('暂停');
+  await visible(/已暂停 · (05:00|04:59)/);
+  await click('重新选择');
+  await click('自然呼吸 · 正念静坐');
+  await picture('modes');
+  await click('放松呼吸 · 4-7-8');
+  await click('按轮数练习');
+  await picture('rounds');
+  await modal.getByRole('button', {name:/6 轮/}).click();
+  await visible('鼻尖轻吸');
+  await click('暂停');
+  await visible(/已暂停 · 01:5[34]/);
+  await click('重新选择');
+  await click('场景、声音与动态');
+  await click('荷叶小舟');
+  await click('收起选项');
+  await picture('moon-entry');
+  await click('2 分钟');
+  await p.waitForTimeout(4150);
+  await visible('温柔屏息');
+  await fit();
+  await picture('hold');
+  await click('改为自然呼吸');
+  await visible('回到自然呼吸');
+  await click('暂停');
+  await fit();
+  const paused = await art();
+  const time = await modal.getByRole('status').textContent();
+  await picture('pause');
+  await p.waitForTimeout(1100);
+  assert.equal(paused === await art(), true);
+  assert.equal(time, await modal.getByRole('status').textContent());
+  await click('继续');
+  await p.waitForTimeout(800);
+  assert.equal(await modal.locator('.quiet-guide').count(), 0);
+  await click('暂停');
+  await click('到这里就好');
+  await visible('今天就到这里');
+  await picture('early');
+  await click('回去');
+  assert.equal((await saved()).length, 0);
+  await click('打开极简呼吸与正念练习');
+  await click('3 分钟');
+  await click('暂停');
+  await visible(/已暂停 · (03:00|02:59)/);
+  await click('继续');
+  await p.keyboard.press('Escape');
+  await modal.waitFor({ state: 'detached' });
+  assert.equal((await saved()).length, 0);
+  console.log('PASS mobile layouts, five minutes, six rounds, switch to unpaced, pause, resume, skip and Esc');
+
+  await click('打开极简呼吸与正念练习');
+  await click('场景、声音与动态');
+  await modal.getByRole('button', {name:/减少动态/}).click();
+  await click('收起选项');
+  await click('自然呼吸 · 正念静坐');
+  await click('方盒呼吸 · 4-4-4-4');
+  await click('1 分钟');
+  await visible('轻吸气');
+  const still = await art();
+  await p.waitForTimeout(4210);
+  await visible('轻屏息');
+  assert.equal(still === await art(), true);
+  await picture('still');
+  await click('关闭呼吸练习');
+  assert.equal((await saved()).length, 0);
+  await p.emulateMedia({ reducedMotion: 'reduce' });
+  await click('打开极简呼吸与正念练习');
+  await click('场景、声音与动态');
+  assert(await modal.getByRole('button', {name:/减少动态/}).isDisabled());
+  await click('收起选项');
+  await click('1 分钟');
+  await p.waitForTimeout(1200);
+  await click('暂停');
+  await click('到这里就好');
+  assert.equal((await saved()).length, 0);
+  await button('记一颗青露果').evaluate(el => { el.click(); el.click(); });
+  await visible('已记下一颗青露果');
+  await picture('saved');
+  await click('回去');
+  const entries = await saved();
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].fruitType, 'calm_dew');
+  assert(!entries[0].rawText.includes('完成'));
+  console.log('PASS user and OS reduced motion, direct exit, explicit optional save, duplicate suppression');
+  await p.close();
+
+  const f = await setup(true);
+  const option = name => f.modal.getByRole('button', {name});
+  const rain = () => f.p.evaluate(() => window.rainState());
+  await f.click('场景、声音与动态');
+  assert.equal(await option(/伴雨声/).count(), 0);
+  await f.p.evaluate(() => window.setUnlocked(true));
+  await option(/伴雨声/).click();
+  assert.equal(await rain(), 'continuous');
+  await option(/提示音/).click();
+  await f.picture('rain');
+  await f.click('收起选项');
+  await f.click('1 分钟');
+  await f.click('暂停');
+  assert.equal(await rain(), 'off');
+  await f.click('继续');
+  assert.equal(await rain(), 'continuous');
+  await f.p.evaluate(() => window.setSilent(true));
+  await f.click('场景、声音与动态');
+  assert.equal(await rain(), 'off');
+  for (const key of [/提示音/, /伴雨声/, /减少动态/]) assert(await option(key).isDisabled());
+  await f.picture('silent');
+  await f.p.evaluate(() => window.setSilent(false));
+  await option(/伴雨声/).click();
+  await f.click('收起选项');
+  await f.click('继续');
+  assert.equal(await rain(), 'continuous');
+  await f.p.evaluate(() => window.setUnlocked(false));
+  await f.p.waitForFunction(() => window.rainState() === 'off');
+  await f.click('关闭呼吸练习');
+  assert.equal(await rain(), 'off');
+  assert.deepEqual(errors, []);
+  console.log('PASS rain entitlement, pause/resume, silent mode, loss of entitlement, teardown and API boundaries');
+} finally {
+  await browser.close();
+}

@@ -43,7 +43,7 @@ export const BREATHWORK_MODES: Record<BreathworkModeId, Mode> = {
   mindful: {
     title: '极简正念静坐',
     subtitle: '不追赶节拍，只安静陪自己待一会儿',
-    presets: [60, 180, 300],
+    presets: [60, 120, 180, 300],
     defaultSetting: 60,
     phases: [{ id: 'mindful', durationSec: 60, label: '自然呼吸', cue: '留意气息进出，走神了就轻轻回来' }],
   },
@@ -103,6 +103,28 @@ export function getBreathworkSnapshot(modeId: BreathworkModeId, settingValue: nu
   };
 }
 
+export type PracticeLength = { minutes: number } | { rounds: number };
+
+/** A minute preset ends on time, never in the middle of a hold.
+ * Complete the last whole cycle, then leave the remaining seconds unguided. */
+export function getPracticeSnapshot(mode: BreathworkModeId, length: PracticeLength, ms: number, freeAt: number | null = null) {
+  const cycle = getBreathworkSnapshot(mode, 1, 0).totalMs;
+  const total = 'minutes' in length ? length.minutes * 60000 : length.rounds * cycle;
+  const elapsed = Math.min(total, Math.max(0, Number.isNaN(ms) ? 0 : ms));
+  const rounds = Math.floor(total / cycle);
+  const guideEnd = mode === 'mindful' ? 0 : Math.min(freeAt ?? total, rounds * cycle);
+  const guided = elapsed < guideEnd;
+  const part = guided
+    ? getBreathworkSnapshot(mode, rounds, elapsed)
+    : getBreathworkSnapshot('mindful', total / 1000, elapsed);
+  return {
+    total, elapsed, guided, guideEnd, done: elapsed >= total,
+    phase: part.phase, label: part.phaseLabel, seconds: part.phaseRemainingSec,
+    remaining: Math.ceil((total - elapsed) / 1000),
+    fullness: guided ? (part.orbScale - 0.64) / 0.36 : 0,
+  };
+}
+
 export const BOX_PIXEL_GRID = 33;
 export const BOX_PIXEL_CENTER = 16;
 export const BOX_PIXEL_CORNER_INDICES = [0, 20, 40, 60] as const;
@@ -133,6 +155,8 @@ export function buildBreathworkCalmEntry(
   modeId: BreathworkModeId,
   actualDurationSec: number,
   snakeName: string,
+  endedEarly = false,
+  returnedToNatural = false,
 ) {
   const seconds = Number.isFinite(actualDurationSec) ? Math.max(0, Math.round(actualDurationSec)) : 0;
   const minutes = Math.floor(seconds / 60);
@@ -141,10 +165,13 @@ export function buildBreathworkCalmEntry(
     .filter(Boolean)
     .join(' ');
   const name = snakeName.trim();
-  const summary = `完成了一段 ${BREATHWORK_MODES[modeId].title}（约 ${duration}）`;
+  const practice = returnedToNatural && modeId !== 'mindful'
+    ? `${BREATHWORK_MODES[modeId].title}，然后按自己的节奏呼吸`
+    : BREATHWORK_MODES[modeId].title;
+  const summary = `${endedEarly ? '练习了' : '完成了一段'} ${practice}（约 ${duration}）`;
   return {
     rawText: `${summary}。`,
-    cleanedText: `${summary}，让节奏慢慢静下来。`,
+    cleanedText: `${summary}。`,
     fruitType: 'calm_dew' as const,
     reply: name && name.length <= 16
       ? `「${name}」安静地陪着你。`

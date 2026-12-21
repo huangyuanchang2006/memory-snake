@@ -1,4 +1,5 @@
 import type { CrisisResource, DlcSceneId, EmotionFruitType, HealthResponse, OrderRecord, RespondResponse } from '../types/domain';
+import { isCompanionResponse } from './companionValidation';
 
 const FREE_CRISIS_RESOURCES: CrisisResource[] = [
   { name: '全国统一心理援助热线', phone: '12356', hours: '24小时', note: '免费心理援助' },
@@ -44,6 +45,9 @@ const FRUIT_TYPES = Object.keys(FRUIT_PROFILES) as EmotionFruitType[];
 // shortcut: mirrors app/server fallback & crisis guard for static GitHub Pages preview; unify when a live backend is deployed
 export function buildLocalCompanionResponse(text: string, silentMode?: boolean): RespondResponse {
   const cleanedText = text.trim();
+  if (!cleanedText || cleanedText.length > 2000) {
+    throw new Error('请先写下或说出一句话（2000字以内）。');
+  }
   const normalized = cleanedText.normalize('NFKC').replace(/\p{Cf}/gu, '');
   const compact = normalized.replace(/[\s\p{P}]/gu, '');
   const isCrisis =
@@ -94,37 +98,56 @@ export async function requestCompanionResponse(payload: {
   source: 'voice' | 'text';
   silentMode?: boolean;
 }): Promise<RespondResponse> {
+  // The local guard can show help immediately, including when the API is unavailable.
+  const local = buildLocalCompanionResponse(payload.text, payload.silentMode);
+  if (local.isCrisis) return local;
+
+  let res: Response;
   try {
-    const res = await fetch('/api/respond', {
+    res = await fetch('/api/respond', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    if (res.ok) {
-      const contentType = res.headers.get('content-type') || '';
-      if (contentType.includes('application/json')) {
-        return (await res.json()) as RespondResponse;
-      }
-    }
-    if (res.status === 400) {
-      const errBody = (await res.json().catch(() => null)) as { message?: string } | null;
-      throw new Error(errBody?.message || '请先写下或说出一句话（2000字以内）。');
-    }
   } catch (err) {
-    if (err instanceof Error && err.message.includes('2000字以内')) {
-      throw err;
-    }
+    if (err instanceof Error && err.name === 'AbortError') throw err;
+    return local;
   }
-  return buildLocalCompanionResponse(payload.text, payload.silentMode);
+  // Static hosts may not serve POST routes. Other HTTP failures are not offline success.
+  if (res.status === 404 || res.status === 405) return local;
+  if (!res.ok) {
+    const error = await res.json().catch(() => null);
+    if (res.status === 400 && typeof error?.message === 'string' && error.message.trim()) {
+      throw new Error(error.message);
+    }
+    throw new Error(`回应请求失败（HTTP ${res.status}），本次未记录，请稍后重试。`);
+  }
+
+  const contentType = res.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+  const data: unknown = contentType === 'application/json' ? await res.json().catch(() => null) : null;
+  if (!isCompanionResponse(data)) {
+    throw new Error('收到的回应不完整，本次未记录，请重试。');
+  }
+  return data;
 }
 
 export type TranscribeResult =
   | { ok: true; rawText: string }
   | { ok: false; unconfigured: boolean; message: string };
 
+function isObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function responseMessage(body: unknown, fallback: string): string {
+  return isObject(body) && typeof body.message === 'string' && body.message.trim()
+    ? body.message : fallback;
+}
+
 export async function requestAudioTranscription(
   audioBlob: Blob,
   filename = 'voice-note.webm',
+  signal?: AbortSignal,
 ): Promise<TranscribeResult> {
   const form = new FormData();
   form.append('audio', audioBlob, filename);
@@ -134,8 +157,10 @@ export async function requestAudioTranscription(
     res = await fetch('/api/transcribe', {
       method: 'POST',
       body: form,
+      signal,
     });
   } catch {
+    signal?.throwIfAborted();
     return {
       ok: false,
       unconfigured: true,
@@ -143,26 +168,23 @@ export async function requestAudioTranscription(
     };
   }
 
-  if (res.status === 501 || res.status === 404 || res.status === 405) {
-    const body = (await res.json().catch(() => null)) as { message?: string } | null;
-    return {
-      ok: false,
-      unconfigured: true,
-      message: body?.message || '尚未配置云端语音转写，可改用浏览器语音或文字输入。',
-    };
-  }
-
+  const body: unknown = await res.json().catch(() => null);
+  signal?.throwIfAborted();
   if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { message?: string } | null;
+    const unconfigured = [501, 404, 405].includes(res.status);
     return {
       ok: false,
-      unconfigured: false,
-      message: body?.message || '语音转写暂时不可用，请改用文字输入。',
+      unconfigured,
+      message: responseMessage(body, unconfigured
+        ? '尚未配置云端语音转写，可改用浏览器语音或文字输入。'
+        : '语音转写暂时不可用，请改用文字输入。'),
     };
   }
 
-  const data = (await res.json()) as { rawText?: string };
-  return { ok: true, rawText: (data.rawText || '').trim() };
+  if (!isObject(body) || typeof body.rawText !== 'string' || !body.rawText.trim()) {
+    return { ok: false, unconfigured: false, message: '未识别出有效文字，可以重试或直接输入。' };
+  }
+  return { ok: true, rawText: body.rawText.trim() };
 }
 
 export interface CreateOrderResponse {
@@ -196,13 +218,28 @@ export async function createAlipayOrder(payload:
   return body;
 }
 
+function isQueryOrder(value: unknown): value is OrderRecord {
+  return isObject(value) && typeof value.outTradeNo === 'string' && !!value.outTradeNo.trim()
+    && (value.sku === 'stage_keepsake_scroll' || value.sku === 'scene_dlc_greenhouse')
+    && typeof value.totalAmount === 'string' && typeof value.subject === 'string'
+    && (value.status === 'CREATED' || value.status === 'PAID' ||
+      value.status === 'CLOSED' || value.status === 'REFUNDED')
+    && (value.sceneId === undefined || value.sceneId === 'greenhouse')
+    && [value.stageId, value.alipayTradeNo, value.createdAt, value.paidAt]
+      .every((field) => field === undefined || typeof field === 'string');
+}
+
 export async function queryAlipayOrder(outTradeNo: string): Promise<QueryOrderResponse> {
   const res = await fetch(`/api/pay/query/${encodeURIComponent(outTradeNo)}`);
-  const body = (await res.json().catch(() => null)) as
-    | (QueryOrderResponse & { message?: string })
-    | null;
-  if (!res.ok || !body?.order) {
-    throw new Error(body?.message || `查询订单状态失败（HTTP ${res.status}）`);
+  const body: unknown = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(responseMessage(body, `查询订单状态失败（HTTP ${res.status}）`));
   }
-  return body;
+  // A recovered order can lack its display title, creation time and journal binding.
+  const order = isObject(body) && isObject(body.order) ? { subject: '', ...body.order } : null;
+  if (!isObject(body) || !isQueryOrder(order) || typeof body.unlocked !== 'boolean' ||
+      typeof body.tradeStatus !== 'string' || !body.tradeStatus.trim()) {
+    throw new Error('订单信息不完整，请保留订单号，稍后重新查询。');
+  }
+  return { order, unlocked: body.unlocked, tradeStatus: body.tradeStatus };
 }

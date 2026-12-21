@@ -53,11 +53,11 @@ export function exportEntriesToMarkdown(payload: ExportPayload): string {
     }
 
     for (const entry of stageEntries) {
-      const fruit = FRUIT_META[entry.fruitType];
+      const fruitName = entry.needsFruitReview ? '果实待确认' : FRUIT_META[entry.fruitType].name;
       const demoTag = entry.isSyntheticDemo ? '【合成示例】' : '';
       const sourceLabel = entry.source === 'voice' ? '语音' : '文字';
       lines.push(
-        `### ${formatLocalDateTime(entry.createdAt)} · ${fruit.name}（${sourceLabel}）${demoTag}`,
+        `### ${formatLocalDateTime(entry.createdAt)} · ${fruitName}（${sourceLabel}）${demoTag}`,
       );
       lines.push(``);
       lines.push(`- 整理文本：${entry.cleanedText}`);

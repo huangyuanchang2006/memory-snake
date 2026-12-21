@@ -9,16 +9,20 @@ import {
 import { DewLeafIcon, ShopItemArt } from './GardenArt';
 
 interface YardShopModalProps {
+  greenhouseUnlocked: boolean;
+  onUnlock: () => void;
   dewLeaves: number;
   shop: ShopState;
   snakeName: string;
-  onBuyItem: (itemId: ShopItemId) => { ok: boolean; reason?: 'insufficient_leaves' | 'already_owned' };
-  onFeedSnack: (itemId: ShopItemId) => { ok: boolean; reaction?: string };
+  onBuyItem: (itemId: ShopItemId) => Promise<{ ok: boolean; reason?: 'insufficient_leaves' | 'already_owned' | 'scene_locked' }>;
+  onFeedSnack: (itemId: ShopItemId) => Promise<{ ok: boolean; reaction?: string }>;
   onTogglePlaceDurable: (itemId: ShopItemId) => void;
   onClose: () => void;
 }
 
 export function YardShopModal({
+  greenhouseUnlocked,
+  onUnlock,
   dewLeaves,
   shop,
   snakeName,
@@ -28,12 +32,17 @@ export function YardShopModal({
   onClose,
 }: YardShopModalProps) {
   const [notice, setNotice] = useState<string | null>(null);
-  const consumables = SHOP_ITEMS.filter((item) => item.kind === 'consumable');
-  const durables = SHOP_ITEMS.filter((item) => item.kind === 'durable');
+  const consumables = SHOP_ITEMS.filter((item) => !item.requiresScene && item.kind === 'consumable');
+  const durables = SHOP_ITEMS.filter((item) => !item.requiresScene && item.kind === 'durable');
   const displaySnake = snakeName || '小蛇';
 
-  const handleBuy = (item: ShopItemDefinition) => {
-    const res = onBuyItem(item.id);
+  const handleBuy = async (item: ShopItemDefinition) => {
+    const res = await onBuyItem(item.id);
+    if (!res.ok && !res.reason) return setNotice('购买未保存，请重试。');
+    if (res.reason === 'scene_locked') {
+      onUnlock();
+      return;
+    }
     if (!res.ok) {
       setNotice(
         res.reason === 'already_owned'
@@ -49,16 +58,18 @@ export function YardShopModal({
     );
   };
 
-  const handleFeed = (item: ShopItemDefinition) => {
-    const res = onFeedSnack(item.id);
+  const handleFeed = async (item: ShopItemDefinition) => {
+    const res = await onFeedSnack(item.id);
     if (res.ok) {
       onClose();
+    } else {
+      setNotice('这次没有递出零食，请检查库存后重试。');
     }
   };
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#2F2923]/55 p-3 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/25 p-3 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-label="山丘小铺"
@@ -71,20 +82,20 @@ export function YardShopModal({
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 8, scale: 0.98 }}
         transition={{ duration: 0.2, ease: 'easeOut' }}
-        className="parchment-note flex max-h-[86dvh] w-full max-w-[420px] flex-col overflow-hidden bg-[#FAF5EB] p-4 shadow-2xl"
+        className="modal-surface parchment-note flex max-h-[86dvh] w-full max-w-[420px] flex-col overflow-hidden bg-elevated p-5"
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-2 border-b border-[#3D2F26]/15 pb-3">
+        <div className="flex items-start justify-between gap-2 border-b border-soft pb-3">
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="font-storybook text-base font-semibold text-[#3D2F26]">山丘小铺</h2>
-              <span className="inline-flex items-center gap-1 rounded-full border border-[#3D2F26]/25 bg-[#F2EBE0] px-2 py-0.5 text-[11px] font-semibold text-[#3D2F26]">
+              <h2 className="font-storybook text-base font-semibold text-ink">山丘小铺</h2>
+              <span className="inline-flex items-center gap-1 rounded-full border border-soft bg-[#F2EBE0] px-2 py-0.5 text-[11px] font-semibold text-ink">
                 <DewLeafIcon className="h-3.5 w-3.5" />
                 <span>{dewLeaves} 露叶</span>
               </span>
             </div>
-            <p className="mt-1 text-[11px] leading-relaxed text-[#6C6156]">
-              露叶全靠小院自然长成，不卖币也不催收；换点零嘴或小物陪{displaySnake}慢慢过日子。
+            <p className="mt-1 text-[11px] leading-relaxed text-muted">
+              采收植物攒下露叶，换点零嘴或小物陪{displaySnake}慢慢过日子。
             </p>
           </div>
           <button
@@ -98,7 +109,7 @@ export function YardShopModal({
         </div>
 
         {notice && (
-          <div className="mt-2.5 rounded-xl border border-[#8FB9A4]/50 bg-[#EEF5F1] px-3 py-1.5 text-[11.5px] text-[#2F4E46]">
+          <div className="mt-2.5 rounded-2xl border border-[#86B8A3]/50 bg-[#EEF5F1] px-3 py-1.5 text-[11.5px] text-[#2F4E46]">
             {notice}
           </div>
         )}
@@ -108,7 +119,7 @@ export function YardShopModal({
           {/* Section 1: Consumable Snacks */}
           <section>
             <div className="mb-2 flex items-baseline justify-between">
-              <h3 className="text-xs font-semibold text-[#3D2F26]">小蛇零嘴 · 陪伴轻互动</h3>
+              <h3 className="text-xs font-semibold text-ink">小蛇零嘴 · 陪伴轻互动</h3>
               <span className="text-[10.5px] text-[#7D6C5D]">喂食不记入日记、不影响蜕皮</span>
             </div>
             <div className="space-y-2">
@@ -118,21 +129,21 @@ export function YardShopModal({
                 return (
                   <div
                     key={item.id}
-                    className="flex items-center gap-3 rounded-2xl border border-[#3D2F26]/16 bg-[#F6EFE2]/80 p-2.5"
+                    className="flex items-center gap-3 rounded-2xl border border-soft bg-[#F6EFE2]/80 p-2.5"
                   >
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#3D2F26]/12 bg-[#FAF5EB]">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-soft bg-elevated">
                       <ShopItemArt itemId={item.id} className="h-9 w-9" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
-                        <span className="text-[12.5px] font-semibold text-[#3D2F26]">{item.name}</span>
+                        <span className="text-[12.5px] font-semibold text-ink">{item.name}</span>
                         {count > 0 && (
                           <span className="rounded-full bg-[#E8DFCE] px-1.5 py-0.5 text-[10px] font-medium text-[#5A4635]">
                             已有 {count}
                           </span>
                         )}
                       </div>
-                      <p className="mt-0.5 text-[11px] leading-snug text-[#6C6156]">{item.description}</p>
+                      <p className="mt-0.5 text-[11px] leading-snug text-muted">{item.description}</p>
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-1">
                       <button
@@ -141,7 +152,7 @@ export function YardShopModal({
                         disabled={!canAfford}
                         className={`inline-flex min-h-[28px] items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
                           canAfford
-                            ? 'bg-[#3D2F26] text-[#FAF5EB] hover:bg-[#523B26]'
+                            ? 'bg-warm text-ink hover:bg-warm/80'
                             : 'cursor-not-allowed bg-[#E7DFD3] text-[#8E7F70]'
                         }`}
                       >
@@ -167,7 +178,7 @@ export function YardShopModal({
           {/* Section 2: Durable Decor */}
           <section>
             <div className="mb-2 flex items-baseline justify-between">
-              <h3 className="text-xs font-semibold text-[#3D2F26]">永久小物 · 洞屋与小院角落</h3>
+              <h3 className="text-xs font-semibold text-ink">永久小物 · 洞屋与小院角落</h3>
               <span className="text-[10.5px] text-[#7D6C5D]">换一次永久拥有，随时摆出或收起</span>
             </div>
             <div className="space-y-2">
@@ -178,21 +189,21 @@ export function YardShopModal({
                 return (
                   <div
                     key={item.id}
-                    className="flex items-center gap-3 rounded-2xl border border-[#3D2F26]/16 bg-[#F6EFE2]/80 p-2.5"
+                    className="flex items-center gap-3 rounded-2xl border border-soft bg-[#F6EFE2]/80 p-2.5"
                   >
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#3D2F26]/12 bg-[#FAF5EB]">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-soft bg-elevated">
                       <ShopItemArt itemId={item.id} className="h-9 w-9" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
-                        <span className="text-[12.5px] font-semibold text-[#3D2F26]">{item.name}</span>
+                        <span className="text-[12.5px] font-semibold text-ink">{item.name}</span>
                         {item.anchor && (
-                          <span className="rounded-full bg-[#EFE7D9] px-1.5 py-0.5 text-[10px] text-[#6C6156]">
+                          <span className="rounded-full bg-[#EFE7D9] px-1.5 py-0.5 text-[10px] text-muted">
                             {item.anchor.label}
                           </span>
                         )}
                       </div>
-                      <p className="mt-0.5 text-[11px] leading-snug text-[#6C6156]">{item.description}</p>
+                      <p className="mt-0.5 text-[11px] leading-snug text-muted">{item.description}</p>
                     </div>
                     <div className="shrink-0">
                       {owned ? (
@@ -209,7 +220,7 @@ export function YardShopModal({
                           className={`min-h-[30px] rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
                             placed
                               ? 'border border-[#4F7E7B]/55 bg-[#EEF5F3] text-[#2A4D50] hover:bg-[#E0EFEA]'
-                              : 'border border-[#3D2F26]/30 bg-[#FAF5EB] text-[#3D2F26] hover:bg-[#F3EDE2]'
+                              : 'border border-soft bg-elevated text-ink hover:bg-surface'
                           }`}
                         >
                           {placed ? '已摆出 · 收起' : '摆出来'}
@@ -221,7 +232,7 @@ export function YardShopModal({
                           disabled={!canAfford}
                           className={`inline-flex min-h-[30px] items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
                             canAfford
-                              ? 'bg-[#3D2F26] text-[#FAF5EB] hover:bg-[#523B26]'
+                              ? 'bg-warm text-ink hover:bg-warm/80'
                               : 'cursor-not-allowed bg-[#E7DFD3] text-[#8E7F70]'
                           }`}
                         >
@@ -234,6 +245,28 @@ export function YardShopModal({
                 );
               })}
             </div>
+          </section>
+          <section className="space-y-2">
+            <h3 className="text-xs font-semibold">温室限定货架</h3>
+            {SHOP_ITEMS.filter(item => item.requiresScene).map(item => {
+              const owned = shop.ownedDurables.includes(item.id);
+              const count = shop.consumables[item.id] ?? 0;
+              return <article key={item.id} className="flex items-center gap-2 rounded-2xl border border-[#859b89]/45 bg-[#edf1e9] p-2 text-xs">
+                <ShopItemArt itemId={item.id} className="h-10 w-10 shrink-0" />
+                <div className="flex-1"><strong>{item.name}</strong>
+                  <span className="ml-1 rounded bg-[#d7e4d9] px-1 text-[10px]">温室专属</span>
+                  <p className="mt-1 text-[11px]">{item.description}</p>
+                  <small>{item.price} 露叶{count > 0 && ` · 已有 ${count}`}</small>
+                </div>
+                <div className="grid gap-1">
+                  {!greenhouseUnlocked ? <button className="paper-tag-btn p-1.5" onClick={onUnlock}>了解解锁</button>
+                    : owned ? <button className="paper-tag-btn p-1.5" onClick={() => onTogglePlaceDurable(item.id)}>
+                      {shop.placedDurables.includes(item.id) ? '收起' : '摆出来'}</button>
+                    : <button className="paper-tag-btn p-1.5" onClick={() => handleBuy(item)}>兑换</button>}
+                  {greenhouseUnlocked && count > 0 && <button onClick={() => handleFeed(item)}>递给{displaySnake}</button>}
+                </div>
+              </article>;
+            })}
           </section>
         </div>
       </motion.div>

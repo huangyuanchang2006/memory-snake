@@ -1,0 +1,6 @@
+{
+  "name": "snacksnake-breathwork-checks",
+  "private": true,
+  "type": "module",
+  "devDependencies": { "playwright": "1.66.0" }
+}

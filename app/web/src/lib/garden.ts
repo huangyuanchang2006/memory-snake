@@ -1,6 +1,9 @@
+import type { DlcSceneId } from '../types/domain';
+
 export type GardenCropType =
-  | 'small_apple'
-  | 'dew_leaf'
+  | 'luminous_fern'
+  | 'rain_orchid'
+  | 'evening_primrose'
   | 'strawberry'
   | 'raspberry'
   | 'blackcurrant';
@@ -9,9 +12,9 @@ export type GardenCropRarity = 'normal' | 'rare';
 
 /**
  * 4 visible natural-growth stages (inspired by Travel Frog's time-elapsed growth without progress bars):
- * sprout (0-35%) -> leafy (35-70%) -> unripe (70-100%) -> ready (100%, harvestable)
+ * resting (0-35%) -> budding (35-70%) -> unripe (70-100%) -> ripe (100%, harvestable)
  */
-export type GardenGrowthStage = 'sprout' | 'leafy' | 'unripe' | 'ready';
+export type GardenGrowthStage = 'resting' | 'budding' | 'unripe' | 'ripe';
 
 export interface GardenCropMeta {
   id: GardenCropType;
@@ -29,8 +32,7 @@ export interface GardenSlotAnchor {
   yPct: number;
   /** Width percentage relative to the 200%-wide 3:2 exterior panorama for perspective-locked sizing. */
   sizePct: number;
-  allowedCrops: GardenCropType[];
-  tiltDeg?: number;
+  cropType: GardenCropType;
 }
 
 export interface GardenSlotState {
@@ -59,6 +61,9 @@ export interface HarvestResult {
 export type ShopItemKind = 'consumable' | 'durable';
 
 export type ShopItemId =
+  | 'rain_osmanthus_cake'
+  | 'glass_wind_chime'
+  | 'moss_terrarium'
   | 'baked_apple_chips'
   | 'honey_pine_nuts'
   | 'chamomile_tea'
@@ -74,7 +79,7 @@ export interface CaveCarryMeta {
 }
 
 export interface ShopItemAnchor {
-  scene: 'attic' | 'yard';
+  scene: 'attic' | 'yard' | DlcSceneId;
   xPct: number;
   yPct: number;
   label: string;
@@ -84,6 +89,7 @@ export interface ShopItemDefinition {
   id: ShopItemId;
   name: string;
   kind: ShopItemKind;
+  requiresScene?: DlcSceneId;
   price: number;
   description: string;
   feedReaction?: string;
@@ -107,16 +113,9 @@ export const GARDEN_RARE_REWARD = 3;
 export const INITIAL_READY_COUNT = 5;
 
 export const GARDEN_CROPS: Record<GardenCropType, GardenCropMeta> = {
-  small_apple: {
-    id: 'small_apple',
-    name: '树下小苹果',
-    rareName: '蜜光小金果',
-  },
-  dew_leaf: {
-    id: 'dew_leaf',
-    name: '嫩露叶',
-    rareName: '晨露金叶',
-  },
+  luminous_fern: { id: 'luminous_fern', name: '夜光蕨', rareName: '星辉夜光蕨' },
+  rain_orchid: { id: 'rain_orchid', name: '雨露兰', rareName: '水晶雨露兰' },
+  evening_primrose: { id: 'evening_primrose', name: '月见草', rareName: '银月见草' },
   strawberry: {
     id: 'strawberry',
     name: '山坡草莓',
@@ -134,36 +133,52 @@ export const GARDEN_CROPS: Record<GardenCropType, GardenCropMeta> = {
   },
 };
 
-/**
- * 14 perspective-calibrated anchor slots measured directly against the 5% grid of
- * `bg-yard-hill.webp` (1248x832, exact 3:2 matching the 200%-wide stage panorama).
- * Coordinates represent the root/base contact point of each plant on the soil ridge.
- */
+// Root coordinates on the 1248 × 832 panorama. Each perennial keeps its bed and species.
 export const GARDEN_SLOT_ANCHORS: readonly GardenSlotAnchor[] = [
-  // Left tilled soil bed — back row (4 parallel ridges, slightly smaller for depth)
-  { id: 'left-bed-1', xPct: 9.8, yPct: 61.2, sizePct: 4.3, allowedCrops: ['strawberry', 'dew_leaf'], tiltDeg: -3 },
-  { id: 'left-bed-2', xPct: 14.8, yPct: 60.0, sizePct: 4.3, allowedCrops: ['dew_leaf', 'strawberry'], tiltDeg: 2 },
-  { id: 'left-bed-3', xPct: 21.5, yPct: 61.6, sizePct: 4.4, allowedCrops: ['raspberry', 'dew_leaf'], tiltDeg: -2 },
-  { id: 'left-bed-4', xPct: 28.5, yPct: 62.8, sizePct: 4.4, allowedCrops: ['blackcurrant', 'raspberry'], tiltDeg: 3 },
-
-  // Left tilled soil bed — front row (4 parallel ridges, slightly larger in foreground)
-  { id: 'left-bed-5', xPct: 12.8, yPct: 64.0, sizePct: 4.9, allowedCrops: ['strawberry', 'raspberry'], tiltDeg: -2 },
-  { id: 'left-bed-6', xPct: 19.2, yPct: 65.2, sizePct: 4.9, allowedCrops: ['dew_leaf', 'strawberry'], tiltDeg: 3 },
-  { id: 'left-bed-7', xPct: 26.2, yPct: 66.3, sizePct: 5.0, allowedCrops: ['raspberry', 'blackcurrant'], tiltDeg: -3 },
-  { id: 'left-bed-8', xPct: 32.8, yPct: 66.8, sizePct: 4.9, allowedCrops: ['blackcurrant', 'dew_leaf'], tiltDeg: 2 },
-
-  // Right tilled soil bed — back & front rows (inside right timber-edged garden bed)
-  { id: 'right-bed-1', xPct: 71.8, yPct: 60.5, sizePct: 4.2, allowedCrops: ['dew_leaf', 'strawberry'], tiltDeg: -2 },
-  { id: 'right-bed-2', xPct: 79.5, yPct: 59.2, sizePct: 4.1, allowedCrops: ['strawberry', 'dew_leaf'], tiltDeg: 3 },
-  { id: 'right-bed-3', xPct: 75.0, yPct: 62.8, sizePct: 4.6, allowedCrops: ['raspberry', 'dew_leaf'], tiltDeg: -2 },
-  { id: 'right-bed-4', xPct: 83.2, yPct: 61.4, sizePct: 4.5, allowedCrops: ['blackcurrant', 'strawberry'], tiltDeg: 2 },
-
-  // Sunny grassy slope directly under the hilltop apple tree
-  { id: 'tree-drop-1', xPct: 34.5, yPct: 24.4, sizePct: 4.2, allowedCrops: ['small_apple'], tiltDeg: -4 },
-  { id: 'tree-drop-2', xPct: 44.0, yPct: 27.0, sizePct: 4.2, allowedCrops: ['small_apple'], tiltDeg: 5 },
+  // Outer beds leave room for the woody crowns.
+  { id: 'left-bed-1', xPct: 6.8, yPct: 61.4, sizePct: 7.8, cropType: 'blackcurrant' },
+  { id: 'right-bed-2', xPct: 86.1, yPct: 59.2, sizePct: 7.3, cropType: 'blackcurrant' },
+  // Canes on the back ridges.
+  { id: 'left-bed-3', xPct: 17.1, yPct: 60.9, sizePct: 7.2, cropType: 'raspberry' },
+  { id: 'left-bed-4', xPct: 29.0, yPct: 63.3, sizePct: 7.5, cropType: 'raspberry' },
+  { id: 'right-bed-1', xPct: 76.0, yPct: 60.4, sizePct: 6.9, cropType: 'raspberry' },
+  // Low runners just inside the front timber edges.
+  { id: 'left-bed-5', xPct: 11.9, yPct: 65.1, sizePct: 6.4, cropType: 'strawberry' },
+  { id: 'left-bed-7', xPct: 23.1, yPct: 67.1, sizePct: 6.8, cropType: 'strawberry' },
+  { id: 'right-bed-3', xPct: 71.6, yPct: 64.5, sizePct: 6.4, cropType: 'strawberry' },
+  { id: 'right-bed-4', xPct: 80.6, yPct: 62.9, sizePct: 6.1, cropType: 'strawberry' },
 ];
 
+export const GREENHOUSE_SLOT_ANCHORS: readonly GardenSlotAnchor[] = [
+  { id: 'window-fern', xPct: 31.5, yPct: 54, sizePct: 8, cropType: 'luminous_fern' },
+  { id: 'shelf-orchid', xPct: 64.5, yPct: 57, sizePct: 9, cropType: 'rain_orchid' },
+  { id: 'shelf-primrose', xPct: 82.5, yPct: 60.5, sizePct: 8, cropType: 'evening_primrose' },
+];
+
+const allAnchors = [...GARDEN_SLOT_ANCHORS, ...GREENHOUSE_SLOT_ANCHORS];
+export function isGreenhouseSlot(id: string) {
+  return GREENHOUSE_SLOT_ANCHORS.some(anchor => anchor.id === id);
+}
+
 export const SHOP_ITEMS: readonly ShopItemDefinition[] = [
+  {
+    id: 'rain_osmanthus_cake', name: '雨夜桂花糕', kind: 'consumable', price: 16,
+    requiresScene: 'greenhouse', description: '软糯的小方糕，糕面撒着金桂。',
+    feedReaction: '小蛇咬下一角桂花糕，鼻尖还沾着一朵小金花。',
+    caveCarry: { eligible: true, role: 'snack', tag: 'floral_cake' },
+  },
+  {
+    id: 'glass_wind_chime', name: '琉璃风铃', kind: 'durable', price: 48,
+    requiresScene: 'greenhouse', description: '挂在窗梁下的青玻璃铃，映着雨夜灯火。',
+    anchor: { scene: 'greenhouse', xPct: 74, yPct: 34, label: '温室窗梁' },
+    caveCarry: { eligible: false, role: 'gear', tag: 'decor' },
+  },
+  {
+    id: 'moss_terrarium', name: '微光苔藓生态瓶', kind: 'durable', price: 68,
+    requiresScene: 'greenhouse', description: '一小片湿润的苔地，藏在透光的瓶肚里。',
+    anchor: { scene: 'greenhouse', xPct: 70, yPct: 67, label: '温室花架下层' },
+    caveCarry: { eligible: false, role: 'gear', tag: 'decor' },
+  },
   {
     id: 'baked_apple_chips',
     name: '烤苹果片',
@@ -224,7 +239,6 @@ const SHOP_ITEM_MAP = new Map<ShopItemId, ShopItemDefinition>(
   SHOP_ITEMS.map((item) => [item.id, item]),
 );
 
-const VALID_CROP_TYPES = new Set<GardenCropType>(Object.keys(GARDEN_CROPS) as GardenCropType[]);
 const VALID_SHOP_ITEM_IDS = new Set<ShopItemId>(SHOP_ITEMS.map((item) => item.id));
 
 export function getShopItem(id: ShopItemId): ShopItemDefinition {
@@ -251,14 +265,8 @@ function randomGrowDurationSec(rng: () => number): number {
   return Math.round(GARDEN_MIN_GROW_SEC + clampUnit(rng()) * span);
 }
 
-function pickCropForAnchor(anchor: GardenSlotAnchor, rng: () => number): GardenCropType {
-  const list = anchor.allowedCrops;
-  const idx = Math.floor(clampUnit(rng()) * list.length);
-  return list[idx] ?? 'dew_leaf';
-}
-
-function rollRarity(rng: () => number): GardenCropRarity {
-  return clampUnit(rng()) < GARDEN_RARE_CHANCE ? 'rare' : 'normal';
+function rollRarity(slotId: string, rng: () => number): GardenCropRarity {
+  return clampUnit(rng()) < GARDEN_RARE_CHANCE * (isGreenhouseSlot(slotId) ? 2 : 1) ? 'rare' : 'normal';
 }
 
 /**
@@ -266,59 +274,31 @@ function rollRarity(rng: () => number): GardenCropRarity {
  * Always returns one of 4 botanical stages so soil beds look naturally alive.
  */
 export function getSlotGrowthStage(slot: GardenSlotState, nowMs: number = Date.now()): GardenGrowthStage {
-  if (slot.status === 'ready') return 'ready';
+  if (slot.status === 'ready') return 'ripe';
   const durationMs = Math.max(1, slot.growDurationSec * 1000);
   const progress = Math.max(0, (nowMs - slot.harvestedAt) / durationMs);
-  if (progress >= 1) return 'ready';
+  if (progress >= 1) return 'ripe';
   if (progress >= 0.7) return 'unripe';
-  if (progress >= 0.35) return 'leafy';
-  return 'sprout';
+  if (progress >= 0.35) return 'budding';
+  return 'resting';
 }
 
 export function createInitialGardenState(
   nowMs: number = Date.now(),
   rng: () => number = Math.random,
 ): GardenState {
-  // Starter layout: 5 ready (all 5 crop looks across left bed, right bed & tree slope)
-  // plus staggered unripe / leafy / sprout slots so the garden looks organically alive on day 1.
-  const starterReadyBySlot: Record<string, GardenCropType> = {
-    'left-bed-5': 'strawberry',
-    'left-bed-6': 'dew_leaf',
-    'left-bed-7': 'raspberry',
-    'right-bed-4': 'blackcurrant',
-    'tree-drop-1': 'small_apple',
+  const starterProgress: Record<string, number> = {
+    'left-bed-3': 1, 'right-bed-2': 1, 'left-bed-5': 1, 'left-bed-7': 1, 'right-bed-4': 1,
+    'left-bed-1': 0.78, 'right-bed-3': 0.44, 'left-bed-4': 0.14, 'right-bed-1': 0.18,
+    'shelf-orchid': 0.75, 'window-fern': 0.56,
   };
-
-  const starterProgressBySlot: Record<string, number> = {
-    'left-bed-1': 0.78, // unripe
-    'left-bed-3': 0.82, // unripe
-    'right-bed-2': 0.75, // unripe
-    'left-bed-2': 0.48, // leafy
-    'left-bed-8': 0.52, // leafy
-    'right-bed-3': 0.44, // leafy
-    'left-bed-4': 0.14, // sprout
-    'right-bed-1': 0.18, // sprout
-    'tree-drop-2': 0.22, // sprout
-  };
-
-  const slots: GardenSlotState[] = GARDEN_SLOT_ANCHORS.map((anchor) => {
+  const slots: GardenSlotState[] = allAnchors.map((anchor) => {
     const durationSec = randomGrowDurationSec(rng);
-    const starterCrop = starterReadyBySlot[anchor.id];
-    if (starterCrop) {
-      return {
-        slotId: anchor.id,
-        status: 'ready',
-        cropType: starterCrop,
-        rarity: 'normal',
-        harvestedAt: nowMs - GARDEN_MAX_GROW_SEC * 1000,
-        growDurationSec: durationSec,
-      };
-    }
-    const progress = starterProgressBySlot[anchor.id] ?? 0.15;
+    const progress = starterProgress[anchor.id] ?? 0.15;
     return {
       slotId: anchor.id,
-      status: 'growing',
-      cropType: pickCropForAnchor(anchor, rng),
+      status: progress === 1 ? 'ready' : 'growing',
+      cropType: anchor.cropType,
       rarity: 'normal',
       harvestedAt: nowMs - Math.round(durationSec * 1000 * progress),
       growDurationSec: durationSec,
@@ -359,7 +339,7 @@ export function settleGardenGrowth(
     return {
       ...slot,
       status: 'ready' as const,
-      rarity: rollRarity(rng),
+      rarity: rollRarity(slot.slotId, rng),
     };
   });
 
@@ -374,11 +354,12 @@ export function nudgeGardenByEntry(
   garden: GardenState,
   nowMs: number = Date.now(),
   rng: () => number = Math.random,
+  includeGreenhouse = false,
 ): GardenState {
   const settled = settleGardenGrowth(garden, nowMs, rng);
   const growingIndices: number[] = [];
   settled.slots.forEach((slot, index) => {
-    if (slot.status === 'growing') growingIndices.push(index);
+    if (slot.status === 'growing' && (includeGreenhouse || !isGreenhouseSlot(slot.slotId))) growingIndices.push(index);
   });
   if (growingIndices.length === 0) return settled;
 
@@ -399,7 +380,7 @@ export function nudgeGardenByEntry(
       return {
         ...slot,
         status: 'ready' as const,
-        rarity: rollRarity(rng),
+        rarity: rollRarity(slot.slotId, rng),
       };
     }
     if (index === boostIndex) {
@@ -410,7 +391,7 @@ export function nudgeGardenByEntry(
         ...slot,
         harvestedAt: nextHarvestedAt,
         status: nowReady ? ('ready' as const) : ('growing' as const),
-        rarity: nowReady ? rollRarity(rng) : 'normal',
+        rarity: nowReady ? rollRarity(slot.slotId, rng) : 'normal',
       };
     }
     return slot;
@@ -431,20 +412,19 @@ export function harvestGardenSlot(
   const target = garden.slots[index];
   if (target.status !== 'ready') return { nextGarden: garden, harvested: null };
 
-  const reward = target.rarity === 'rare' ? GARDEN_RARE_REWARD : GARDEN_NORMAL_REWARD;
+  const reward = (target.rarity === 'rare' ? GARDEN_RARE_REWARD : GARDEN_NORMAL_REWARD) * (isGreenhouseSlot(slotId) ? 2 : 1);
   const meta = GARDEN_CROPS[target.cropType];
   const reaction =
     target.rarity === 'rare'
       ? `采到一颗难得的${meta.rareName}，小蛇凑过来轻蹭了一下你的指尖（+${reward} 露叶）。`
       : `收下一颗${meta.name}（+${reward} 露叶）。`;
 
-  const anchor = GARDEN_SLOT_ANCHORS.find((a) => a.id === target.slotId);
   const nextSlots = garden.slots.map((slot, idx) =>
     idx === index
       ? {
           slotId: slot.slotId,
           status: 'growing' as const,
-          cropType: anchor ? pickCropForAnchor(anchor, rng) : slot.cropType,
+          cropType: slot.cropType,
           rarity: 'normal' as const,
           harvestedAt: nowMs,
           growDurationSec: randomGrowDurationSec(rng),
@@ -472,8 +452,12 @@ export function buyShopItem(
   garden: GardenState,
   shop: ShopState,
   itemId: ShopItemId,
-): { ok: boolean; reason?: 'insufficient_leaves' | 'already_owned'; nextGarden: GardenState; nextShop: ShopState } {
+  unlockedScenes: readonly DlcSceneId[] = [],
+): { ok: boolean; reason?: 'insufficient_leaves' | 'already_owned' | 'scene_locked'; nextGarden: GardenState; nextShop: ShopState } {
   const item = getShopItem(itemId);
+  if (item.requiresScene && !unlockedScenes.includes(item.requiresScene)) {
+    return { ok: false, reason: 'scene_locked', nextGarden: garden, nextShop: shop };
+  }
   if (item.kind === 'durable' && shop.ownedDurables.includes(itemId)) {
     return { ok: false, reason: 'already_owned', nextGarden: garden, nextShop: shop };
   }
@@ -578,7 +562,8 @@ export function reconcileGardenState(raw: unknown, nowMs: number = Date.now()): 
     for (const slot of candidate.slots) {
       if (!slot || typeof slot !== 'object' || typeof slot.slotId !== 'string') continue;
       if (slot.status !== 'growing' && slot.status !== 'ready') continue;
-      if (!VALID_CROP_TYPES.has(slot.cropType)) continue;
+      const anchor = allAnchors.find(item => item.id === slot.slotId);
+      if (!anchor) continue;
       const rarity: GardenCropRarity = slot.rarity === 'rare' ? 'rare' : 'normal';
       const harvestedAt =
         typeof slot.harvestedAt === 'number' && Number.isFinite(slot.harvestedAt)
@@ -594,7 +579,7 @@ export function reconcileGardenState(raw: unknown, nowMs: number = Date.now()): 
       byId.set(slot.slotId, {
         slotId: slot.slotId,
         status: slot.status,
-        cropType: slot.cropType,
+        cropType: anchor.cropType,
         rarity,
         harvestedAt,
         growDurationSec,
@@ -604,7 +589,8 @@ export function reconcileGardenState(raw: unknown, nowMs: number = Date.now()): 
 
   const fallback = createInitialGardenState(nowMs);
   const slots = fallback.slots.map((defaultSlot) => byId.get(defaultSlot.slotId) ?? defaultSlot);
-  return settleGardenGrowth({ dewLeaves, totalHarvested, slots }, nowMs);
+  // Scene entry and the store timer settle offline growth after migration.
+  return { dewLeaves, totalHarvested, slots };
 }
 
 export function reconcileShopState(raw: unknown): ShopState {

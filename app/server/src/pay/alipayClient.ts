@@ -171,7 +171,7 @@ export function createPagePayFormHtml(params: {
 }
 
 export interface TradeQueryOutcome {
-  mappedStatus: 'PAID' | 'PENDING' | 'CLOSED' | 'UNKNOWN';
+  mappedStatus: 'PAID' | 'PENDING' | 'CLOSED' | 'NOT_FOUND' | 'UNKNOWN';
   tradeStatus: string;
   alipayTradeNo?: string;
   totalAmount?: string;
@@ -187,7 +187,14 @@ export async function queryAlipayTrade(outTradeNo: string): Promise<TradeQueryOu
     bizContent: { out_trade_no: outTradeNo },
   })) as Record<string, unknown>;
 
-  const tradeStatus = String(res.tradeStatus ?? res.trade_status ?? 'UNKNOWN');
+  if ((res.subCode ?? res.sub_code) === 'ACQ.TRADE_NOT_EXIST') {
+    return { mappedStatus: 'NOT_FOUND', tradeStatus: 'UNKNOWN' };
+  }
+  const tradeStatus = res.tradeStatus ?? res.trade_status;
+  if (res.code !== '10000' || typeof tradeStatus !== 'string' || !tradeStatus.trim()) {
+    throw new Error('TRADE_QUERY_FAILED');
+  }
+  if ((res.outTradeNo ?? res.out_trade_no) !== outTradeNo) throw new Error('ORDER_MISMATCH');
   const alipayTradeNo =
     typeof res.tradeNo === 'string'
       ? res.tradeNo
@@ -240,7 +247,7 @@ export async function refundAlipayTrade(params: {
 export async function queryAlipayRefund(params: {
   outTradeNo: string;
   outRequestNo: string;
-}): Promise<{ refundSuccess: boolean; refundStatus: string }> {
+}): Promise<{ refundSuccess: boolean; refundStatus: string; refundCents?: number }> {
   const cfg = loadAlipayConfig();
   if (!cfg) throw new Error('ALIPAY_UNCONFIGURED');
   const sdk = createSdk(cfg);
@@ -251,10 +258,18 @@ export async function queryAlipayRefund(params: {
     },
   })) as Record<string, unknown>;
 
-  const refundStatus = String(res.refundStatus ?? res.refund_status ?? 'UNKNOWN');
+  const refundStatus = res.refundStatus ?? res.refund_status ?? 'UNKNOWN';
+  if (res.code !== '10000' || typeof refundStatus !== 'string') throw new Error('REFUND_QUERY_FAILED');
+  if (refundStatus !== 'REFUND_SUCCESS') return { refundSuccess: false, refundStatus };
+  const amount = res.refundAmount ?? res.refund_amount;
+  const refundCents = typeof amount === 'string' ? yuanToCents(amount) : null;
+  if ((res.outTradeNo ?? res.out_trade_no) !== params.outTradeNo ||
+      (res.outRequestNo ?? res.out_request_no) !== params.outRequestNo ||
+      refundCents === null || refundCents <= 0) throw new Error('REFUND_MISMATCH');
   return {
-    refundSuccess: refundStatus === 'REFUND_SUCCESS',
+    refundSuccess: true,
     refundStatus,
+    refundCents,
   };
 }
 

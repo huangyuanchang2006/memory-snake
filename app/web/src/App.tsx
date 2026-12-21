@@ -4,12 +4,14 @@ import type { DlcSceneId, EmotionFruitType, HealthResponse, MoltStage, SceneId }
 import type { MoodWeights } from './game/engine';
 import { MOLT_SNAKE_PALETTES } from './game/palettes';
 import { NokiaSnakeCabinet } from './game/NokiaSnakeCabinet';
-import { fetchHealth, requestCompanionResponse } from './lib/api';
+import { buildLocalCompanionResponse, fetchHealth, requestCompanionResponse } from './lib/api';
+import { downloadTextFile } from './lib/export';
 import { isDlcScene, isSceneUnlocked } from './lib/scenes';
 import { selectPreferredCommercialStage } from './lib/share';
 import { useSnakeStore } from './store/useSnakeStore';
 import { OnboardingModal } from './components/OnboardingModal';
 import { WorldStage, type ActiveReplyState } from './components/WorldStage';
+import { rainAudio } from './lib/rainAudio';
 import { RecordDock } from './components/RecordDock';
 import { KeepsakeAlbum } from './components/KeepsakeAlbum';
 import type { ExporterTab } from './components/ShareCardExporter';
@@ -25,7 +27,13 @@ const ShareCardExporter = lazy(async () => {
 });
 
 export default function App() {
-  const store = useSnakeStore();
+  const [demo, setDemo] = useState(false);
+  // Remount both the store and transient forms. A demo never inherits a journal, a draft or a purchase.
+  return <WorldApp key={demo ? 'sample' : 'personal'} demo={demo} setDemo={setDemo} />;
+}
+
+function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) => void }) {
+  const store = useSnakeStore(demo);
 
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [arcadeOpen, setArcadeOpen] = useState(false);
@@ -43,6 +51,7 @@ export default function App() {
   const [paywallStageId, setPaywallStageId] = useState<string | null>(null);
   const [demoMenuOpen, setDemoMenuOpen] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
+  const [feedNonce, setFeedNonce] = useState(0);
   const [voiceStartNonce, setVoiceStartNonce] = useState(0);
   const [isResponding, setIsResponding] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
@@ -91,8 +100,8 @@ export default function App() {
   }, []);
 
   const handleHarvestCrop = useCallback(
-    (slotId: string) => {
-      const result = store.harvestCrop(slotId);
+    async (slotId: string) => {
+      const result = await store.harvestCrop(slotId);
       if (result?.rarity === 'rare') {
         showCompanionToast(result.reaction);
       }
@@ -102,30 +111,36 @@ export default function App() {
   );
 
   const handleFeedSnack = useCallback(
-    (itemId: Parameters<typeof store.feedSnack>[0]) => {
-      const res = store.feedSnack(itemId);
-      if (res.ok && res.reaction) {
-        showCompanionToast(res.reaction);
-      }
+    async (itemId: Parameters<typeof store.feedSnack>[0]) => {
+      const res = await store.feedSnack(itemId);
+      if (res.ok) setFeedNonce(n => n + 1);
       return res;
     },
-    [store, showCompanionToast],
+    [store],
   );
 
   const handleSubmitThought = useCallback(
     async ({ text, source }: { text: string; source: 'voice' | 'text' }) => {
       const trimmed = text.trim();
-      if (!trimmed) return;
+      if (!trimmed) return false;
+      if (source === 'voice' && !store.isCurrentJournal()) return false;
       setErrorBanner(null);
       setIsResponding(true);
       try {
-        const res = await requestCompanionResponse({
-          text: trimmed,
-          source,
-          silentMode: store.silentMode,
-        });
+        const res = demo
+          ? buildLocalCompanionResponse(trimmed, store.silentMode)
+          : await requestCompanionResponse({ text: trimmed, source, silentMode: store.silentMode });
 
         if (res.isCrisis) {
+          rainAudio.stop();
+          setArcadeOpen(false);
+          setAlbumOpen(false);
+          setExporterState(null);
+          setPaywallStageId(null);
+          setDemoMenuOpen(false);
+          setComposerOpen(false);
+          setPreviewScene(null);
+          store.dismissMoltNotice();
           pendingBreathworkReply.current = null;
           setBreathworkOpen(false);
           setScenePaywallOpen(false);
@@ -139,10 +154,10 @@ export default function App() {
             crisisResources: res.crisisResources,
             mode: res.mode,
           });
-          return;
+          return true;
         }
 
-        const created = store.recordEntry({
+        const created = await store.recordEntry({
           source,
           rawText: trimmed,
           cleanedText: res.cleanedText || trimmed,
@@ -150,20 +165,26 @@ export default function App() {
           reply: store.silentMode ? '' : res.reply,
         });
 
+        if (!created) {
+          setErrorBanner('记录未保存。请核对本机存档后重试。');
+          return false;
+        }
         setLatestReply({
           entryId: created.id,
           fruitType: created.fruitType,
-          reply: store.silentMode ? '' : res.reply,
+          reply: created.reply,
           isCrisis: false,
           mode: res.mode,
         });
+        return true;
       } catch (err) {
         setErrorBanner(err instanceof Error ? err.message : '暂时联系不上小蛇，请稍后再试。');
+        return false;
       } finally {
         setIsResponding(false);
       }
     },
-    [store],
+    [demo, store],
   );
 
   const handleChangeReplyFruit = useCallback(
@@ -183,6 +204,9 @@ export default function App() {
   const latestEntry = latestReply
     ? store.entries.find((e) => e.id === latestReply.entryId) ?? null
     : null;
+  useEffect(() => {
+    if (latestReply && !latestReply.isCrisis && !latestEntry) setLatestReply(null);
+  }, [latestReply, latestEntry]);
   const exporterStage = exporterState
     ? store.stages.find((s) => s.id === exporterState.stageId)
     : null;
@@ -193,6 +217,8 @@ export default function App() {
   const greenhouseUnlocked = isSceneUnlocked('greenhouse', store.unlockedScenes);
   const handleSceneChange = (scene: SceneId) => {
     if (isDlcScene(scene) && !greenhouseUnlocked) {
+      setComposerOpen(false);
+      setIsRecording(false);
       setPreviewScene(scene);
       return;
     }
@@ -206,17 +232,45 @@ export default function App() {
   }, []);
 
   const openPaywall = useCallback((stage: MoltStage) => {
+    if (demo) {
+      setAlbumOpen(false);
+      setExporterState(null);
+      showCompanionToast('合成体验期间无法购买，请先退出体验。');
+      return;
+    }
     setExporterState(null);
     setPaywallStageId(stage.id);
-  }, []);
+  }, [demo, showCompanionToast]);
+
+  const openScenePaywall = () => {
+    if (demo) showCompanionToast('合成体验期间无法购买，请先退出体验。');
+    else setScenePaywallOpen(true);
+  };
 
   const recentMoodWeights = useMemo<MoodWeights>(() => {
     const weights: MoodWeights = {};
     for (const entry of store.entries.slice(-7)) {
+      if (entry.needsFruitReview) continue;
       weights[entry.fruitType] = (weights[entry.fruitType] ?? 0) + 1;
     }
     return weights;
   }, [store.entries]);
+
+  if (store.storageBlocked) {
+    const raw = store.originalSave;
+    return (
+      <main className="mx-auto max-w-md p-6 text-ink">
+        <h1 className="text-base font-semibold">本机存档暂时无法打开</h1>
+        <p className="my-3 text-sm" role="alert">{store.storageError}</p>
+        {raw !== null && (
+          <button type="button" className="paper-tag-btn mr-2 p-2" onClick={() =>
+            downloadTextFile('snacksnake-original.json', raw, 'application/json;charset=utf-8')
+          }>导出原始存档</button>
+        )}
+        <button type="button" className="paper-tag-btn p-2" onClick={store.refresh}>重新读取</button>
+      </main>
+    );
+  }
 
   if (isPaymentResultRoute) {
     const returnHome = () => {
@@ -228,6 +282,9 @@ export default function App() {
     return (
       <PaymentResult
         outTradeNo={paymentResultTradeNo}
+        stages={store.stages}
+        unlockedScenes={store.unlockedScenes}
+        storageError={store.storageError}
         onUnlocked={store.unlockStageScroll}
         onUnlockedScene={store.unlockScene}
         onEnterUnlockedScene={(scene) => {
@@ -249,17 +306,17 @@ export default function App() {
   }
 
   return (
-    <div className="paper-grain h-[100dvh] overflow-hidden px-3 py-2 text-[#2F2923] sm:py-3">
+    <div className="paper-grain h-[100dvh] overflow-hidden px-3 py-2 text-ink sm:py-3">
       {/* Unified 440px storybook column: snug stage-to-dock spacing on tall phones, bounded scrollable main on short screens */}
       <div className="mx-auto flex h-full w-full max-w-[440px] flex-col justify-center gap-2.5">
         {/* Compact Single-Line Storybook Header with Collapsible Demo Menu */}
         <header className="relative flex shrink-0 items-center justify-between gap-1.5 px-0.5 sm:gap-2 sm:px-1">
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-baseline gap-1 sm:gap-1.5">
-              <h1 className="font-storybook shrink-0 whitespace-nowrap text-[14.5px] font-semibold tracking-wide text-[#3D2F26] sm:text-[15px]">
+              <h1 className="font-storybook shrink-0 whitespace-nowrap text-[14.5px] font-semibold tracking-wide text-ink sm:text-[15px]">
                 SnackSnake
               </h1>
-              <span className="font-storybook shrink-0 whitespace-nowrap text-[11px] font-medium text-[#6C6156]">
+              <span className="font-storybook shrink-0 whitespace-nowrap text-[11px] font-medium text-muted">
                 情绪贪吃蛇
               </span>
               {store.snakeName && (
@@ -283,8 +340,8 @@ export default function App() {
               }}
               className={`paper-tag-btn inline-flex min-h-[30px] items-center whitespace-nowrap px-1.5 py-0.5 text-[10.5px] font-semibold transition sm:px-2 sm:text-[11px] ${
                 preferredCommercialStage.premiumScrollUnlocked
-                  ? 'bg-[#EEF5F3] text-[#2A4D50] ring-1 ring-[#4F7E7B]/50 ring-inset hover:bg-[#E0EFEA]'
-                  : 'bg-[#F7ECDA] text-[#5A4635] ring-1 ring-[#B68D65]/65 ring-inset hover:bg-[#F3EDE2]'
+                  ? 'bg-[#EEF5F3] text-[#2A4D50] hover:bg-[#E0EFEA]'
+                  : 'bg-surface text-[#5A4635] hover:bg-surface'
               }`}
             >
               {preferredCommercialStage.premiumScrollUnlocked ? '精装画卷 ✓' : '精装画卷 · ¥9.9'}
@@ -293,40 +350,41 @@ export default function App() {
               type="button"
               onClick={() => setDemoMenuOpen((open) => !open)}
               aria-expanded={demoMenuOpen}
-              className="paper-tag-btn inline-flex min-h-[30px] items-center gap-0.5 whitespace-nowrap bg-[#F8EFE0]/95 px-2 py-0.5 text-[10.5px] text-[#5C4E41] transition hover:border-[#3D2F26] hover:text-[#2F2923] sm:gap-1 sm:px-2.5 sm:text-[11px]"
+              className="paper-tag-btn inline-flex min-h-[30px] items-center gap-0.5 whitespace-nowrap bg-[#F8EFE0]/95 px-2 py-0.5 text-[10.5px] text-[#5C4E41] transition hover:border-focus hover:text-ink sm:gap-1 sm:px-2.5 sm:text-[11px]"
             >
               <span>体验工具</span>
               <span className="text-[9px]">{demoMenuOpen ? '▲' : '▼'}</span>
             </button>
 
-            {demoMenuOpen && (
+            {!latestReply?.isCrisis && demoMenuOpen && (
               <div
                 className="parchment-note absolute top-full right-0 z-30 mt-1.5 w-52 p-2.5 text-xs shadow-lg"
                 role="menu"
               >
-                <p className="border-b border-[#3D2F26]/15 pb-1.5 text-[10px] text-[#6C6156]">
+                <p className="border-b border-soft pb-1.5 text-[10px] text-muted">
                   当前引擎：
-                  {health
+                  {demo ? '本机合成体验' : health
                     ? health.aiMode === 'siliconflow'
                       ? 'SiliconFlow 云端直连'
                       : '本地温和回退（无 Key）'
-                    : '本地离线'}
+                    : '连接状态待确认'}
                 </p>
                 <div className="mt-1.5 flex flex-col gap-1">
                   <button
                     type="button"
                     role="menuitem"
-                    onClick={() => {
-                      setLatestReply(null);
-                      store.loadSyntheticDemoPack();
-                      setDemoMenuOpen(false);
-                    }}
-                    className="rounded-xl px-2.5 py-2 text-left text-xs text-[#2F2923] hover:bg-[#F3EDE2]"
+                    disabled={isResponding || isRecording || composerOpen}
+                    onClick={() => setDemo(!demo)}
+                    className="rounded-2xl px-2.5 py-2 text-left text-xs text-ink hover:bg-surface disabled:opacity-50"
                   >
-                    载入 7 天合成体验包
-                    <span className="block text-[10px] text-[#6C6156]">带【合成示例】标记</span>
+                    {demo ? '返回我的记录' : '载入 7 天合成体验包'}
+                    <span className="block text-[10px] text-muted">
+                      {isResponding || isRecording || composerOpen
+                        ? '请先结束输入或等待回应'
+                        : '【合成示例】退出或刷新即丢弃体验更改'}
+                    </span>
                   </button>
-                  {store.activeStageEntryCount > 0 && (
+                  {demo && store.activeStageEntryCount > 0 && (
                     <button
                       type="button"
                       role="menuitem"
@@ -334,9 +392,9 @@ export default function App() {
                         store.triggerDemoMoltNow();
                         setDemoMenuOpen(false);
                       }}
-                      className="rounded-xl px-2.5 py-2 text-left text-xs text-[#2F2923] hover:bg-[#F3EDE2]"
+                      className="rounded-2xl px-2.5 py-2 text-left text-xs text-ink hover:bg-surface"
                     >
-                      立即体验阶段蜕皮
+                      立即体验阶段蜕皮【合成示例】
                     </button>
                   )}
                 </div>
@@ -345,22 +403,30 @@ export default function App() {
           </div>
         </header>
 
-        {errorBanner && (
+        {demo && (
+          <div className="flex shrink-0 items-center justify-between gap-1 rounded-xl bg-warm px-3 py-1 text-xs">
+            <span>【合成示例】退出或刷新后不保留更改</span>
+            <button type="button" className="shrink-0 p-1 underline" onClick={() => setDemo(false)}>退出体验</button>
+          </div>
+        )}
+
+        {(store.storageError || errorBanner) && (
           <div
-            className="w-full shrink-0 rounded-2xl border border-[#8F382E]/50 bg-[#FAF5EB] px-3.5 py-2 text-xs text-[#8F382E]"
+            className="w-full shrink-0 rounded-2xl border border-[#8F382E]/50 bg-elevated px-3.5 py-2 text-xs text-[#8F382E]"
             role="alert"
           >
-            {errorBanner}
+            {store.storageError || errorBanner}
           </div>
         )}
 
         {/* Scrollable Stage & Reply Region — shrink-to-fit so tall phones never show a 250px void above RecordDock */}
         <main className="min-h-0 flex-initial overflow-y-auto pr-0.5 pb-0.5">
           <WorldStage
+            demo={demo}
+            feedNonce={feedNonce}
             scene={previewScene ?? store.currentScene}
             isScenePreview={previewScene !== null}
             greenhouseUnlocked={greenhouseUnlocked}
-            onOpenScenePaywall={() => setScenePaywallOpen(true)}
             snakeName={store.snakeName}
             activeSnakeFruit={store.activeSnakeFruit}
             activeStageIndex={store.activeStage.index}
@@ -393,8 +459,15 @@ export default function App() {
 
         {/* Snug Bottom Record Dock — directly paired below stage, always reachable */}
         <div className="shrink-0 pt-0.5 pb-[env(safe-area-inset-bottom)]">
-          <RecordDock
-            aiMode={health?.aiMode ?? 'fallback'}
+          <RecordDock key={latestReply?.isCrisis ? 'crisis' : 'daily'}
+            journalId={store.stages[0].id}
+            textOnly={demo}
+            isScenePreview={previewScene !== null}
+            onReturn={() => handleSceneChange(store.currentScene)}
+            onUnlock={openScenePaywall}
+            aiMode={demo ? 'fallback' : health?.aiMode ?? 'fallback'}
+            voiceDisabled={albumOpen || arcadeOpen || breathworkOpen || shopOpen || scenePaywallOpen ||
+              !!paywallStage || !!exporterStage}
             silentMode={store.silentMode}
             isSubmitting={isResponding}
             composerOpen={composerOpen}
@@ -406,7 +479,7 @@ export default function App() {
           />
         </div>
 
-        <footer className="shrink-0 pb-0.5 text-center text-[10px] text-[#6C6156]">
+        <footer className="shrink-0 pb-0.5 text-center text-[10px] text-muted">
           非医疗情绪记录与陪伴 · 数据仅存本机 · 纪念册内永久免费导出
         </footer>
       </div>
@@ -414,15 +487,17 @@ export default function App() {
       {breathworkOpen && !latestReply?.isCrisis && (
         <Suspense fallback={null}>
           <BreathworkModal
+            greenhouseUnlocked={greenhouseUnlocked}
             snakeName={store.snakeName}
             activeSnakeFruit={store.activeSnakeFruit}
             silentMode={store.silentMode}
-            onRecordCalmEntry={(payload) => {
-              const created = store.recordEntry({
+            onRecordCalmEntry={async (payload) => {
+              const created = await store.recordEntry({
                 source: 'text',
                 ...payload,
                 reply: store.silentMode ? '' : payload.reply,
               });
+              if (!created) return false;
               pendingBreathworkReply.current = {
                 entryId: created.id,
                 fruitType: created.fruitType,
@@ -430,6 +505,7 @@ export default function App() {
                 isCrisis: false,
                 mode: 'fallback',
               };
+              return true;
             }}
             onClose={() => {
               setBreathworkOpen(false);
@@ -446,6 +522,7 @@ export default function App() {
         {!store.onboardingDone && (
           <OnboardingModal
             initialName={store.snakeName}
+            error={store.storageError || errorBanner}
             onSaveName={store.setSnakeName}
             onSubmitFirstText={async (text) => {
               await handleSubmitThought({ text, source: 'text' });
@@ -462,7 +539,7 @@ export default function App() {
 
       {/* Keepsake Album & Date Timeline Drawer */}
       <AnimatePresence>
-        {albumOpen && (
+        {!latestReply?.isCrisis && albumOpen && (
           <KeepsakeAlbum
             snakeName={store.snakeName}
             stages={store.stages}
@@ -483,13 +560,14 @@ export default function App() {
 
       {/* Free Share Card, Premium Keepsake Scroll & 3 Postcard Templates Exporter */}
       <Suspense fallback={
-        <div role="status" className="fixed inset-x-0 bottom-6 z-50 mx-auto w-fit rounded-lg bg-[#FAF5EB] px-4 py-2 text-sm text-[#6B5646]">
+        <div role="status" className="fixed inset-x-0 bottom-6 z-50 mx-auto w-fit rounded-lg bg-elevated px-4 py-2 text-sm text-[#6B5646]">
           分享卡加载中…
         </div>
       }>
         <AnimatePresence>
-          {exporterStage && exporterState && (
+          {!latestReply?.isCrisis && exporterStage && exporterState && (
             <ShareCardExporter
+            greenhouseUnlocked={greenhouseUnlocked}
               key={`${exporterState.stageId}:${exporterState.tab}`}
               stage={exporterStage}
               entries={store.entries.filter((e) => e.stageId === exporterStage.id)}
@@ -504,7 +582,7 @@ export default function App() {
 
       {/* ¥9.9 Alipay Vibe Pay Product & Payment Sheet + Monthly Pass Interest */}
       <AnimatePresence>
-        {paywallStage && (
+        {!demo && !latestReply?.isCrisis && paywallStage && (
           <PaywallModal
             stage={paywallStage}
             entries={store.entries}
@@ -519,7 +597,7 @@ export default function App() {
       </AnimatePresence>
 
       <AnimatePresence>
-        {scenePaywallOpen && !latestReply?.isCrisis && (
+        {!demo && scenePaywallOpen && !latestReply?.isCrisis && (
           <ScenePaywallModal payMode={health?.payMode ?? 'offline'} onClose={() => setScenePaywallOpen(false)} />
         )}
       </AnimatePresence>
@@ -527,6 +605,8 @@ export default function App() {
       <AnimatePresence>
         {shopOpen && !latestReply?.isCrisis && (
           <YardShopModal
+            greenhouseUnlocked={greenhouseUnlocked}
+            onUnlock={() => { setShopOpen(false); openScenePaywall(); }}
             dewLeaves={store.garden.dewLeaves}
             shop={store.shop}
             snakeName={store.snakeName}
@@ -540,14 +620,15 @@ export default function App() {
 
       {/* Second Layer: Decoupled Nokia 6230 Arcade Cabinet */}
       <AnimatePresence>
-        {arcadeOpen && (
+        {!latestReply?.isCrisis && arcadeOpen && (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[#2F2923]/55 p-3 backdrop-blur-xs"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-ink/25 p-3 backdrop-blur-xs"
             role="dialog"
             aria-modal="true"
             aria-label="Nokia 6230 复古落地游戏机"
           >
             <NokiaSnakeCabinet
+              demo={demo}
               activeMoltPalette={activeMoltPalette}
               moodWeights={recentMoodWeights}
               onExit={() => setArcadeOpen(false)}

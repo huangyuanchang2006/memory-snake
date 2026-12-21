@@ -18,6 +18,7 @@ export interface JournalEntry {
   reply: string;               // <=40字克制短回应（纯静默模式可隐藏）
   stageId: string;             // 归属的蜕皮阶段 ID
   isSyntheticDemo?: boolean;   // 标记合成体验数据
+  needsFruitReview?: boolean;  // 旧记录缺少有效果实，保留原文等待用户更正
 }
 
 export interface MoltStage {
@@ -56,7 +57,7 @@ export interface OrderRecord {
   subject: string;
   status: OrderStatus;
   alipayTradeNo?: string;
-  createdAt: string;
+  createdAt?: string;          // 只有本地订单账本提供创建时间
   paidAt?: string;
 }
 

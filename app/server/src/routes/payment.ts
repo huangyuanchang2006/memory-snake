@@ -10,13 +10,32 @@ import {
   refundAlipayTrade,
   verifyAlipayNotifySignature,
 } from '../pay/alipayClient.js';
-import { defaultOrderStore, type OrderRecord, type OrderStoreLike, yuanToCents } from '../pay/orderStore.js';
+import { centsToYuan, defaultOrderStore, type OrderRecord, type OrderStoreLike, yuanToCents } from '../pay/orderStore.js';
 
 const greenhouseProduct = {
   sku: 'scene_dlc_greenhouse',
   sceneId: 'greenhouse',
   subject: 'SnackSnake 情绪贪吃蛇｜雨夜温室花房场景',
 } as const;
+
+const productCents = 990;
+const productPrice = centsToYuan(productCents);
+
+function paymentResult(order: OrderRecord, outTradeNo: string, tradeStatus = 'TRADE_SUCCESS') {
+  // An unbound paid scroll is different from a payment we cannot confirm.
+  if (order.status !== 'PAID' || order.outTradeNo !== outTradeNo ||
+      order.totalCents !== productCents || order.totalAmount !== productPrice ||
+      order.refunds.some((refund) => refund.status === 'PENDING')) {
+    return { order, tradeStatus: 'UNKNOWN', unlocked: false };
+  }
+  if (order.sku === greenhouseProduct.sku) {
+    const unlocked = outTradeNo.startsWith('SSGH') && order.sceneId === greenhouseProduct.sceneId && !order.stageId;
+    return { order, tradeStatus, unlocked };
+  }
+  const unlocked = order.sku === 'stage_keepsake_scroll' && /^SS\d/.test(outTradeNo) && !order.sceneId &&
+    typeof order.stageId === 'string' && !!order.stageId.trim() && order.stageId !== 'verified';
+  return { order, tradeStatus, unlocked };
+}
 
 function safeStageIndex(value: unknown): number {
   const index = Number(value);
@@ -33,7 +52,7 @@ export function createPaymentRouter(store: OrderStoreLike = defaultOrderStore) {
       return;
     }
     const safeStageId = typeof stageId === 'string' ? stageId.trim() : '';
-    if (sku === 'stage_keepsake_scroll' && !safeStageId) {
+    if (sku === 'stage_keepsake_scroll' && (!safeStageId || safeStageId === 'verified')) {
       res.status(400).json({ error: 'INVALID_STAGE', message: '缺少有效的蜕皮阶段标识。' });
       return;
     }
@@ -56,7 +75,7 @@ export function createPaymentRouter(store: OrderStoreLike = defaultOrderStore) {
             stageId: safeStageId,
             subject: `SnackSnake 情绪贪吃蛇｜第${safeStageIndex(stageIndex)}阶段精装水彩回忆画卷`,
           };
-      const order = await store.createOrder({ ...product, totalAmount: '9.90' });
+      const order = await store.createOrder({ ...product, totalAmount: productPrice });
       const formHtml = createPagePayFormHtml({
         outTradeNo: order.outTradeNo,
         totalAmount: order.totalAmount,
@@ -82,84 +101,68 @@ export function createPaymentRouter(store: OrderStoreLike = defaultOrderStore) {
       res.status(502).json({ error: 'ORDER_STORE_UNAVAILABLE', message: '暂时无法读取订单，请稍后重试。' });
       return;
     }
-    if (!order) {
-      // Verify directly against Alipay when the serverless order store misses.
-      if (process.env.VERCEL && /^SS(?:GH)?\d+[A-Z0-9]+$/.test(outTradeNo) && getPayMode() !== 'unconfigured') {
-        try {
-          const outcome = await queryAlipayTrade(outTradeNo);
-          const expectedCents = 990;
-          const amountCents = outcome.totalAmount ? yuanToCents(outcome.totalAmount) : null;
-          const unlocked = outcome.mappedStatus === 'PAID' && amountCents === expectedCents;
-          const isGreenhouse = outTradeNo.startsWith('SSGH');
-          const product = isGreenhouse ? greenhouseProduct : {
-            stageId: 'verified',
-            sku: 'stage_keepsake_scroll',
-            subject: 'SnackSnake 情绪贪吃蛇｜精装水彩回忆画卷',
-          };
-          res.json({
-            order: {
-              outTradeNo,
-              ...product,
-              totalAmount: isGreenhouse ? '9.90' : outcome.totalAmount ?? '9.90',
-              totalCents: isGreenhouse ? expectedCents : amountCents ?? expectedCents,
-              status: unlocked ? 'PAID' : outcome.mappedStatus === 'CLOSED' ? 'CLOSED' : 'CREATED',
-              alipayTradeNo: outcome.alipayTradeNo,
-              createdAt: new Date().toISOString(),
-              refundedCents: 0,
-              refunds: [],
-              processedNotifyIds: [],
-            },
-            tradeStatus: outcome.tradeStatus,
-            unlocked,
-          });
-          return;
-        } catch {
-          res.status(404).json({ error: 'ORDER_NOT_FOUND', message: '未找到对应的商户订单。' });
-          return;
-        }
-      }
-      res.status(404).json({ error: 'ORDER_NOT_FOUND', message: '未找到对应的商户订单。' });
+    const notFound = () => res.status(404).json({
+      error: 'ORDER_NOT_FOUND', message: '未找到对应的商户订单。',
+    });
+    if (!order && (!process.env.VERCEL || !/^SS(?:GH)?\d+[A-Z0-9]+$/.test(outTradeNo))) {
+      notFound();
       return;
     }
-    if (order.status === 'PAID') {
-      res.json({ order, tradeStatus: 'TRADE_SUCCESS', unlocked: true });
+    if (order?.status === 'PAID') {
+      res.json(paymentResult(order, outTradeNo));
       return;
     }
-    if (order.status === 'REFUNDED') {
+    if (order?.status === 'REFUNDED' || order?.status === 'CLOSED') {
       res.json({ order, tradeStatus: 'TRADE_CLOSED', unlocked: false });
       return;
     }
     if (getPayMode() === 'unconfigured') {
-      res.json({ order, tradeStatus: 'UNKNOWN', unlocked: false });
+      res.status(503).json({ error: 'ALIPAY_UNCONFIGURED', message: '查单服务暂不可用，请稍后重试。' });
       return;
     }
     try {
       const outcome = await queryAlipayTrade(outTradeNo);
-      if (outcome.mappedStatus === 'PAID') {
-        const amountCents = outcome.totalAmount
-          ? yuanToCents(outcome.totalAmount)
-          : order.sku === 'stage_keepsake_scroll' ? order.totalCents : null;
-        if (amountCents === order.totalCents) {
-          const updated = await store.markPaid(outTradeNo, {
-            alipayTradeNo: outcome.alipayTradeNo,
-          });
-          res.json({
-            order: updated ?? order,
-            tradeStatus: outcome.tradeStatus,
-            unlocked: updated?.status === 'PAID',
-          });
+      const amountCents = yuanToCents(outcome.totalAmount ?? '');
+      const paid = outcome.mappedStatus === 'PAID' && amountCents === productCents;
+      if (!order) {
+        if (outcome.mappedStatus === 'NOT_FOUND') {
+          notFound();
           return;
         }
+        if (outcome.mappedStatus === 'UNKNOWN') throw new Error('UNKNOWN_TRADE');
+        // A greenhouse order identifies a single scene. A scroll order number
+        // cannot recover the original journal stage without the merchant ledger.
+        const isGreenhouse = outTradeNo.startsWith('SSGH');
+        const product = isGreenhouse ? greenhouseProduct : {
+          sku: 'stage_keepsake_scroll',
+          subject: 'SnackSnake 情绪贪吃蛇｜精装水彩回忆画卷',
+        };
+        res.json({
+          order: {
+            outTradeNo,
+            ...product,
+            totalAmount: productPrice,
+            totalCents: productCents,
+            status: paid ? 'PAID' : outcome.mappedStatus === 'CLOSED' ? 'CLOSED' : 'CREATED',
+            alipayTradeNo: outcome.alipayTradeNo,
+          },
+          tradeStatus: outcome.tradeStatus,
+          unlocked: paid && isGreenhouse,
+        });
+        return;
+      }
+      if (paid && amountCents === order.totalCents && order.totalAmount === productPrice &&
+          order.outTradeNo === outTradeNo) {
+        const updated = await store.markPaid(outTradeNo, { alipayTradeNo: outcome.alipayTradeNo });
+        res.json(paymentResult(updated ?? order, outTradeNo, outcome.tradeStatus));
+        return;
       }
       if (outcome.mappedStatus === 'CLOSED') {
-        const updated = await store.markClosed(outTradeNo);
-        res.json({ order: updated ?? order, tradeStatus: outcome.tradeStatus, unlocked: false });
-        return;
+        order = await store.markClosed(outTradeNo) ?? order;
       }
       res.json({ order, tradeStatus: outcome.tradeStatus, unlocked: false });
     } catch {
-      // Pending / unknown trade states must NOT return HTTP 500
-      res.json({ order, tradeStatus: 'UNKNOWN', unlocked: false });
+      res.status(502).json({ error: 'TRADE_QUERY_UNAVAILABLE', message: '暂时无法核验订单，请稍后重试。' });
     }
   });
 
@@ -269,7 +272,18 @@ export function createPaymentRouter(store: OrderStoreLike = defaultOrderStore) {
       return;
     }
     try {
-      const outcome = await queryAlipayRefund({ outTradeNo, outRequestNo });
+      const { refundCents, ...outcome } = await queryAlipayRefund({ outTradeNo, outRequestNo });
+      if (outcome.refundSuccess) {
+        const order = await store.getOrder(outTradeNo);
+        const refund = order?.refunds.find((item) => item.outRequestNo === outRequestNo);
+        if (refund?.status === 'PENDING') {
+          if (order?.outTradeNo !== outTradeNo || refundCents !== refund.refundCents) {
+            throw new Error('REFUND_MISMATCH');
+          }
+          const updated = await store.saveRefund(outTradeNo, { outRequestNo, refundCents, status: 'REFUND_SUCCESS' });
+          if (!updated) throw new Error('ORDER_NOT_FOUND');
+        }
+      }
       res.json(outcome);
     } catch {
       res.status(502).json({ error: 'REFUND_QUERY_FAILED', message: '查询退款状态失败。' });

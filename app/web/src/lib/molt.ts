@@ -24,7 +24,7 @@ export function countStageFruits(
 ): Record<EmotionFruitType, number> {
   const counts = createEmptyFruitCounts();
   for (const entry of entries) {
-    if (entry.stageId === stageId) {
+    if (entry.stageId === stageId && !entry.needsFruitReview) {
       counts[entry.fruitType] += 1;
     }
   }
@@ -40,7 +40,7 @@ export function computeDominantFruit(
   stageId: string,
   fallback: EmotionFruitType = 'calm_dew',
 ): EmotionFruitType {
-  const stageEntries = entries.filter((entry) => entry.stageId === stageId);
+  const stageEntries = entries.filter((entry) => entry.stageId === stageId && !entry.needsFruitReview);
   if (stageEntries.length === 0) return fallback;
 
   const counts = createEmptyFruitCounts();

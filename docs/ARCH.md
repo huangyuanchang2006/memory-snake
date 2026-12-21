@@ -1,7 +1,7 @@
 # SnackSnake｜Web MVP 技术架构与接口契约（ARCH）
 
 版本：v0.2（既有 MVP 工程契约）
-更新日期：2026-12-09
+更新日期：2026-12-13
 配套文档：[PRD.md](PRD.md) ｜ [VISUAL-SPEC.md](VISUAL-SPEC.md)
 状态：前后端工程已存在，下文数据结构与 API 为设计契约，实际实现以源码为准；实现/验收差异见 [STATUS.md](STATUS.md)，不要重新初始化工程。
 
@@ -13,7 +13,9 @@
 
 - **前端（`app/web`）**：Vite + React 19 + TypeScript + Tailwind CSS + `shadcn/ui` 基础弹窗原语 + `Motion`（`motion/react`）+ HTML5 2D Canvas（像素贪吃蛇）+ `html-to-image`（`pixelRatio: 2`）。
 - **后端（`app/server`）**：Node.js + TypeScript + Express，单进程轻量服务；开发环境前端 Vite 代理 `/api/*` 至后端，生产由后端托管或反向代理静态构建产物（SPA 兜底路由确保直接刷新 `/payment/result` 不返回 404）。
-- **持久化**：赛时用户日记/蜕皮/小蛇状态默认存浏览器 `localStorage` / `IndexedDB`（明确标注本地存储、支持免费一键导出 Markdown/JSON 与一键清空）；服务端用轻量 JSON 文件或 SQLite 存储**支付宝支付订单与权益账本**（防止刷新丢失订单状态）。
+- **本机存档**　`store/worldStorage.ts` 在 Web Locks 内重读 `localStorage` 的 `memory-snake-world-v1`，将本次操作应用到最新值。没有 Web Locks 时使用 IndexedDB 空表的读写事务排队，不另存日记。跨页通知和重新进入页面时重读。读取失败暂停写入，能取出原串时可导出。写入失败显式返回失败。首次访问与坏档分开处理。
+- **演示与清空**　合成体验重新挂载独立内存状态，使用本地文字回应，关闭录音和购买。退出或刷新丢弃体验更改。个人模式清空时更新首阶段标识，旧转写在发出前、旧回应在落盘前校验标识。清空保留已购场景和对应订单、露叶与库存，重建日记阶段。
+- **订单账本**　服务端沿用 `pay/orderStore.ts` 的 KV 或文件实现。跨实例恢复依赖可用的持久账本，交易号本身不含画卷阶段。
 
 ```text
 app/
@@ -74,6 +76,7 @@ export interface JournalEntry {
   reply: string;               // <=40字克制短回应（纯静默模式可隐藏）
   stageId: string;             // 归属的蜕皮阶段 ID
   isSyntheticDemo?: boolean;   // 标记合成体验数据
+  needsFruitReview?: boolean;  // 旧记录缺少果实，待用户更正，不参与果实统计
 }
 
 export interface MoltStage {
@@ -137,17 +140,19 @@ export interface OrderRecord {
      ```
   3. **无 Key / 超时优雅回退**：自动走本地关键词归类 + 温和短句库，绝不阻塞倾诉闭环。
 
+2026-12-21 客户端边界　转写会话取消时废弃会话并中止请求。浏览器识别重启时拼接分段。`/api/respond` 网络不可达或静态站返回 404/405 时可以使用本地回应。业务错误、其他 HTTP 错误以及字段不完整的成功响应不入档。普通与支持卡的返回值分别校验，支持卡不写入日记。
+
 ### 3.2 支付宝 Vibe Pay 网页收款接口（严格遵循 `~/.agents/skills/alipay-aipay` `web-pay.md`）
 - **唯一默认下单接口**：`alipay.trade.page.pay`，`product_code` 固定 `FAST_INSTANT_TRADE_PAY`（统一覆盖 PC 与手机 H5，不混用 `wap.pay` / `app.pay`）；Node.js SDK 使用 `pageExec`（POST）。
 - `POST /api/pay/create`（`{ stageId: string, sku: 'stage_keepsake_scroll' }`）：
   - 服务端生成唯一 `out_trade_no` 与 `OrderRecord`，服务端定价 `total_amount = "9.90"`（禁止前端篡改金额），传入项目实际 `return_url`（`${PUBLIC_BASE_URL}/payment/result`）与可选 `notify_url`（`${PUBLIC_BASE_URL}/api/pay/notify`）。
   - 返回：`{ outTradeNo: string, formHtml: string }`（前端渲染并自动提交 HTML 表单唤起支付宝收银台）。
 - `POST /api/pay/notify`：接收支付宝异步通知，**RSA2 验签 + 校验 `out_trade_no` / `total_amount` / `app_id`**，幂等将订单置为 `PAID` 并返回纯文本 `success`。
-- `GET /api/pay/query/:outTradeNo`：服务端主动调用 `alipay.trade.query` 核验真实交易状态；若 `TRADE_SUCCESS` / `TRADE_FINISHED` 则同步落账为 `PAID` 并返回 `{ order, unlocked: boolean }`。
+- `GET /api/pay/query/:outTradeNo` 返回 `{ order, tradeStatus, unlocked }`。已支付账本要核对订单、金额、商品及待退款状态。主动查单核对成功码、回显订单、状态和金额。Vercel 实例缺账本时，只能恢复可唯一识别的温室。画卷即使查到交易成功也返回 `unlocked: false`，不能用占位阶段或当前阶段补发。已知待退款暂停新授权，匹配的退款回查成功后幂等落账。
 - `POST /api/pay/refund` / `GET /api/pay/refund/:outTradeNo` / `POST /api/pay/close`：按官方契约补齐退款、退款查询与关闭交易接口。
 - **前端结果页 `GET /payment/result`**：
   - 无参数直接访问时展示安全中性态（不报错、不绕过验签）；
-  - 带回跳 `out_trade_no` 时**仅把 `return_url` 当跳转通知**，立即请求 `GET /api/pay/query/:outTradeNo`，**只认服务端返回 `unlocked: true`** 才解锁该阶段精装画卷与 3 套定制明信片。
+  - 带回跳 `out_trade_no` 时，只有服务端结果、订单、商品和本机目标一致且保存成功才展示解锁。无法核验、缺绑定、本机阶段不存在、保存失败均有重查入口。Vite 预览与 Express、Vercel 对齐 `/payment/assets/` 和 `/payment/art/` 映射，继续支持相对资源路径。
 
 ---
 
@@ -199,3 +204,16 @@ ALIPAY_NOTIFY_URL=
 启动入口 `index.ts` 调用 `app.ts` 创建应用；应用装配健康检查、AI/支付 Router、静态资源与上传错误中间件。Router 继续调用原有 AI、支付客户端与订单存储，原 API 路径、业务规则和默认路径解析保持不变。`api/index.js` 仍通过打包入口导出的 `createApp` 创建 Serverless 应用。
 
 `app.test.ts` 在本地临时端口验证路由挂载、离线回应、参数校验及 15 MB 上传限制，不发起真实 AI 调用或支付操作。测试需要允许本地端口监听。此轮仅拆分后端职责；前端状态与录音大组件、Serverless 订单持久化仍需分别评估，不视为已解决。
+
+## 7. 2026-12-13 场景空间与角色回应设计目标（未实现）
+
+用户已确认行为目标见 PRD，以下为待实施验证的技术建议，不替代实际源码或宣称原作算法已复刻。
+
+- 场景共用原图逻辑坐标与同一套缩放/横移映射；明确对象根点/角色身体接地点，素材透明留白须在配置中补偿，不用每个断点手写偏移碰运气。
+- 候选场景数据分别描述通行面、路径节点与边、落脚点、物体基底/冠幅、遮挡层和桥面高度层；点击热区与角色落脚点分开，桥热区的矩形中心不能直接用作脚点。
+- 前后关系不能仅靠统一 z-index 或屏幕 y 排序；门框、灌木、桥栏需按空间拆分或遮罩，桥面和水面分属不同承载面。先在标注稿中验证，再定最小数据结构。
+- 植物定义与固定种植点/物种绑定；随机变化可用于同类外观或果实数量，不应使同一灌木采收后变成另一物种。建立期与果实再生循环分离为候选方案，保留现有免费经济边界。
+- 角色候选动作状态链：察觉 → 倾听/接食 → 回应 → 自然回待机，移动有起步/转向/停下；语义事件驱动动作，不仅由当前颜色或全局 toast 驱动。输入/求助优先，装饰动作可打断、防重复执行与计账。
+- 逐帧/骨骼/三渲二均未选定；同一接地点与体积规范适用于各管线。样片需检查移动端解码/内存、透明边缘、低动态替代与动作接缝，不先承诺帧率或引入重型运行时。
+- 去掉苹果种植点时旧存档必须保留露叶、已购物品、日记与付费权益；槽位/果簇映射与数据版本策略待设计。不能用改 storage key 或删除 localStorage 代替迁移。
+- 本轮未更改后端、AI 模型、支付或存储契约。Astra 作为制作工具候选，不自动替换情绪回应服务。

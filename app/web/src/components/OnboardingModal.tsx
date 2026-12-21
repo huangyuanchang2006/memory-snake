@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { SnakeCharacter } from './SnakeIllustration';
 
 interface OnboardingModalProps {
+  error?: string | null;
   initialName: string;
   onSaveName: (name: string) => void;
   onSubmitFirstText: (text: string) => Promise<void>;
@@ -11,6 +12,7 @@ interface OnboardingModalProps {
 }
 
 export function OnboardingModal({
+  error,
   initialName,
   onSaveName,
   onSubmitFirstText,
@@ -42,7 +44,7 @@ export function OnboardingModal({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-[#2F2923]/35 px-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-ink/25 px-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-label="初见小蛇仪式"
@@ -52,8 +54,9 @@ export function OnboardingModal({
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 10, scale: 0.97 }}
         transition={{ duration: 0.22 }}
-        className="parchment-note paper-grain w-full max-w-[400px] p-6"
+        className="modal-surface parchment-note w-full max-h-[90dvh] max-w-[400px] overflow-y-auto p-6"
       >
+        {error && <p role="alert" className="mb-2 text-xs text-[#8F382E]">{error}</p>}
         <div className="flex flex-col items-center text-center">
           <SnakeCharacter
             fruitType="calm_dew"
@@ -65,16 +68,16 @@ export function OnboardingModal({
         {step === 'name' ? (
           <div className="mt-3">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-storybook text-base font-semibold text-[#2F2923]">山丘洞屋里住着一只小蛇</h2>
+              <h2 className="font-storybook text-base font-semibold text-ink">山丘洞屋里住着一只小蛇</h2>
               <button
                 type="button"
                 onClick={() => setStep('first_word')}
-                className="text-xs text-[#6C6156] underline decoration-[#6C6156]/50 underline-offset-4 hover:text-[#2F2923]"
+                className="text-xs text-muted underline decoration-[#6C6156]/50 underline-offset-4 hover:text-ink"
               >
                 晚点再说
               </button>
             </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-[#6C6156]">
+            <p className="mt-1.5 text-xs leading-relaxed text-muted">
               它一直待在这间小屋和小院里，不会远走，也不催促。想给它起个名字吗？
             </p>
             <input
@@ -86,20 +89,20 @@ export function OnboardingModal({
                 if (e.key === 'Enter') handleConfirmName();
               }}
               placeholder="比如：青苔、阿卷、小豆…"
-              className="mt-3.5 w-full rounded-xl border border-[#3D2F26]/45 bg-[#FAF5EB] px-3.5 py-2.5 text-sm text-[#2F2923] outline-none focus:border-[#3D2F26]"
+              className="mt-3.5 w-full rounded-2xl border border-soft bg-elevated px-3.5 py-2.5 text-sm text-ink outline-none focus:border-focus"
             />
             <div className="mt-4 flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={onSkipAll}
-                className="rounded-xl border border-[#3D2F26]/30 px-3.5 py-2 text-xs text-[#6C6156] hover:border-[#3D2F26]/60 hover:text-[#2F2923]"
+                className="rounded-2xl border border-soft px-3.5 py-2 text-xs text-muted hover:border-focus hover:text-ink"
               >
                 先逛逛
               </button>
               <button
                 type="button"
                 onClick={handleConfirmName}
-                className="rounded-xl border border-[#3D2F26] bg-[#3D2F26] px-4 py-2 text-xs font-medium text-[#FAF5EB] hover:opacity-90"
+                className="rounded-2xl border border-soft bg-warm px-4 py-2 text-xs font-medium text-ink hover:opacity-90"
               >
                 {nameDraft.trim() ? '叫这个名字' : '继续'}
               </button>
@@ -108,16 +111,16 @@ export function OnboardingModal({
         ) : (
           <div className="mt-3">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-storybook text-base font-semibold text-[#2F2923]">想对它说第一句话吗？</h2>
+              <h2 className="font-storybook text-base font-semibold text-ink">想对它说第一句话吗？</h2>
               <button
                 type="button"
                 onClick={onSkipAll}
-                className="text-xs text-[#6C6156] underline decoration-[#6C6156]/50 underline-offset-4 hover:text-[#2F2923]"
+                className="text-xs text-muted underline decoration-[#6C6156]/50 underline-offset-4 hover:text-ink"
               >
                 先逛逛
               </button>
             </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-[#6C6156]">
+            <p className="mt-1.5 text-xs leading-relaxed text-muted">
               开心、放空、累了或者思绪有点乱都可以。仅作非医疗日常记录与陪伴，文字只存在你的本机。
             </p>
 
@@ -126,14 +129,14 @@ export function OnboardingModal({
               value={firstText}
               onChange={(e) => setFirstText(e.target.value)}
               placeholder="哪怕只是「今天有点累」或「窗外风挺舒服」…"
-              className="mt-3 w-full resize-none rounded-xl border border-[#3D2F26]/40 bg-[#FAF5EB] px-3.5 py-2.5 text-sm text-[#2F2923] outline-none focus:border-[#3D2F26]"
+              className="mt-3 w-full resize-none rounded-2xl border border-soft bg-elevated px-3.5 py-2.5 text-sm text-ink outline-none focus:border-focus"
             />
 
             <div className="mt-3.5 flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={onStartVoiceFirst}
-                className="rounded-xl border border-[#3D2F26]/45 bg-[#F3EDE2] px-3.5 py-2 text-xs font-medium text-[#2F2923] hover:border-[#3D2F26]"
+                className="rounded-2xl border border-soft bg-surface px-3.5 py-2 text-xs font-medium text-ink hover:border-focus"
               >
                 改用语音说一句
               </button>
@@ -141,7 +144,7 @@ export function OnboardingModal({
                 type="button"
                 disabled={!firstText.trim() || submitting}
                 onClick={() => void handleSubmitText()}
-                className="rounded-xl border border-[#3D2F26] bg-[#3D2F26] px-4 py-2 text-xs font-medium text-[#FAF5EB] disabled:opacity-45"
+                className="rounded-2xl border border-soft bg-warm px-4 py-2 text-xs font-medium text-ink disabled:opacity-45"
               >
                 {submitting ? '小蛇在听…' : '说给它听'}
               </button>

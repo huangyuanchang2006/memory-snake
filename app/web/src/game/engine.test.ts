@@ -2,37 +2,33 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ARCADE_FRUIT_STYLE,
   BASE_TICK,
-  EMOTION_FRUITS,
   GRID,
   LEVELS,
   MIN_TICK,
+  SIGNAL_MOVES,
   START_HEAD,
   TOTAL_LEVELS,
   SnakeAudioController,
   clearSignalFruit,
   createFruitRipple,
-  createHomeState,
   getTickRate,
   loadArcadePrefs,
   pickFruitType,
   queueDirection,
-  renderSnakeBoard,
   saveArcadePref,
   saveBestScore,
   spawnSignalFruit,
   startLevelState,
   stepGame,
-  tickClock,
   wallKey,
 } from './engine';
 import type { GameState } from './engine';
-import { CLASSIC_SNAKE_PALETTE, MOLT_SNAKE_PALETTES, VINTAGE_MONO_PALETTE } from './palettes';
 
 const START_CLEARANCE = 8;
-const firstFreeCell = () => 0;
+const firstChoice = () => 0;
 
 function start(levelIndex = 0): GameState {
-  return startLevelState(levelIndex, 0, 'solid', firstFreeCell);
+  return startLevelState(levelIndex, 0, 'solid', firstChoice);
 }
 
 function withAppleAhead(state: GameState): GameState {
@@ -48,17 +44,15 @@ function withAppleAhead(state: GameState): GameState {
 }
 
 describe('campaign layout', () => {
-  it('has all 12 levels in legacy order', () => {
+  it('identifies every level by a distinct title with a short hint', () => {
     expect(TOTAL_LEVELS).toBe(12);
-    expect(LEVELS.map(({ name }) => name)).toEqual([
-      'OPEN FIELD', 'CROSS SIGNAL', 'FOUR PILLARS', 'SLOW ZIGZAG', 'QUIET COURTYARD',
-      'WRAP AROUND', 'THREE GATES', 'GREEN ROOMS', 'NIGHT BRIDGE', 'SIGNAL LOOP',
-      'LAST TUNNEL', 'THE DEEP END',
-    ]);
+    expect(LEVELS).toHaveLength(TOTAL_LEVELS);
+    expect(new Set(LEVELS.map((level) => level.title)).size).toBe(TOTAL_LEVELS);
+    expect(LEVELS.every((level) => level.hint && level.steps > 0 && level.target > 0)).toBe(true);
   });
 
-  it.each([1, 2, 3, 4, 5])('keeps an eight-cell opening lane on level %i', (levelNumber) => {
-    const state = start(levelNumber - 1);
+  it.each(LEVELS.map((_, i) => i))('keeps the opening lane clear on level index %i', (levelIndex) => {
+    const state = start(levelIndex);
     expect(state.snake[0]).toEqual(START_HEAD);
     for (let offset = 1; offset <= START_CLEARANCE; offset += 1) {
       expect(state.activeWalls.has(wallKey(START_HEAD.x + offset, START_HEAD.y))).toBe(false);
@@ -67,10 +61,11 @@ describe('campaign layout', () => {
 
   it('adjusts tick rate for pace and level while enforcing the minimum', () => {
     expect(getTickRate(0, 0.75)).toBe(BASE_TICK / 0.75);
-    expect(getTickRate(3, 1)).toBe(BASE_TICK - 3 * 14);
-    expect(getTickRate(3, 1.5)).toBe((BASE_TICK - 3 * 14) / 1.5);
-    expect(getTickRate(11, 2)).toBe((BASE_TICK - 11 * 14) / 2);
-    expect(MIN_TICK).toBe(75);
+    expect(getTickRate(3, 1)).toBe(BASE_TICK - 3 * 7);
+    expect(getTickRate(3, 1.5)).toBe((BASE_TICK - 3 * 7) / 1.5);
+    expect(getTickRate(11, 1)).toBe(175);
+    expect(getTickRate(11, 2)).toBe(MIN_TICK);
+    expect(MIN_TICK).toBe(95);
   });
 });
 
@@ -88,7 +83,10 @@ describe('queueDirection', () => {
     // while a perpendicular second step (left) is buffered cleanly.
     expect(queueDirection(turned, { x: 0, y: 1 })).toBe(turned);
     const doubleTurn = queueDirection(turned, { x: -1, y: 0 });
-    expect(doubleTurn.directionQueue).toEqual([{ x: 0, y: -1 }, { x: -1, y: 0 }]);
+    expect(doubleTurn.directionQueue).toEqual([
+      { x: 0, y: -1 },
+      { x: -1, y: 0 },
+    ]);
     expect(state.queuedDirection).toEqual({ x: 1, y: 0 });
   });
 });
@@ -96,7 +94,7 @@ describe('queueDirection', () => {
 describe('stepGame', () => {
   it('moves in the queued direction and removes the tail', () => {
     const initial = queueDirection(start(), { x: 0, y: 1 });
-    const result = stepGame(initial, 'solid', 0, firstFreeCell);
+    const result = stepGame(initial, 'solid', 0, firstChoice);
 
     expect(result.events).toEqual([]);
     expect(result.state.direction).toEqual({ x: 0, y: 1 });
@@ -106,7 +104,7 @@ describe('stepGame', () => {
 
   it('awards 10 points, grows, colors the new segment, and emits fruit effects on an apple', () => {
     const initial = withAppleAhead(start());
-    const { state, events } = stepGame(initial, 'solid', 0, firstFreeCell);
+    const { state, events } = stepGame(initial, 'solid', 0, firstChoice);
 
     expect(state).toMatchObject({
       score: 10,
@@ -114,12 +112,9 @@ describe('stepGame', () => {
       applesOnLevel: 1,
       lastEatenFruit: 'happy_apple',
     });
-    expect(state.snake).toEqual([
-      { x: initial.apple!.x, y: initial.apple!.y },
-      ...initial.snake,
-    ]);
+    expect(state.snake).toEqual([{ x: initial.apple!.x, y: initial.apple!.y }, ...initial.snake]);
     expect(state.segmentColors).toEqual(['happy_apple', 'base', 'base', 'base']);
-    expect(state.apple).toMatchObject({ x: 0, y: 0 });
+    expect(state.apple).toMatchObject(LEVELS[0].orchards[1][0]);
     expect(state.signalFruit).toBeNull();
     expect(events).toContainEqual({ type: 'tone', kind: 'eat', fruitType: 'happy_apple' });
     expect(events).toContainEqual(
@@ -138,30 +133,35 @@ describe('stepGame', () => {
 
   it.each([
     { levelIndex: 0, applesOnLevel: 1 },
-    { levelIndex: 8, applesOnLevel: 3 },
-  ])('requests a Signal Fruit from $applesOnLevel apples on level index $levelIndex', ({
-    levelIndex,
-    applesOnLevel,
-  }) => {
-    const initial = withAppleAhead({ ...start(levelIndex), applesOnLevel });
-    const { state, events } = stepGame(initial, 'solid', 0, firstFreeCell);
+    ...LEVELS.flatMap(({ target }, levelIndex) => (target >= 5 ? [{ levelIndex, applesOnLevel: 3 }] : [])),
+  ])(
+    'requests a Signal Fruit from $applesOnLevel apples on level index $levelIndex',
+    ({ levelIndex, applesOnLevel }) => {
+      const initial = withAppleAhead({ ...start(levelIndex), applesOnLevel });
+      const { state, events } = stepGame(initial, 'solid', 0, firstChoice);
 
-    expect(events).toContainEqual({ type: 'spawn_signal' });
-    expect(state.signalFruit).toBeNull();
-    expect(spawnSignalFruit(state, firstFreeCell)).toMatchObject({
-      signalFruit: { x: 1, y: 0 },
-      signalStatus: 'signal fruit live',
-    });
-  });
+      expect(events).toContainEqual({ type: 'spawn_signal' });
+      expect(state.signalFruit).toBeNull();
+      const signal = spawnSignalFruit(state, firstChoice, 'solid');
+      expect(signal).toMatchObject({
+        signalMovesLeft: SIGNAL_MOVES,
+        signalStatus: 'signal fruit live',
+      });
+      expect(signal.signalFruit).not.toBeNull();
+      expect(state.apple).not.toMatchObject(signal.signalFruit!);
+      expect(spawnSignalFruit(signal, firstChoice, 'solid')).toBe(signal);
+    },
+  );
 
   it('clears the level at its target and records a new best', () => {
     const initial = withAppleAhead({
       ...start(),
       applesOnLevel: LEVELS[0].target - 1,
       signalFruit: { x: 8, y: 8 },
+      signalMovesLeft: 8,
       score: 20,
     });
-    const { state, events } = stepGame(initial, 'solid', 20, firstFreeCell);
+    const { state, events } = stepGame(initial, 'solid', 20, firstChoice);
 
     expect(state).toMatchObject({ phase: 'levelTransition', score: 30, isNewBest: true, signalFruit: null });
     expect(events).toContainEqual({ type: 'clear_signal' });
@@ -173,11 +173,15 @@ describe('stepGame', () => {
     const levelIndex = TOTAL_LEVELS - 1;
     const initial = withAppleAhead({
       ...start(levelIndex),
-      snake: [{ x: 0, y: 0 }, { x: 0, y: 1 }, { x: 0, y: 2 }],
+      snake: [
+        { x: 0, y: 0 },
+        { x: 0, y: 1 },
+        { x: 0, y: 2 },
+      ],
       applesOnLevel: LEVELS[levelIndex].target - 1,
       score: 500,
     });
-    const { state, events } = stepGame(initial, 'solid', 600, firstFreeCell);
+    const { state, events } = stepGame(initial, 'solid', 600, firstChoice);
 
     expect(state).toMatchObject({ phase: 'complete', score: 510, isNewBest: false });
     expect(events).toContainEqual({ type: 'campaign_cleared' });
@@ -186,28 +190,36 @@ describe('stepGame', () => {
 
   it('hits a solid edge and wraps across the same edge in wrap mode', () => {
     const initial = {
-      ...start(5),
-      snake: [{ x: GRID - 1, y: 8 }, { x: GRID - 2, y: 8 }, { x: GRID - 3, y: 8 }],
+      ...start(0),
+      snake: [
+        { x: GRID - 1, y: 8 },
+        { x: GRID - 2, y: 8 },
+        { x: GRID - 3, y: 8 },
+      ],
     };
-    const solid = stepGame(initial, 'solid', 0, firstFreeCell);
-    expect(solid.state).toMatchObject({ phase: 'over', endReason: 'GAME OVER' });
-    expect(solid.events).toContainEqual({ type: 'game_over', reason: 'GAME OVER' });
+    const solid = stepGame(initial, 'solid', 0, firstChoice);
+    expect(solid.state).toMatchObject({ phase: 'over', endReason: 'EDGE' });
+    expect(solid.events).toContainEqual({ type: 'game_over', reason: 'EDGE' });
 
-    const wrap = stepGame(initial, 'wrap', 0, firstFreeCell);
+    const wrap = stepGame(initial, 'wrap', 0, firstChoice);
     expect(wrap.state.phase).toBe('playing');
     expect(wrap.state.snake[0]).toEqual({ x: 0, y: 8 });
     expect(wrap.events).toEqual([]);
   });
 
-  it('reports SIGNAL LOST on a maze wall even in wrap mode', () => {
+  it('reports WALL on a maze wall even in wrap mode', () => {
     const initial = {
       ...start(1),
-      snake: [{ x: 2, y: 4 }, { x: 1, y: 4 }, { x: 0, y: 4 }],
+      snake: [
+        { x: 2, y: 4 },
+        { x: 1, y: 4 },
+        { x: 0, y: 4 },
+      ],
     };
-    const { state, events } = stepGame(initial, 'wrap', 0, firstFreeCell);
+    const { state, events } = stepGame(initial, 'wrap', 0, firstChoice);
 
-    expect(state).toMatchObject({ phase: 'over', endReason: 'SIGNAL LOST', snake: initial.snake });
-    expect(events).toContainEqual({ type: 'game_over', reason: 'SIGNAL LOST' });
+    expect(state).toMatchObject({ phase: 'over', endReason: 'WALL', snake: initial.snake });
+    expect(events).toContainEqual({ type: 'game_over', reason: 'WALL' });
   });
 
   const tail = { x: 3, y: 8 };
@@ -218,24 +230,27 @@ describe('stepGame', () => {
 
   it('allows the head to enter the tail cell as the tail moves away', () => {
     const initial = tailChaseState();
-    const { state, events } = stepGame(initial, 'solid', 0, firstFreeCell);
+    const { state, events } = stepGame(initial, 'solid', 0, firstChoice);
 
     expect(state.phase).toBe('playing');
     expect(state.snake).toEqual([tail, ...initial.snake.slice(0, -1)]);
     expect(events).toEqual([]);
   });
 
-  it.each(['apple', 'signalFruit'] as const)('blocks a tail chase when eating %s would cause growth', (fruit) => {
-    const initial = { ...tailChaseState(), [fruit]: tail };
-    const { state, events } = stepGame(initial, 'solid', 0, firstFreeCell);
+  it.each(['apple', 'signalFruit'] as const)(
+    'blocks a tail chase when eating %s would cause growth',
+    (fruit) => {
+      const initial = { ...tailChaseState(), [fruit]: tail };
+      const { state, events } = stepGame(initial, 'solid', 0, firstChoice);
 
-    expect(state).toMatchObject({ phase: 'over', endReason: 'GAME OVER', snake: initial.snake, score: 0 });
-    expect(events).toContainEqual({ type: 'game_over', reason: 'GAME OVER' });
-  });
+      expect(state).toMatchObject({ phase: 'over', endReason: 'SELF', snake: initial.snake, score: 0 });
+      expect(events).toContainEqual({ type: 'game_over', reason: 'SELF' });
+    },
+  );
 
   it('awards 25 points and grows on Signal Fruit without increasing the apple count', () => {
     const initial = { ...start(), signalFruit: { x: 3, y: 8 }, applesOnLevel: 2 };
-    const { state, events } = stepGame(initial, 'solid', 0, firstFreeCell);
+    const { state, events } = stepGame(initial, 'solid', 0, firstChoice);
 
     expect(state).toMatchObject({
       score: 25,
@@ -262,29 +277,56 @@ describe('stepGame', () => {
   });
 });
 
-describe('tickClock', () => {
-  it('decrements the time and ends the game at zero', () => {
-    const initial = { ...start(), timeLeft: 2, score: 50, signalFruit: { x: 3, y: 8 } };
-    const first = tickClock(initial, 40);
-    expect(first.state).toMatchObject({ timeLeft: 1, phase: 'playing' });
+describe('move budget', () => {
+  it('takes one step per move and ends at zero regardless of pace', () => {
+    const initial = {
+      ...start(),
+      stepsLeft: 2,
+      score: 50,
+      signalFruit: { x: 9, y: 9 },
+      signalMovesLeft: SIGNAL_MOVES,
+    };
+    const first = stepGame(initial, 'solid', 40);
+    expect(first.state).toMatchObject({ stepsLeft: 1, phase: 'playing', signalMovesLeft: SIGNAL_MOVES - 1 });
     expect(first.events).toEqual([]);
 
-    const expired = tickClock(first.state, 40);
+    const expired = stepGame(first.state, 'solid', 40);
     expect(expired.state).toMatchObject({
-      timeLeft: 0,
+      stepsLeft: 0,
       phase: 'over',
-      endReason: 'TIME OUT',
+      endReason: 'STEPS',
       isNewBest: true,
       signalFruit: null,
+      signalMovesLeft: 0,
     });
-    expect(expired.events).toContainEqual({ type: 'game_over', reason: 'TIME OUT' });
-    expect(initial.timeLeft).toBe(2);
+    expect(expired.events).toContainEqual({ type: 'game_over', reason: 'STEPS' });
+    expect(initial.stepsLeft).toBe(2);
+  });
+
+  it('lets the target fruit win on the very last move', () => {
+    const final = withAppleAhead({ ...start(), applesOnLevel: LEVELS[0].target - 1, stepsLeft: 1 });
+    const result = stepGame(final, 'solid', 0);
+    expect(result.state).toMatchObject({ phase: 'levelTransition', stepsLeft: 0, score: 10 });
+    expect(result.events).toContainEqual({ type: 'level_cleared' });
+    expect(result.events.some((e) => e.type === 'game_over')).toBe(false);
+  });
+
+  it('scores a non-final catch before expiry without spawning a late bonus', () => {
+    const initial = withAppleAhead({ ...start(), applesOnLevel: 1, stepsLeft: 1, score: 10 });
+    const result = stepGame(initial, 'solid', 10);
+    expect(result.state).toMatchObject({
+      phase: 'over',
+      endReason: 'STEPS',
+      score: 20,
+      applesOnLevel: 2,
+      isNewBest: true,
+    });
+    expect(result.events).not.toContainEqual({ type: 'spawn_signal' });
   });
 
   it('leaves a paused game alone', () => {
     const paused: GameState = { ...start(), phase: 'paused' };
-    expect(tickClock(paused, 0)).toEqual({ state: paused, events: [] });
-    expect(stepGame(paused, 'solid', 0, firstFreeCell)).toEqual({ state: paused, events: [] });
+    expect(stepGame(paused, 'solid', 0, firstChoice)).toEqual({ state: paused, events: [] });
   });
 });
 
@@ -298,7 +340,12 @@ describe('createFruitRipple', () => {
     ['amber_pinecone', 550, 1, 4.5],
   ] as const)('uses the %s color and timing', (fruitType, durationMs, rings, maxRadiusCells) => {
     expect(createFruitRipple(origin, fruitType)).toEqual({
-      origin, color: ARCADE_FRUIT_STYLE[fruitType].fill, durationMs, elapsedMs: 0, rings, maxRadiusCells,
+      origin,
+      color: ARCADE_FRUIT_STYLE[fruitType].fill,
+      durationMs,
+      elapsedMs: 0,
+      rings,
+      maxRadiusCells,
     });
   });
 
@@ -314,159 +361,6 @@ describe('createFruitRipple', () => {
       maxRadiusCells: 6,
     });
   });
-});
-
-describe('renderSnakeBoard', () => {
-  const canvasSize = 320;
-  const cellSize = canvasSize / GRID;
-
-  function mockContext() {
-    const rectangles: { rect: number[]; color: string; alpha: number }[] = [];
-    const filledPaths: string[] = [];
-    const strokePositions: number[] = [];
-    let savedAlpha = 1;
-    const context = {
-      fillStyle: '',
-      globalAlpha: 1,
-      clearRect() {},
-      beginPath() {},
-      moveTo() {},
-      lineTo() {},
-      stroke() {
-        strokePositions.push(rectangles.length);
-      },
-      arc() {},
-      fill() {
-        filledPaths.push(this.fillStyle);
-      },
-      fillRect(...rect: number[]) {
-        rectangles.push({ rect, color: this.fillStyle, alpha: this.globalAlpha });
-      },
-      save() {
-        savedAlpha = this.globalAlpha;
-      },
-      restore() {
-        this.globalAlpha = savedAlpha;
-      },
-    };
-    return { ctx: context as unknown as CanvasRenderingContext2D, rectangles, filledPaths, strokePositions };
-  }
-
-  it('draws four distinct pixel silhouettes, colored segments, and fading particles', () => {
-    const palette = MOLT_SNAKE_PALETTES.happy_apple;
-    const silhouettes = new Set<string>();
-    for (const fruitType of EMOTION_FRUITS) {
-      const { ctx, rectangles, filledPaths } = mockContext();
-      renderSnakeBoard(ctx, canvasSize, canvasSize, {
-        ...start(),
-        apple: { x: 4, y: 3, fruitType },
-        signalFruit: { x: 5, y: 3 },
-        segmentColors: ['happy_apple', 'signal', 'base'],
-      }, palette, {
-        useMoodFruits: true,
-        particles: [{ x: 120.4, y: 82.6, vx: 0, vy: 0, color: '#123456', life: 5, maxLife: 10 }],
-      });
-
-      const sprite = rectangles.filter(({ rect: [x, y] }) =>
-        x >= 4 * cellSize && x < 5 * cellSize && y >= 3 * cellSize && y < 4 * cellSize,
-      );
-      const { fill, leaf } = ARCADE_FRUIT_STYLE[fruitType];
-      expect(sprite.map(({ color }) => color)).toEqual(expect.arrayContaining([fill, leaf]));
-      for (const { rect: [x, y, width, height] } of sprite) {
-        expect([width, height]).toEqual([2, 2]);
-        expect([x, y].every(Number.isInteger)).toBe(true);
-        expect(x + width).toBeLessThanOrEqual(5 * cellSize);
-        expect(y + height).toBeLessThanOrEqual(4 * cellSize);
-      }
-      silhouettes.add(sprite.map(({ rect }) => rect.join(',')).sort().join('|'));
-      expect(filledPaths).toEqual([palette.gold]);
-      expect(rectangles).toEqual(expect.arrayContaining([
-        { rect: [43, 163, 14, 14], color: ARCADE_FRUIT_STYLE.happy_apple.fill, alpha: 1 },
-        { rect: [23, 163, 14, 14], color: palette.gold, alpha: 1 },
-        { rect: [5, 165, 10, 10], color: palette.tail, alpha: 1 },
-      ]));
-      expect(rectangles.at(-1)).toEqual({ rect: [118, 81, 4, 4], color: '#123456', alpha: 0.5 });
-      expect(ctx.globalAlpha).toBe(1);
-    }
-    expect(silhouettes.size).toBe(4);
-  });
-
-  it('keeps the classic apple and snake colors in classic mode', () => {
-    const palette = CLASSIC_SNAKE_PALETTE;
-    const { ctx, rectangles, filledPaths } = mockContext();
-    renderSnakeBoard(ctx, canvasSize, canvasSize, {
-      ...start(),
-      apple: { x: 4, y: 3, fruitType: 'amber_pinecone' },
-      signalFruit: { x: 5, y: 3 },
-      segmentColors: ['happy_apple', 'signal', 'base'],
-    }, palette, { useMoodFruits: false });
-
-    expect(filledPaths).toEqual([palette.apple, palette.gold]);
-    expect(rectangles).toContainEqual({ rect: [43, 163, 14, 14], color: palette.wall, alpha: 1 });
-    expect(rectangles).toContainEqual({ rect: [23, 163, 14, 14], color: palette.wall, alpha: 1 });
-  });
-
-  it('paints the wave band and two stepped rings above the grid and below wall and snake pixels', () => {
-    const { ctx, rectangles, strokePositions } = mockContext();
-    const palette = MOLT_SNAKE_PALETTES.happy_apple;
-    const ripple = { ...createFruitRipple({ x: 6, y: 6 }, undefined, true), elapsedMs: 375 };
-    renderSnakeBoard(ctx, canvasSize, canvasSize, {
-      ...start(), activeWalls: new Set([wallKey(9, 6)]),
-    }, palette, { ripples: [ripple] });
-
-    expect(strokePositions.slice(0, GRID - 1)).toEqual(Array(GRID - 1).fill(1));
-    const wallIndex = rectangles.findIndex(({ color, alpha }) => color === palette.wall && alpha === 1);
-    expect(wallIndex).toBeGreaterThan(1);
-    expect(strokePositions[GRID - 1]).toBeGreaterThan(wallIndex);
-    const effects = rectangles.slice(1, wallIndex);
-    const band = effects.filter(({ rect }) => rect[2] === cellSize - 2);
-    expect(band).toContainEqual({ rect: [181, 121, 18, 18], color: ripple.color, alpha: 0.09 });
-    expect(band.some(({ rect: [x, y] }) => x === 121 && y === 121)).toBe(false);
-
-    const pixels = effects.filter(({ rect }) => rect[2] === 4);
-    expect(pixels).toContainEqual({ rect: [188, 128, 4, 4], color: ripple.color, alpha: 0.375 });
-    expect(pixels).toContainEqual({ rect: [172, 128, 4, 4], color: ripple.secondaryColor, alpha: 0.3 });
-    expect(pixels.every(({ rect: [x, y, , height] }) => x % 4 === 0 && y % 4 === 0 && height === 4)).toBe(true);
-    expect(ctx.globalAlpha).toBe(1);
-  });
-
-  it('expands and fades a single ring, then skips it at its expiry', () => {
-    const palette = MOLT_SNAKE_PALETTES.calm_dew;
-    const ripple = createFruitRipple({ x: 6, y: 6 }, 'calm_dew');
-    const ringAt = (elapsedMs: number) => {
-      const { ctx, rectangles } = mockContext();
-      renderSnakeBoard(ctx, canvasSize, canvasSize, createHomeState(), palette, {
-        ripples: [{ ...ripple, elapsedMs }],
-      });
-      return rectangles.filter(({ rect }) => rect[2] === 4);
-    };
-    const early = ringAt(130);
-    const later = ringAt(390);
-    expect(early.length).toBeGreaterThan(0);
-    expect(later.length).toBeGreaterThan(early.length);
-    expect(later[0].alpha).toBeLessThan(early[0].alpha);
-    expect(ringAt(ripple.durationMs)).toEqual([]);
-  });
-
-  it.each([CLASSIC_SNAKE_PALETTE, VINTAGE_MONO_PALETTE])(
-    'uses only the $id palette colors for the ripple and burst particles',
-    (palette) => {
-      const { ctx, rectangles } = mockContext();
-      const ripple = { ...createFruitRipple({ x: 0, y: 0 }, undefined, true), elapsedMs: 250 };
-      renderSnakeBoard(ctx, canvasSize, canvasSize, createHomeState(), palette, {
-        ripples: [ripple],
-        particles: [{ x: 10, y: 10, vx: 0, vy: 0, color: ripple.color, life: 5, maxLife: 10 }],
-      });
-
-      expect(new Set(rectangles.slice(1).map(({ color }) => color)))
-        .toEqual(new Set([palette.tail, palette.wall, palette.highlight]));
-      for (const { rect: [x, y] } of rectangles.filter(({ rect }) => rect[2] === cellSize - 2)) {
-        expect(x).toBeGreaterThan(0);
-        expect(y).toBeGreaterThan(0);
-      }
-      expect(rectangles.at(-1)?.color).toBe(palette.tail);
-    },
-  );
 });
 
 describe('arcade preferences', () => {
@@ -502,28 +396,30 @@ describe('arcade preferences', () => {
     });
 
     expect(loadArcadePrefs().themeMode).toBe('molt');
-    for (const theme of ['classic', 'vintage', 'molt'] as const) {
+    for (const theme of ['classic', 'vintage', 'molt', 'mint', 'night'] as const) {
       saveArcadePref('themeMode', theme);
       expect(storage.get('snake6230-theme')).toBe(theme);
       expect(loadArcadePrefs().themeMode).toBe(theme);
     }
     expect(storage.get('snake6230-molt-palette')).toBe('true');
     storage.set('snake6230-theme', 'invalid');
-    expect(loadArcadePrefs().themeMode).toBe('classic');
+    expect(loadArcadePrefs().themeMode).toBe('mint');
     storage.delete('snake6230-theme');
     storage.set('snake6230-molt-palette', 'false');
-    expect(loadArcadePrefs().themeMode).toBe('classic');
+    expect(loadArcadePrefs().themeMode).toBe('mint');
   });
 
   it('uses defaults when storage is absent or denied', () => {
-    const denied = () => { throw new Error('Storage denied'); };
+    const denied = () => {
+      throw new Error('Storage denied');
+    };
     for (const storage of [undefined, { getItem: denied, setItem: denied }]) {
       vi.stubGlobal('localStorage', storage);
       expect(loadArcadePrefs()).toEqual({
         bestScore: 0,
         speedMultiplier: 1,
         boundaryMode: 'wrap',
-        themeMode: 'classic',
+        themeMode: 'mint',
       });
       expect(() => saveArcadePref('boundaryMode', 'wrap')).not.toThrow();
       expect(() => saveBestScore(10)).not.toThrow();

@@ -1,3 +1,4 @@
+import { canAdjustLamp, previewHints } from './greenhousePreview';
 import { describe, expect, it } from 'vitest';
 import { getDlcSceneMeta, isDlcScene, isSceneUnlocked, resolveDlcSceneFromSku } from './scenes';
 
@@ -24,5 +25,20 @@ describe('scene entitlements', () => {
     expect(resolveDlcSceneFromSku('scene_dlc_greenhouse')).toBe('greenhouse');
     expect(resolveDlcSceneFromSku('stage_keepsake_scroll')).toBeUndefined();
     expect(resolveDlcSceneFromSku('other')).toBeUndefined();
+  });
+});
+
+describe('greenhouse window shopping', () => {
+  it('allows one lamp adjustment in preview and unlimited adjustments after purchase', () => {
+    expect(canAdjustLamp(true, false)).toBe(true);
+    expect(canAdjustLamp(true, true)).toBe(false);
+    expect(canAdjustLamp(false, true)).toBe(true);
+  });
+
+  it('explains the corresponding benefit at each locked interaction', () => {
+    expect(previewHints.chair).toContain('藤椅');
+    expect(previewHints.shelf).toContain('花架');
+    expect(previewHints.pot).toContain('双倍露叶');
+    expect(previewHints.lamp).toContain('两档暖光');
   });
 });

@@ -1,25 +1,17 @@
 import { SCENE_META } from '../lib/scenes';
 
-const useWatercolorMaster = true;
-
-export function GreenhouseBackdrop() {
-  const artPath = useWatercolorMaster
-    ? SCENE_META.greenhouse.artPath
-    : 'art/bg-greenhouse-rain-placeholder.svg';
-
+export function GreenhouseBackdrop({ dim = false }: { dim?: boolean }) {
   return (
     <>
-      <img
-        src={`${import.meta.env.BASE_URL}${artPath}`}
+      <img src={`${import.meta.env.BASE_URL}${SCENE_META.greenhouse.artPath}`}
         alt="雨夜玻璃温室里的暖灯、藤椅与花架"
-        className="absolute inset-0 h-full w-full select-none object-cover"
-        draggable={false}
-      />
-      {!useWatercolorMaster && (
-        <span className="pointer-events-none absolute top-14 right-2 z-10 rounded-sm bg-[#FAF5EB]/85 px-1.5 py-0.5 text-[9px] text-[#5C4E41]">
-          水彩母图待置入
-        </span>
-      )}
+        className="absolute inset-0 h-full w-full select-none object-cover" draggable={false} />
+      <svg aria-hidden="true" className="glass-rain pointer-events-none absolute inset-x-0 top-0 h-[49%] w-full overflow-hidden" viewBox="0 0 100 100" preserveAspectRatio="none">
+        {[7, 17, 29, 36, 49, 62, 73, 86, 94].map((x, i) =>
+          <path key={x} d={`M${x} ${8 + i % 3 * 16} q-0.6 2 -0.4 4`} fill="none" stroke="#dcf1ec" strokeWidth=".45" strokeLinecap="round"
+            style={{ animationDelay: `-${i * 1.37}s`, animationDuration: `${3 + i % 4}s` }} />)}
+      </svg>
+      <div aria-hidden="true" className={`lamp-shade ${dim ? 'lamp-dim' : ''}`} />
     </>
   );
 }

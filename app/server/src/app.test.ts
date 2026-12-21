@@ -62,12 +62,17 @@ function requestApp(app: express.Express) {
 }
 
 test('application mounts companion and payment routers with the existing HTTP contracts', async (t) => {
-  const originalKey = process.env.AI_API_KEY;
-  process.env.AI_API_KEY = '';
-  t.after(() => {
-    if (originalKey === undefined) delete process.env.AI_API_KEY;
-    else process.env.AI_API_KEY = originalKey;
-  });
+  // Force an unconfigured payment client without consulting local sandbox credentials.
+  for (const [key, value] of Object.entries({
+    AI_API_KEY: '', ALIPAY_ENV: 'production', ALIPAY_APP_ID: '', AIPAY_APP_ID: '',
+  })) {
+    const previous = process.env[key];
+    process.env[key] = value;
+    t.after(() => {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    });
+  }
 
   const send = requestApp(createApp());
   const post = (url: string, body: unknown) => send(url, {
@@ -97,6 +102,7 @@ test('application mounts companion and payment routers with the existing HTTP co
       ['/api/transcribe', {}, 501, 'ASR_UNCONFIGURED'],
       ['/api/pay/create', {}, 400, 'INVALID_SKU'],
       ['/api/pay/create', { sku: 'stage_keepsake_scroll' }, 400, 'INVALID_STAGE'],
+      ['/api/pay/create', { sku: 'stage_keepsake_scroll', stageId: 'verified' }, 400, 'INVALID_STAGE'],
       ['/api/pay/create', { sku: 'scene_dlc_greenhouse', sceneId: 'yard' }, 400, 'INVALID_SCENE'],
       ['/api/pay/create', { stageId: 'test', sku: 'other' }, 400, 'INVALID_SKU'],
       ['/api/pay/refund', {}, 400, 'INVALID_REFUND_PARAMS'],
@@ -129,7 +135,7 @@ test('application mounts companion and payment routers with the existing HTTP co
   });
 });
 
-test('greenhouse SKU can be verified by notify or query and refunded', async (t) => {
+test('payment verification and recovery respect the original product binding', async (t) => {
   const orderDir = mkdtempSync(join(tmpdir(), 'snacksnake-greenhouse-orders-'));
   t.after(() => rmSync(orderDir, { recursive: true }));
   const store = new OrderStore(join(orderDir, 'orders.json'));
@@ -158,11 +164,12 @@ test('greenhouse SKU can be verified by notify or query and refunded', async (t)
       else process.env[key] = previous;
     });
   }
-  let queryAmount = '9.90';
+  let queryAmount: string | undefined = '9.90';
   let queryStatus = 'WAIT_BUYER_PAY';
-  const gateway = t.mock.method(AlipaySdk.prototype, 'exec', async (method: string) => {
+  const gateway = t.mock.method(AlipaySdk.prototype, 'exec', async (method: string, params: { bizContent: { out_trade_no: string } }): Promise<Record<string, unknown>> => {
     if (method === 'alipay.trade.query') {
-      return { tradeStatus: queryStatus, totalAmount: queryAmount, tradeNo: 'alipay-trade-test' };
+      return { code: '10000', outTradeNo: params.bizContent.out_trade_no,
+        tradeStatus: queryStatus, totalAmount: queryAmount, tradeNo: 'alipay-trade-test' };
     }
     assert.equal(method, 'alipay.trade.refund');
     return { code: '10000', fundChange: 'Y' };
@@ -208,15 +215,43 @@ test('greenhouse SKU can be verified by notify or query and refunded', async (t)
   };
   const signContent = Object.entries(params).sort(([a], [b]) => a < b ? -1 : 1)
     .map(([key, value]) => `${key}=${value}`).join('&');
-  const notify = await send('/notify', {
+  const notify = () => send('/notify', {
     method: 'POST',
     body: new URLSearchParams({ ...params, sign_type: 'RSA2', sign: sign('RSA-SHA256', Buffer.from(signContent), privateKey).toString('base64') }),
   });
-  assert.equal(await notify.text(), 'success');
+  assert.equal(await (await notify()).text(), 'success');
+  assert.equal(await (await notify()).text(), 'success');
   const notified = await query(first.outTradeNo);
   assert.equal(notified.unlocked, true);
   assert.equal(notified.order.alipayTradeNo, params.trade_no);
   assert.deepEqual(notified.order.processedNotifyIds, [params.notify_id]);
+
+  await t.test('pending refunds pause access and matched confirmations settle once', async () => {
+    const outTradeNo = first.outTradeNo;
+    for (const [outRequestNo, refundCents] of [['partial', 90], ['remaining', 900]] as const) {
+      store.saveRefund(outTradeNo, { outRequestNo, refundCents, status: 'PENDING' });
+      const waiting = await query(outTradeNo);
+      assert.equal(waiting.unlocked, false);
+      assert.equal(waiting.tradeStatus, 'UNKNOWN');
+      const check = (overrides = {}) => {
+        gateway.mock.mockImplementationOnce(async () => ({
+          code: '10000', outTradeNo, outRequestNo, refundStatus: 'REFUND_SUCCESS',
+          refundAmount: (refundCents / 100).toFixed(2), ...overrides,
+        }));
+        return send(`/refund/${outTradeNo}?outRequestNo=${outRequestNo}`);
+      };
+      for (const bad of [{ code: '40004' }, { outTradeNo: 'other' }, { outRequestNo: 'other' }, { refundAmount: '0.01' }]) {
+        assert.equal((await check(bad)).status, 502);
+        assert.equal((await query(outTradeNo)).unlocked, false);
+      }
+      assert.equal((await check()).status, 200);
+      assert.equal((await check()).status, 200);
+      const settled = await query(outTradeNo);
+      assert.equal(settled.order.refundedCents, refundCents === 90 ? 90 : 990);
+      assert.equal(settled.unlocked, refundCents === 90);
+      assert.equal(settled.order.status, refundCents === 90 ? 'PAID' : 'REFUNDED');
+    }
+  });
 
   const secondResponse = await post('/create', { sku: 'scene_dlc_greenhouse', sceneId: 'greenhouse' });
   assert.equal(secondResponse.status, 200);
@@ -255,9 +290,78 @@ test('greenhouse SKU can be verified by notify or query and refunded', async (t)
   const stage = await stageResponse.json();
   assert.match(stage.outTradeNo, /^SS\d+[A-Z0-9]+$/);
   assert.equal(stage.subject, 'SnackSnake 情绪贪吃蛇｜第2阶段精装水彩回忆画卷');
-  assert.equal((await query(stage.outTradeNo)).order.stageId, 'stage-2');
-  const legacy = await query('SS1796859519069F200DA');
-  assert.equal(legacy.unlocked, true);
-  assert.equal(legacy.order.sku, 'stage_keepsake_scroll');
-  assert.equal(legacy.order.stageId, 'verified');
+  await t.test('a paid trade without its original amount cannot mark either SKU paid', async () => {
+    for (const amount of [undefined, '0.01']) {
+      queryAmount = amount;
+      for (const tradeNo of [stage.outTradeNo, fallbackNo, 'SS1796859519069F200DA']) {
+        const response = await query(tradeNo);
+        assert.equal(response.unlocked, false);
+        assert.notEqual(response.order.status, 'PAID');
+      }
+    }
+    queryAmount = '9.90';
+  });
+
+  await t.test('a cold instance cannot guess the paid scroll stage, a ledger hit restores it', async () => {
+    const coldStore = new OrderStore(join(orderDir, 'cold.json'));
+    const coldSend = requestApp(express().use(createPaymentRouter(coldStore)));
+    const cold = await coldSend(`/query/${stage.outTradeNo}`);
+    assert.equal(cold.status, 200);
+    const missing = await cold.json();
+    assert.equal(missing.order.sku, 'stage_keepsake_scroll');
+    assert.equal(missing.order.status, 'PAID');
+    assert.equal(missing.unlocked, false);
+    assert.equal(missing.order.stageId, undefined);
+    assert.equal(coldStore.getOrder(stage.outTradeNo), undefined);
+    const restored = await query(stage.outTradeNo);
+    assert.equal(restored.order.stageId, 'stage-2');
+    assert.equal(restored.unlocked, true);
+    assert.deepEqual(await query(stage.outTradeNo), restored);
+  });
+
+  await t.test('ledger errors and inconsistent paid records cannot trigger order recovery', async (t) => {
+    const record = store.getOrder(stage.outTradeNo);
+    assert.ok(record);
+    const reads = t.mock.method(store, 'getOrder');
+    const before = gateway.mock.callCount();
+    reads.mock.mockImplementationOnce(() => { throw new Error('offline'); });
+    const unavailable = await send(`/query/${stage.outTradeNo}`);
+    assert.equal(unavailable.status, 502);
+    assert.equal((await unavailable.json()).error, 'ORDER_STORE_UNAVAILABLE');
+    for (const invalid of [
+      { ...record, stageId: undefined },
+      { ...record, totalCents: 1 },
+      { ...record, sku: 'scene_dlc_greenhouse' as const, sceneId: 'greenhouse' as const },
+    ]) {
+      reads.mock.mockImplementationOnce(() => invalid);
+      const result = await query(stage.outTradeNo);
+      assert.equal(result.unlocked, false);
+      if (invalid.totalCents === 1) assert.equal(result.tradeStatus, 'UNKNOWN');
+    }
+    assert.equal(gateway.mock.callCount(), before);
+  });
+
+  await t.test('a missing order, gateway outage and inconsistent order number are distinct from payment', async () => {
+    for (const invalid of [
+      { code: undefined }, { code: 10000 }, { outTradeNo: undefined }, { outTradeNo: [fallbackNo] },
+      { tradeStatus: undefined }, { tradeStatus: ['TRADE_SUCCESS'] },
+    ]) {
+      gateway.mock.mockImplementationOnce(async () => ({
+        code: '10000', outTradeNo: fallbackNo, tradeStatus: 'TRADE_SUCCESS', totalAmount: '9.90', ...invalid,
+      }));
+      assert.equal((await send(`/query/${fallbackNo}`)).status, 502);
+    }
+    gateway.mock.mockImplementationOnce(async () => ({ code: '40004', msg: 'Not found', subCode: 'ACQ.TRADE_NOT_EXIST' }));
+    assert.equal((await send(`/query/${fallbackNo}`)).status, 404);
+    gateway.mock.mockImplementationOnce(async () => { throw new Error('offline'); });
+    assert.equal((await send(`/query/${fallbackNo}`)).status, 502);
+    gateway.mock.mockImplementationOnce(async () => ({
+      code: '10000', msg: 'Success', tradeStatus: 'TRADE_SUCCESS', outTradeNo: 'different', totalAmount: '9.90',
+    }));
+    assert.equal((await send(`/query/${fallbackNo}`)).status, 502);
+    queryStatus = 'TRADE_CLOSED';
+    const closed = await query(fallbackNo);
+    assert.equal(closed.order.status, 'CLOSED');
+    assert.equal(closed.unlocked, false);
+  });
 });

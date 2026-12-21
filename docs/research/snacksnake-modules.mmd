@@ -1,0 +1,23 @@
+graph TD
+  A["01　输入与语音"] --> B["02　回应与安全"]
+  B --> C["03　记录与存档"]
+  C --> D["04　纪念册与权益"]
+  C --> E["05　生长与采集"]
+  E --> F["06　小铺与喂食"]
+  G["07　A3 · B3 · 庭院"] --> I["09　街机入口"]
+  G --> J["10　呼吸与声音"]
+  G --> H["08　可走面与遮挡"]
+  H --> K["11　小蛇与动作"]
+  B -.-> K
+  F -.-> K
+  K --> L["12　画面拼装与触控"]
+  E -.-> L
+  D -.-> L
+  I -.-> L
+  J -.-> L
+  classDef data fill:#f8eddf,stroke:#ac7052,color:#602f22
+  classDef stage fill:#e7f2ed,stroke:#4d8470,color:#214d40
+  classDef focal fill:#244e42,color:#ffffff,stroke:#285441
+  class A,B,C,D data
+  class E,F,G,H,I,J stage
+  class K,L focal

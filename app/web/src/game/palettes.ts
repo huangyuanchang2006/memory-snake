@@ -29,12 +29,14 @@ export const VINTAGE_MONO_PALETTE: SnakeThemePalette = {
   highlight: '#817663',
 };
 
-export const ARCADE_THEME_MODES = ['classic', 'vintage', 'molt'] as const;
+export const ARCADE_THEME_MODES = ['mint', 'night', 'classic', 'vintage', 'molt'] as const;
 
 export const ARCADE_THEME_LABELS: Record<ArcadeThemeMode, string> = {
-  classic: CLASSIC_SNAKE_PALETTE.label,
-  vintage: VINTAGE_MONO_PALETTE.label,
-  molt: '最新蜕皮色',
+  mint: '果园',
+  night: '夜航',
+  classic: '绿屏',
+  vintage: '旧纸',
+  molt: '蜕皮',
 };
 
 export const MOLT_SNAKE_PALETTES: Record<EmotionFruitType, SnakeThemePalette> = {
@@ -94,30 +96,34 @@ export const MOLT_SNAKE_PALETTES: Record<EmotionFruitType, SnakeThemePalette> = 
 
 export const FRUIT_META: Record<
   EmotionFruitType,
-  { name: string; mood: string; fruitColor: string; moltColor: string }
+  { name: string; mood: string; fruitColor: string; softColor: string; moltColor: string }
 > = {
   happy_apple: {
     name: '红苹果',
     mood: '开心 / 轻快 / 小确幸',
-    fruitColor: '#C96458',
+    fruitColor: '#D97A6C',
+    softColor: '#FBECE9',
     moltColor: '#D47463',
   },
   calm_dew: {
     name: '青露果',
     mood: '平静 / 放空 / 释然',
-    fruitColor: '#8FB9A4',
+    fruitColor: '#86B8A3',
+    softColor: '#EAF5F0',
     moltColor: '#4F7E7B',
   },
   evening_wind: {
     name: '晚风果',
     mood: '疲惫 / 委屈 / 难过',
-    fruitColor: '#928EB8',
+    fruitColor: '#9796C4',
+    softColor: '#EFEFF8',
     moltColor: '#6C849E',
   },
   amber_pinecone: {
     name: '琥珀松果',
     mood: '焦虑 / 思绪杂乱',
-    fruitColor: '#C59663',
+    fruitColor: '#D4A56A',
+    softColor: '#F9F2E6',
     moltColor: '#B98B5B',
   },
 };

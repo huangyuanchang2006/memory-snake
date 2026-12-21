@@ -1,18 +1,31 @@
 @import "tailwindcss";
 
 :root {
-  --paper-bg: #FAF5EB;
-  --paper-surface: #F2E9D9;
-  --wood-plaque: #EFE0C8;
-  --wood-light: #B68D65;
-  --wood-deep: #8C6545;
-  --cloth-red: #B2594E;
-  --ink-outline: #3D2F26;
-  --ink-body: #2F2923;
-  --ink-muted: #6C6156;
-  --yard-green: #9EB88C;
+  --paper-bg: #FDFBF7;
+  --paper-surface: #F7F2E8;
+  --surface-elevated: #FFFDF9;
+  --border-soft: rgba(110, 93, 79, 0.16);
+  --border-focus: rgba(110, 93, 79, 0.32);
+  --ink-body: #4A3F35;
+  --ink-muted: #8C7E70;
+  --accent-warm: #D8B994;
+  --yard-green: #A9C598;
+  --shadow-card: 0 4px 16px rgba(92, 76, 62, 0.06);
+  --shadow-float: 0 12px 32px rgba(92, 76, 62, 0.10);
+  --shadow-action: 0 4px 12px rgba(92, 76, 62, 0.09);
   --font-serif: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
   --font-sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+}
+
+@theme inline {
+  --color-paper: var(--paper-bg);
+  --color-surface: var(--paper-surface);
+  --color-elevated: var(--surface-elevated);
+  --color-soft: var(--border-soft);
+  --color-focus: var(--border-focus);
+  --color-ink: var(--ink-body);
+  --color-muted: var(--ink-muted);
+  --color-warm: var(--accent-warm);
 }
 
 * {
@@ -34,105 +47,89 @@ body {
   font-family: var(--font-serif);
 }
 
-/* Organic warm cold-press watercolor paper backdrop */
 .paper-grain {
   background-color: var(--paper-bg);
-  background-image:
-    radial-gradient(ellipse at 18% 12%, rgba(214, 185, 148, 0.16), transparent 52%),
-    radial-gradient(ellipse at 86% 84%, rgba(158, 184, 140, 0.12), transparent 48%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.036'/%3E%3C/svg%3E");
 }
 
-.ink-card {
-  border: 1.5px solid var(--ink-outline);
-  background: var(--paper-bg);
-  box-shadow: 0 3px 0 rgba(61, 47, 38, 0.14);
+.ink-card, .storybook-frame, .parchment-note, .dock-tray, .keepsake-book,
+.wood-plaque, .cloth-badge, .paper-tag-btn {
+  border: 1px solid var(--border-soft);
 }
 
-/* Storybook illustrated window frame for the 3:4 diorama stage */
-.storybook-frame {
-  border: 1.75px solid var(--ink-outline);
-  border-radius: 22px 25px 21px 24px / 24px 21px 25px 22px;
-  background: var(--paper-bg);
-  box-shadow:
-    0 4px 0 rgba(61, 47, 38, 0.16),
-    0 10px 24px rgba(61, 47, 38, 0.08);
+.ink-card, .parchment-note, .dock-tray, .storybook-frame {
+  background-color: var(--surface-elevated);
+  border-radius: 20px;
+  box-shadow: var(--shadow-card);
 }
 
-/* Hand-cut wooden signboard plaque (scene switcher) */
-.wood-plaque {
-  border: 1.5px solid var(--ink-outline);
-  border-radius: 13px 15px 12px 14px / 14px 12px 15px 13px;
-  background: linear-gradient(180deg, #F1DFC2 0%, #E1C49A 100%);
-  box-shadow:
-    0 2px 0 rgba(61, 47, 38, 0.26),
-    inset 0 1px 0 rgba(255, 250, 240, 0.72);
+.storybook-frame { border-radius: 24px; }
+.dock-tray { border-radius: 16px; }
+.wood-plaque, .cloth-badge {
+  background-color: var(--paper-surface);
+  border-radius: 9999px;
 }
+.paper-tag-btn { border-radius: 16px; }
 
-/* Hand-drawn clothbound keepsake notebook badge (inset spine prevents corner mitre pinch) */
-.cloth-badge {
-  overflow: hidden;
-  border: 1.5px solid var(--ink-outline);
-  border-radius: 10px 13px 12px 10px / 11px 12px 11px 11px;
-  background: linear-gradient(180deg, #FBF5EA 0%, #F1E4CE 100%);
-  box-shadow:
-    inset 5px 0 0 var(--cloth-red),
-    inset 6px 0 0 rgba(61, 47, 38, 0.28),
-    0 2px 0 rgba(61, 47, 38, 0.24);
-}
-
-/* Organic hand-torn parchment slip for restrained replies & onboarding */
-.parchment-note {
-  border: 1.35px solid rgba(61, 47, 38, 0.62);
-  border-radius: 16px 20px 15px 19px / 18px 15px 19px 16px;
-  background: linear-gradient(180deg, #FCF8EF 0%, #F4EBDB 100%);
-  box-shadow:
-    0 2.5px 0 rgba(61, 47, 38, 0.13),
-    inset 0 0 18px rgba(182, 141, 101, 0.12);
-}
-
-/* Bottom wooden-paper tray for RecordDock */
-.dock-tray {
-  border: 1.25px solid rgba(61, 47, 38, 0.68);
-  border-radius: 20px 23px 19px 22px / 22px 19px 23px 20px;
-  background: linear-gradient(180deg, #FBF6EC 0%, #F1E6D4 100%);
-  box-shadow:
-    0 2.5px 0 rgba(61, 47, 38, 0.15),
-    inset 0 1px 0 rgba(255, 252, 245, 0.85);
-}
-
-/* Tactile river-pebble / lacquer stamp voice button (true organic rounded pebble silhouette) */
 .pebble-voice-btn {
-  border: 1.65px solid var(--ink-outline);
-  border-radius: 26px 29px 25px 28px / 21px 24px 20px 23px;
-  box-shadow:
-    0 3px 0 rgba(42, 31, 24, 0.32),
-    inset 0 1.5px 0 rgba(255, 248, 236, 0.22);
+  border-radius: 9999px;
+  box-shadow: var(--shadow-action);
+}
+.pebble-voice-btn:active:not(:disabled) { transform: scale(0.98); }
+
+.modal-surface, .keepsake-book {
+  background-color: var(--surface-elevated);
+  border-radius: 24px;
+  box-shadow: var(--shadow-float);
+}
+.modal-surface p, .keepsake-book p, .ink-card p { line-height: 1.65; }
+:where(button, input, textarea, select, a):focus-visible {
+  outline: 2px solid var(--ink-muted);
+  outline-offset: 2px;
 }
 
-.pebble-voice-btn:active:not(:disabled) {
-  transform: translateY(1.5px);
-  box-shadow:
-    0 1.5px 0 rgba(42, 31, 24, 0.32),
-    inset 0 1px 0 rgba(255, 248, 236, 0.16);
+.glass-rain path { animation: glass-drip 4s ease-in infinite; }
+@keyframes glass-drip {
+  0% { transform: translateY(-7%); opacity: 0; }
+  30% { opacity: .6; }
+  100% { transform: translateY(38%); opacity: 0; }
+}
+.lamp-shade {
+  position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: radial-gradient(ellipse at 90% 90%, #ffd99344, transparent 24%), #23394252;
+  transition: opacity .45s ease;
+}
+.lamp-dim { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .glass-rain path { animation: none; opacity: .4; }
+  .lamp-shade { transition: none; }
 }
 
-/* Hand-cut paper tag button for dock side controls */
-.paper-tag-btn {
-  border: 1.2px solid rgba(61, 47, 38, 0.36);
-  border-radius: 10px 14px 10px 12px / 12px 10px 14px 11px;
-  box-shadow: 0 1.5px 0 rgba(61, 47, 38, 0.11);
-}
+.pet svg g, .pet-shadow { transform-box: fill-box; transform-origin: center; }
+.pet .pet-head { transform-origin: 48% 90%; }
+.pet .pet-tail { transform-origin: right bottom; }
+.pet .pet-body { transform-origin: center bottom; }
+.pet[data-phase=listening] .pet-head { transform: rotate(-6deg); }
+.pet[data-phase=notice] .pet-head { transform: translateY(-3px) rotate(-8deg); }
+.pet[data-phase=feed_lean] .pet-head { transform: translate(4px,3px) rotate(6deg); }
+.pet[data-phase=listening] .pet-gaze, .pet[data-phase=notice] .pet-gaze { transform: translateX(-2px); }
 
-/* Clothbound book shell for KeepsakeAlbum (inset red spine eliminates diagonal border mitres) */
-.keepsake-book {
-  overflow: hidden;
-  border: 1.75px solid var(--ink-outline);
-  border-radius: 14px 24px 22px 14px / 16px 22px 24px 16px;
-  background: var(--paper-bg);
-  box-shadow:
-    inset 8px 0 0 var(--cloth-red),
-    inset 9.5px 0 0 rgba(61, 47, 38, 0.3),
-    0 6px 0 rgba(61, 47, 38, 0.18),
-    0 18px 40px rgba(47, 41, 35, 0.22);
+@media (prefers-reduced-motion: no-preference) {
+  .pet[data-still=false] .pet-head { transition: transform .26s ease-in-out; }
+  .pet[data-still=false] .pet-eyes { animation: pet-blink 5.3s infinite; }
+  .pet[data-still=false][data-phase=listening] .pet-eyes { animation-duration: 6.4s; }
+  .pet[data-still=false]:is([data-phase=idle],[data-phase=molting]) .pet-body { animation: pet-breathe 3.7s ease-in-out infinite; }
+  .pet[data-still=false][data-phase=idle] .pet-tail { animation: pet-sway 4.2s ease-in-out infinite alternate; }
+  .pet[data-still=false][data-phase=walking] .pet-body { animation: pet-glide .45s ease-in-out infinite alternate; }
+  .pet[data-still=false][data-phase=walking] .pet-shadow { animation: pet-glide .45s ease-in-out infinite alternate-reverse; }
+  .pet[data-still=false]:is([data-phase=walking],[data-phase=feed_happy]) .pet-tail { animation: pet-sway .28s ease-in-out infinite alternate; }
+  .pet[data-still=false][data-phase=reply_nod] .pet-head { animation: pet-nod .59s ease-in-out 2; }
+  .pet[data-still=false][data-phase=feed_chew] .pet-head { animation: pet-nod .28s ease-in-out infinite; }
+  .pet[data-still=false][data-phase=feed_chew] .pet-mouth { animation: pet-breathe .22s infinite alternate; }
+  .pet[data-still=false][data-phase=settling] .pet-body { animation: pet-settle .36s ease-out; }
 }
+@keyframes pet-blink { 0%, 89%, 95%, 100% { transform: scaleY(1); } 92% { transform: scaleY(.1); } }
+@keyframes pet-breathe { 50% { transform: scale(1.02,1.06); } }
+@keyframes pet-sway { to { transform: rotate(10deg); } }
+@keyframes pet-glide { to { transform: scale(1.08,.96) skewX(-5deg); } }
+@keyframes pet-nod { 50% { transform: translateY(2px) rotate(8deg); } }
+@keyframes pet-settle { from { transform: scale(1.08,.94); } 65% { transform: scale(.99,1.03); } }

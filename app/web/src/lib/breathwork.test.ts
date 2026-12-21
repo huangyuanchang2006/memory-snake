@@ -8,6 +8,7 @@ import {
   buildBreathworkCalmEntry,
   getBoxPixelHeadIndex,
   getBreathworkSnapshot,
+  getPracticeSnapshot,
 } from './breathwork';
 import type { BreathworkModeId } from './breathwork';
 
@@ -15,7 +16,7 @@ describe('getBreathworkSnapshot', () => {
   it.each([
     ['box', [48, 64, 96]],
     ['relax_478', [57, 76, 114]],
-    ['mindful', [60, 180, 300]],
+    ['mindful', [60, 120, 180, 300]],
   ] as const)('uses the %s preset durations', (modeId, durations) => {
     const { presets, defaultSetting } = BREATHWORK_MODES[modeId];
     expect(presets.map((setting) => getBreathworkSnapshot(modeId, setting, 0).totalMs / 1000))
@@ -131,7 +132,7 @@ describe('buildBreathworkCalmEntry', () => {
     expect(buildBreathworkCalmEntry('mindful', 60, '').cleanedText).toContain('（约 1 分）');
     expect(buildBreathworkCalmEntry('box', 10.4, '').cleanedText).toContain('（约 10 秒）');
     expect(buildBreathworkCalmEntry('relax_478', 76, '').cleanedText)
-      .toBe('完成了一段 4-7-8 放松呼吸（约 1 分 16 秒），让节奏慢慢静下来。');
+      .toBe('完成了一段 4-7-8 放松呼吸（约 1 分 16 秒）。');
   });
 });
 
@@ -164,5 +165,47 @@ describe('box pixel track geometry', () => {
     expect(getBreathworkSnapshot('box', 4, 4000).boxLapProgress).toBeCloseTo(0.25);
     expect(getBreathworkSnapshot('relax_478', 4, 4000).boxLapProgress).toBeNull();
     expect(getBreathworkSnapshot('mindful', 60, 10000).boxLapProgress).toBeNull();
+  });
+});
+
+describe('Quiet Moments practice clock', () => {
+  it.each([
+    ['box', 1, 48], ['box', 2, 112], ['box', 3, 176],
+    ['relax_478', 1, 57], ['relax_478', 2, 114], ['relax_478', 3, 171],
+  ] as const)('lets %s finish a whole cycle in %i minute(s)', (mode, minutes, guideSeconds) => {
+    const at = (ms: number) => getPracticeSnapshot(mode, { minutes }, ms);
+    expect(at(-1)).toMatchObject({ elapsed: 0, phase: 'inhale', seconds: 4 });
+    expect(at(guideSeconds * 1000 - 1)).toMatchObject({
+      phase: mode === 'box' ? 'hold_out' : 'exhale', seconds: 1, guided: true,
+    });
+    expect(at(guideSeconds * 1000)).toMatchObject({
+      phase: 'mindful', remaining: minutes * 60 - guideSeconds, done: false, guided: false,
+    });
+    expect(at(minutes * 60000 - 1).done).toBe(false);
+    expect(at(Infinity)).toMatchObject({ done: true, elapsed: minutes * 60000, remaining: 0 });
+  });
+  it.each([1, 2, 3, 5])('never paces a %i minute natural practice', minutes => {
+    for (let t = 0; t < minutes * 60000; t += 250) {
+      const snapshot = getPracticeSnapshot('mindful', { minutes }, t);
+      expect(snapshot.phase).toBe('mindful');
+      expect(snapshot.fullness).toBe(0);
+      expect(snapshot.done).toBe(false);
+    }
+  });
+  it('drops cues immediately without changing the original finish time', () => {
+    const at = (t: number) => getPracticeSnapshot('relax_478', { rounds: 6 }, t, 5200);
+    expect(at(5199)).toMatchObject({ phase: 'hold_in', fullness: 1 });
+    expect(at(5200)).toMatchObject({ phase: 'mindful', guided: false, remaining: 109 });
+    expect(at(114000)).toMatchObject({ phase: 'mindful', done: true });
+    expect(getPracticeSnapshot('box', { rounds: 3 }, 47999)).toMatchObject({ phase: 'hold_out', remaining: 1 });
+  });
+  it('does not label short visits as completed or invent an emotional outcome', () => {
+    const entry = buildBreathworkCalmEntry('box', 7.6, '豆豆', true, true);
+    expect(entry.cleanedText).toBe(entry.rawText);
+    expect(entry.rawText).not.toContain('完成');
+    expect(entry.rawText).toContain('按自己的节奏');
+    expect(entry.rawText).toContain('8 秒');
+    expect(entry.rawText).not.toContain('豆豆');
+    expect(entry.fruitType).toBe('calm_dew');
   });
 });

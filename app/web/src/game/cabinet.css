@@ -1,139 +1,713 @@
-/* Scoped Nokia 6230 arcade cabinet styles — never mutates :root or document body */
-.nokia-cabinet {
-  --lcd-screen: #9bbd78;
-  --lcd-wall: #18352d;
-  --lcd-tail: #2f5c49;
-  --lcd-leaf: #e0edaa;
-  --lcd-grid: rgba(36, 67, 53, 0.12);
-  --lcd-highlight: rgba(214, 227, 155, 0.16);
-  --lcd-mono: "Courier New", "Lucida Console", ui-monospace, monospace;
-}
-
-.nokia-bezel {
-  position: relative;
-  border: 2px solid #594333;
-  border-radius: 26px;
-  background: linear-gradient(155deg, #564436 0%, #332923 58%, #211b18 100%);
-  box-shadow:
-    0 24px 56px rgba(32, 24, 18, 0.45),
-    inset 0 1px rgba(255, 245, 224, 0.22),
-    inset 0 -4px rgba(0, 0, 0, 0.4);
-}
-
-.nokia-lcd {
-  position: relative;
-  overflow: hidden;
-  border: 2px solid #1d1a16;
-  border-radius: 16px;
-  background: var(--lcd-screen);
-  color: var(--lcd-wall);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.2),
-    inset 0 0 24px rgba(0, 0, 0, 0.16);
-  transition: background-color 180ms ease, color 180ms ease;
-}
-
-.nokia-lcd::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 4;
-  pointer-events: none;
-  opacity: 0.18;
-  background: repeating-linear-gradient(
-    0deg,
-    transparent 0 3px,
-    color-mix(in srgb, var(--lcd-wall) 18%, transparent) 3px 4px
-  );
-  mix-blend-mode: multiply;
-}
-
-.nokia-glare {
-  position: absolute;
-  inset: 0 0 auto;
-  height: 36%;
-  pointer-events: none;
-  opacity: 0.38;
-  background: linear-gradient(170deg, rgba(255, 255, 255, 0.45), transparent 60%);
-}
-
-.nokia-mono {
-  font-family: var(--lcd-mono);
-}
-
-.nokia-canvas {
+/* The shell is shared by the in-room machine and the standalone local player. */
+.ss-machine {
+  --brown: #553728;
+  --mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --key: clamp(44px, min(13.5vw, 6.4dvh), 56px);
+  --inset: clamp(9px, 3vw, 15px);
+  --safe: calc(env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
+  width: min(100%, 446px, max(278px, calc((100dvh - var(--safe) - 3 * var(--key) - 143px) * 0.762 + 48px)));
+  margin: auto;
+  flex: none;
   display: block;
-  width: 100%;
-  height: 100%;
-  image-rendering: pixelated;
-  touch-action: none;
+  position: relative;
+  color: var(--brown);
+  background: linear-gradient(115deg, #f7d69d 0%, #edb87b 45%, #e3a469 100%);
+  border: 2px solid #775039;
+  box-shadow:
+    inset 0 3px 0 #ffebbe,
+    inset 2px 0 #ffdfad,
+    inset -2px 0 #b77848,
+    inset 0 -6px #bd7d4d,
+    0 4px #915b3e,
+    0 6px 0 #704b3a,
+    0 18px 34px -8px #603e2759;
+  border-radius: 28px 28px 48px 28px;
+  padding: 0 var(--inset) 10px;
+  font:
+    500 14px/1.3 -apple-system,
+    BlinkMacSystemFont,
+    'PingFang SC',
+    'Microsoft YaHei',
+    sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: contain;
+  container-type: inline-size;
 }
-
-.nokia-overlay {
-  position: absolute;
-  inset: 8%;
-  z-index: 6;
-  display: flex;
-  flex-direction: column;
+.ss-machine *,
+.ss-machine {
+  box-sizing: border-box;
+}
+.ss-machine:focus {
+  outline: none;
+}
+.ss-machine :where(button) {
+  color: inherit;
+  font: inherit;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 14px 12px;
-  border: 1.5px solid var(--lcd-wall);
-  background: color-mix(in srgb, var(--lcd-screen) 92%, #ffffff 8%);
-  text-align: center;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
 }
-
-.nokia-btn {
-  border: 1.5px solid var(--lcd-wall);
-  border-radius: 3px;
-  background: var(--lcd-wall);
-  color: var(--lcd-leaf);
-  font-family: var(--lcd-mono);
+.ss-machine button:focus-visible {
+  outline: 3px solid #26729c;
+  outline-offset: 1px;
+}
+.ss-machine svg {
+  display: block;
+  flex: none;
+}
+.ss-machine :is(h1, h2, h3, p) {
+  margin: 0;
+}
+.ss-rail {
+  height: 50px;
+  display: flex;
+  align-items: center;
+  padding: 2px 1px 0 9px;
+  gap: 0;
+}
+.ss-led {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid #614732;
+  background: #b9ea71;
+  box-shadow:
+    inset 1px 1px #6ba348,
+    0 1px #ffdfad;
+  margin-right: 8px;
+}
+.ss-wordmark {
+  font:
+    italic 950 20px/1 'Trebuchet MS',
+    system-ui,
+    sans-serif;
+  letter-spacing: -1.25px;
+  text-shadow: 0 1px #ffe1ad;
+  margin-right: auto;
+}
+.ss-rail button {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+.ss-rail button:active {
+  background-color: #79421b22;
+}
+.ss-glass {
+  position: relative;
+  padding: clamp(7px, 2.6cqw, 11px);
+  border-radius: 17px 17px 23px 17px;
+  background: #44362f;
+  box-shadow:
+    0 -2px #754930,
+    0 2px #ffe4a8,
+    inset 0 2px #9b7859,
+    inset 0 -3px #352822;
+  border: 2px solid #3e2823;
+}
+.ss-screen {
+  container-type: inline-size;
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 256 / 332;
+  background: var(--board);
+  color: var(--ink);
+  border-radius: 5px 5px 10px 5px;
+  box-shadow: 0 0 0 2px #261e1b;
+  isolation: isolate;
+}
+.ss-screen canvas {
+  image-rendering: pixelated;
+  display: block;
+  width: 100%;
+}
+.ss-deck {
+  position: relative;
+  height: calc(3 * var(--key) + 41px);
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 2%;
+  padding-bottom: 5px;
+}
+.ss-pad {
+  display: grid;
+  position: relative;
+  z-index: 1;
+  grid-template-columns: repeat(3, var(--key));
+  grid-template-rows: repeat(3, var(--key));
+  touch-action: none;
+  color: #f9e2b8;
+}
+.ss-pad::before,
+.ss-pad::after {
+  content: '';
+  position: absolute;
+  inset: 33.333% 0;
+  background: linear-gradient(#534640, #3e3332);
+  border-radius: 8px;
+  box-shadow:
+    0 3px #2a2221,
+    0 5px #7b4c32,
+    0 7px #ffe3a980,
+    inset 0 2px #796454,
+    inset 0 0 0 2px #302829;
+}
+.ss-pad::after {
+  inset: 0 33.333%;
+}
+.ss-pad button {
+  touch-action: none;
+  position: relative;
+  z-index: 1;
+  border-radius: 8px;
+}
+.ss-pad button:active,
+.ss-pad button[data-lit='true'] {
+  color: #ffbc68;
+  background: #23181a66;
+  transform: translateY(2px);
+}
+.ss-center {
+  grid-area: 2 / 2;
+  background: #483b37;
+  border-radius: 0 !important;
+}
+.ss-center svg {
+  background: #352c2a;
+  color: #dec7a7;
+  padding: 7px;
+  width: 69%;
+  height: 69%;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 2px 3px #19110fb3,
+    0 1px #7b6956;
+}
+.ss-actions {
+  display: flex;
+  gap: clamp(8px, 4cqw, 19px);
+  padding-bottom: 9px;
+}
+.ss-actions button {
+  flex-direction: column;
+  gap: 10px;
+}
+.ss-actions button:first-child {
+  transform: translateY(15px);
+}
+.ss-actions button:last-child {
+  transform: translateY(-15px);
+}
+.ss-actions b {
+  display: grid;
+  place-items: center;
+  width: clamp(44px, 16cqw, 68px);
+  aspect-ratio: 1;
+  color: #fff3cf;
+  border-radius: 50%;
+  font: 850 23px/1 system-ui;
+  background: linear-gradient(#539585, #327267);
+  text-shadow: 0 2px #133a3c80;
+  box-shadow:
+    0 4px #284c46,
+    0 6px 0 1px #6b4633,
+    0 8px 0 1px #ffdb98,
+    inset 0 3px #8cc1a7;
+  border: 2px solid #343934;
+}
+.ss-actions button:last-child b {
+  background: linear-gradient(#f0734e, #d44437);
+  box-shadow:
+    0 4px #99362e,
+    0 6px 0 1px #6b4633,
+    0 8px 0 1px #ffdb98,
+    inset 0 3px #ffa572;
+  border-color: #74332a;
+}
+.ss-actions button:active b {
+  transform: translateY(4px);
+  box-shadow:
+    0 2px 0 1px #6b4633,
+    inset 0 2px #fff3cf40;
+}
+.ss-actions span {
   font-size: 12px;
-  letter-spacing: 0.04em;
-  padding: 7px 14px;
-  cursor: pointer;
-  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.2);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-shadow: 0 1px #ffdda1;
 }
-
-.nokia-btn:active {
-  transform: translate(1px, 1px);
-  box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.2);
+.ss-vent {
+  position: absolute;
+  bottom: 12px;
+  right: 4%;
+  display: flex;
+  gap: 6px;
+  transform: skew(-21deg);
 }
-
-.nokia-btn-quiet {
+.ss-vent i {
+  display: block;
+  height: 18px;
+  width: 4px;
+  background: #875637;
+  box-shadow:
+    inset 0 2px #543326,
+    0 1px #ffe1a480;
+  border-radius: 5px;
+}
+@media (max-height: 710px) {
+  .ss-rail {
+    height: 44px;
+  }
+  .ss-deck {
+    height: calc(3 * var(--key) + 25px);
+  }
+  .ss-vent {
+    bottom: 5px;
+    right: 9%;
+  }
+  .ss-vent i {
+    height: 11px;
+  }
+}
+@media (orientation: landscape) and (max-height: 555px) {
+  .ss-machine {
+    width: min(100%, calc(72dvh + 290px));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 216px;
+    grid-template-rows: 44px auto;
+    column-gap: 8px;
+    padding: 10px;
+  }
+  .ss-glass {
+    grid-row: 1 / 3;
+    padding: 6px;
+    width: min(100%, calc(74dvh - 25px));
+    margin: auto;
+  }
+  .ss-rail {
+    padding: 0;
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .ss-wordmark {
+    font-size: 15px;
+  }
+  .ss-led {
+    display: none;
+  }
+  .ss-deck {
+    grid-column: 2;
+    flex-direction: column;
+    height: auto;
+    gap: 10px;
+    padding: 7px 0;
+  }
+  .ss-vent {
+    display: none;
+  }
+  .ss-actions {
+    gap: 18px;
+    padding: 0;
+  }
+  .ss-actions button {
+    transform: none !important;
+  }
+  .ss-actions span {
+    display: none;
+  }
+}
+.ss-panorama {
+  position: relative;
+  height: 9.63855%;
+  overflow: hidden;
+}
+.ss-panorama strong {
+  color: #fff5cf;
+  font-size: clamp(11px, 4.1cqw, 18px);
+  font-weight: 850;
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  top: 50%;
+  left: 3%;
+  padding: 2px 10px 2px 3px;
+  transform: translateY(-50%);
+  background: #253f3ce8;
+  border-radius: 4px;
+}
+.ss-panorama b {
+  font: 900 1.05em var(--mono);
+  background: #ffe197;
+  color: #254340;
+  padding: 1px 4px;
+  border-radius: 2px;
+}
+.ss-hud,
+.ss-status {
+  display: flex;
+  align-items: center;
+  font-size: clamp(11px, 3.7cqw, 16px);
+  font-weight: 700;
+  height: 6.6265%;
+}
+.ss-hud {
+  justify-content: space-between;
+  padding: 0 3%;
+  box-shadow: inset 0 -1px var(--line);
+}
+.ss-hud b {
+  font: 900 1.22em var(--mono);
+  letter-spacing: -0.03em;
+}
+.ss-hud [data-warn='true'] {
+  color: #ae4229;
+  background: #fff0c8;
+}
+.ss-board {
+  height: 77.10845%;
+  touch-action: none;
+}
+.ss-status {
+  justify-content: center;
+  box-shadow: inset 0 1px var(--line);
+  text-align: center;
+}
+.ss-home,
+.ss-sheet,
+.ss-curtain {
+  position: absolute;
+  inset: 0;
+  background: var(--board);
+}
+.ss-home canvas {
+  height: 55.12%;
+}
+.ss-menu {
+  height: 44.88%;
+  padding: 4% 8% 2%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 3%;
+}
+.ss-btn {
+  width: 100%;
+  height: clamp(37px, 14cqw, 56px);
+  flex: none;
+  gap: 0.5em;
+  background: var(--ink);
+  color: var(--board);
+  font-size: clamp(13px, 4.6cqw, 20px);
+  font-weight: 800;
+  border-radius: 6px;
+  border: 2px solid var(--ink);
+  box-shadow: 0 3px color-mix(in srgb, var(--ink) 55%, transparent);
+}
+.ss-light {
+  color: var(--ink);
   background: transparent;
-  color: var(--lcd-wall);
+  font-size: clamp(12px, 4cqw, 17px);
+}
+.ss-btn[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--board);
+}
+.ss-btn:active {
+  transform: translateY(2px);
   box-shadow: none;
 }
+.ss-btn:hover {
+  filter: brightness(1.15);
+}
+.ss-row {
+  display: flex;
+  gap: 2.7%;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+.ss-row .ss-btn {
+  flex: 1;
+  min-width: 0;
+}
+.ss-best {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  font-size: clamp(11px, 3.7cqw, 15px);
+  font-weight: 700;
+}
+.ss-best b {
+  font: 900 1.2em var(--mono);
+}
+.ss-best span {
+  margin-left: auto;
+}
+.ss-sheet,
+.ss-dialog {
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+  align-items: center;
+  justify-content: space-evenly;
+  font-size: clamp(12px, 4cqw, 17px);
+}
+.ss-sheet {
+  padding: 3%;
+}
+.ss-screen h2 {
+  font-weight: 900;
+  font-size: clamp(18px, 6.5cqw, 28px);
+}
+.ss-chapter {
+  width: 100%;
+}
+.ss-chapter h3 {
+  margin-bottom: 1.5cqw;
+  font-size: clamp(11px, 3.7cqw, 15px);
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  gap: 2cqw;
+}
+.ss-chapter h3::after {
+  content: '';
+  flex: 1;
+  border-top: 2px solid var(--line);
+}
+.ss-levels {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1.8cqw;
+  width: 100%;
+}
+.ss-levels span {
+  display: flex;
+  align-items: center;
+  gap: 1.2cqw;
+}
+.ss-levels svg {
+  width: 7.4cqw;
+  height: 7.4cqw;
+}
+.ss-levels .ss-btn {
+  background: color-mix(in srgb, var(--ink) 5%, var(--board));
+}
+.ss-screen button:focus {
+  outline: 3px solid #ed8344;
+  outline-offset: -3px;
+}
+.ss-levels .ss-btn {
+  flex-direction: column;
+  height: 18cqw;
+  gap: 0.12em;
+  font-size: clamp(11px, 3.8cqw, 16px);
+}
+.ss-levels b {
+  font: 900 1.1em var(--mono);
+}
+.ss-settings {
+  overflow: auto;
+  justify-content: safe space-evenly;
+  gap: 9px;
+  overscroll-behavior: contain;
+}
+.ss-settings fieldset {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ss-settings legend {
+  text-align: left;
+  margin-bottom: 1cqw;
+  font-size: 0.9em;
+  font-weight: 800;
+}
+.ss-settings .ss-row {
+  gap: 1.8%;
+}
+.ss-settings .ss-light {
+  height: clamp(44px, 12cqw, 51px);
+  font-size: clamp(12px, 4.1cqw, 16px);
+}
+.ss-curtain {
+  display: grid;
+  place-items: center;
+  background: #231c2c44;
+}
+.ss-dialog {
+  padding: 4%;
+  width: 84%;
+  min-height: 62%;
+  border: 3px solid var(--ink);
+  border-radius: 8px;
+  background: var(--board);
+  box-shadow: 0 4px #302a3566;
+  gap: 3.6cqw;
+  font-weight: 700;
+}
+@media (max-height: 595px) and (orientation: portrait) {
+  .ss-deck {
+    height: calc(3 * var(--key) + 17px);
+  }
+  .ss-vent {
+    display: none;
+  }
+}
+@media (orientation: landscape) and (max-height: 555px) {
+  .ss-deck {
+    padding: 0;
+  }
+  .ss-menu {
+    padding: 2% 5%;
+  }
+  .ss-levels {
+    gap: 2cqw;
+  }
+}
+@container (max-width: 245px) {
+  .ss-menu {
+    padding: 2% 5%;
+  }
+  .ss-menu .ss-btn {
+    height: 15cqw;
+    gap: 0.2em;
+  }
+  .ss-best {
+    font-size: 10px;
+  }
+  .ss-screen h2 {
+    font-size: 16px;
+  }
+  .ss-sheet .ss-btn {
+    height: 44px;
+    font-size: 11px;
+  }
+  .ss-levels .ss-btn {
+    height: 18cqw;
+  }
+  .ss-dialog {
+    gap: 2.5cqw;
+    width: 90%;
+  }
+  .ss-dialog .ss-btn {
+    height: 16cqw;
+  }
+  .ss-status {
+    font-size: 10px;
+  }
+}
 
-.nokia-chip {
-  border: 1px solid color-mix(in srgb, var(--lcd-wall) 55%, transparent);
+.ss-settings .ss-btn {
+  min-height: 44px;
+  min-width: 44px;
+}
+.ss-settings .ss-row {
+  flex-shrink: 0;
+}
+@container (max-width: 257px) {
+  .ss-settings {
+    padding: 3% 2%;
+    justify-content: flex-start;
+  }
+  .ss-settings .ss-row {
+    gap: 1.3%;
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .ss-settings fieldset:first-of-type button {
+    flex-basis: 28%;
+  }
+  .ss-settings h2 {
+    font-size: 16px;
+  }
+  .ss-dialog p {
+    font-size: 11px;
+  }
+  .ss-levels .ss-btn {
+    min-height: 44px;
+  }
+}
+@container (max-width: 224px) {
+  .ss-map {
+    display: grid;
+    grid-template-columns: 1fr 38%;
+    grid-template-rows: 44px repeat(3, auto);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    align-content: safe space-evenly;
+    padding: 2%;
+    gap: 4px;
+  }
+  .ss-map > .ss-btn {
+    grid-area: 1 / 2;
+  }
+  .ss-map .ss-chapter {
+    grid-column: 1 / -1;
+  }
+  .ss-map h3 {
+    margin-bottom: 2px;
+  }
+  .ss-levels .ss-btn {
+    font-size: 9px;
+    white-space: nowrap;
+  }
+  .ss-dialog {
+    gap: 5px;
+    padding: 6px;
+  }
+  .ss-dialog p {
+    font-size: 10px;
+    line-height: 1.15;
+  }
+  .ss-dialog .ss-btn {
+    height: 35px;
+  }
+  .ss-hud,
+  .ss-status {
+    font-size: 9px;
+  }
+}
+.ss-buffer {
+  position: absolute;
+  right: 3%;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  color: var(--board);
+  background: var(--ink);
   border-radius: 3px;
-  background: color-mix(in srgb, var(--lcd-leaf) 22%, transparent);
-  color: var(--lcd-wall);
-  font-family: var(--lcd-mono);
-  cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease;
+}
+.ss-buffer svg {
+  width: 6cqw;
+  height: 6cqw;
 }
 
-.nokia-chip[data-selected="true"] {
-  background: var(--lcd-wall);
-  color: var(--lcd-leaf);
+.ss-flag {
+  width: 16cqw;
+  height: 10cqw;
+  margin: 0 auto;
 }
-
-.nokia-dpad-btn {
-  border: 1.5px solid #5a4c41;
-  border-radius: 12px;
-  background: linear-gradient(180deg, #443931 0%, #2b241f 100%);
-  color: #efe5d5;
-  box-shadow: 0 3px 0 #15110f, inset 0 1px rgba(255, 255, 255, 0.12);
-  touch-action: manipulation;
-  transition: transform 60ms ease, box-shadow 60ms ease;
+.ss-dialog p b {
+  font-family: var(--mono);
 }
-
-.nokia-dpad-btn:active {
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 #15110f;
+@container (max-width: 224px) {
+  .ss-flag {
+    display: none;
+  }
 }
