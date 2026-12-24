@@ -14,7 +14,7 @@ import { useSnakeStore } from './store/useSnakeStore';
 import { OnboardingModal } from './components/OnboardingModal';
 import { WorldStage, type ActiveReplyState } from './components/WorldStage';
 import { rainAudio } from './lib/rainAudio';
-import { RecordDock } from './components/RecordDock';
+import { RecordDock, type DictationHandle } from './components/RecordDock';
 import { KeepsakeAlbum } from './components/KeepsakeAlbum';
 import type { ExporterTab } from './components/ShareCardExporter';
 import { PaywallModal } from './components/PaywallModal';
@@ -54,7 +54,7 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
   const [demoMenuOpen, setDemoMenuOpen] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
   const [feedNonce, setFeedNonce] = useState(0);
-  const [voiceStartNonce, setVoiceStartNonce] = useState(0);
+  const dictation = useRef<DictationHandle>(null);
   const [isResponding, setIsResponding] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [latestReply, setLatestReply] = useState<ActiveReplyState | null>(null);
@@ -474,7 +474,7 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
 
         {/* Snug Bottom Record Dock — directly paired below stage, always reachable */}
         <div className="shrink-0 pt-0.5 pb-[env(safe-area-inset-bottom)]">
-          <RecordDock key={latestReply?.isCrisis ? 'crisis' : 'daily'}
+          <RecordDock key={latestReply?.isCrisis ? 'crisis' : journalId}
             journalId={store.stages[0].id}
             textOnly={demo}
             isScenePreview={previewScene !== null}
@@ -486,7 +486,7 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
             silentMode={store.silentMode}
             isSubmitting={isResponding}
             composerOpen={composerOpen}
-            voiceStartNonce={voiceStartNonce}
+            dictationRef={dictation}
             onComposerOpenChange={setComposerOpen}
             onRecordingChange={setIsRecording}
             onToggleSilentMode={store.toggleSilentMode}
@@ -544,10 +544,9 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
             onSubmitFirstText={async (text) => {
               await handleSubmitThought({ text, source: 'text' });
             }}
-            onStartVoiceFirst={() => {
+            onStartVoiceFirst={(prefix) => {
               store.completeOnboarding();
-              setComposerOpen(false);
-              setVoiceStartNonce((n) => n + 1);
+              dictation.current?.start(prefix);
             }}
             onSkipAll={store.completeOnboarding}
           />

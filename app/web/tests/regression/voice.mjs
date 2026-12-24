@@ -14,6 +14,7 @@ if (output) await mkdir(output, { recursive: true });
 const key = 'memory-snake-world-v1';
 const stage = { id: 'voice-synthetic-stage', index: 1, startedAt: '2026-01-01T00:00:00.000Z', dominantFruit: 'calm_dew', premiumScrollUnlocked: false };
 const seed = { onboardingDone: true, snakeName: '测试', currentScene: 'attic', unlockedScenes: [], silentMode: false, entries: [], stages: [stage], activeStageId: stage.id };
+const cloud = { aiMode: 'siliconflow', noBrowserSpeech: true };
 const browser = await chromium.launch({ channel: 'chrome' });
 const results = [];
 
@@ -24,7 +25,7 @@ function deferred() {
 }
 
 async function scenario(name, options, run) {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+  const context = await browser.newContext({ viewport: options.viewport ?? { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
   context.setDefaultTimeout(8000);
   const errors = [];
   const responses = [];
@@ -60,6 +61,7 @@ async function scenario(name, options, run) {
   await context.addInitScript(({ key, seed, options, origin }) => {
     if (window.location.origin !== origin) return;
     if (localStorage.getItem(key) === null) {
+      if (options.firstVisit) { seed.onboardingDone = false; seed.snakeName = ''; }
       if (options.withEntry) seed.entries.push({
         id: 'voice-synthetic-entry', source: 'text', rawText: '合成旧记录', cleanedText: '合成旧记录',
         fruitType: 'calm_dew', reply: '合成测试回应。', stageId: seed.activeStageId, createdAt: '2026-01-01T00:00:00.000Z',
@@ -120,7 +122,8 @@ async function scenario(name, options, run) {
       emit(text, isFinal = true) { this.onresult?.({ resultIndex: 0, results: [{ isFinal, 0: { transcript: text } }] }); }
       end() { this.onend?.(); }
     }
-    window.SpeechRecognition = window.webkitSpeechRecognition = FakeSpeechRecognition;
+    // Explicitly simulate a browser without either interface to exercise the cloud fallback.
+    window.SpeechRecognition = window.webkitSpeechRecognition = options.noBrowserSpeech ? undefined : FakeSpeechRecognition;
     const originalFetch = window.fetch.bind(window);
     window.fetch = (resource, init) => {
       if (resource !== '/api/transcribe') return originalFetch(resource, init);
@@ -136,7 +139,21 @@ async function scenario(name, options, run) {
   const saved = () => page.evaluate(k => JSON.parse(localStorage.getItem(k)).entries.map(e => ({ source: e.source, rawText: e.rawText, cleanedText: e.cleanedText })), key);
   const start = () => page.getByRole('button', { name: '点一下说一句', exact: true }).click();
   const write = () => page.getByRole('button', { name: '文字 写一句' }).click();
-  const finish = () => page.getByRole('button', { name: '说完发送', exact: true }).click();
+  const pause = () => page.getByRole('button', { name: '暂停语音', exact: true }).click();
+  const resume = () => page.getByRole('button', { name: '继续说', exact: true }).click();
+  const composer = page.locator('#thoughtComposer');
+  const send = page.getByRole('button', { name: '送给小蛇', exact: true });
+  const draft = async (expected, editable = false) => {
+    await composer.waitFor({ state: 'visible' });
+    await page.waitForFunction(({ expected, editable }) => {
+      const area = document.querySelector('#thoughtComposer');
+      return area?.value === expected && (!editable || (!area.readOnly && !area.disabled));
+    }, { expected, editable });
+    assert.equal(await composer.inputValue(), expected);
+    if (editable) assert(await composer.isEditable());
+  };
+  const emit = (index, value, final = true) => page.evaluate(({ index, value, final }) =>
+    window.__voiceTest.recognizers[index].emit(value, final), { index, value, final });
   const cancel = () => page.getByRole('button', { name: '取消', exact: true }).click();
   const text = value => page.getByText(value, { exact: true }).waitFor({ state: 'visible' });
   const find = value => page.getByText(value, { exact: true });
@@ -173,14 +190,23 @@ async function scenario(name, options, run) {
     assert.deepEqual(await saved(), [{ source, rawText, cleanedText: rawText + '。' }]);
     assert.deepEqual(responses.map(({ source, text }) => ({ source, text })), [{ source, text: rawText }]);
   };
+  const sendVoice = async value => {
+    await draft(value, true);
+    await assertEmpty();
+    await send.click();
+    await assertSaved('voice', value);
+  };
   const screenshot = async file => { if (output) await page.screenshot({ path: resolve(output, file) }); };
   try {
     await page.goto(base.href);
-    const engine = page.getByRole('button', { name: /体验工具/ });
-    await engine.click();
-    await page.getByText(options.aiMode === 'siliconflow' ? /云端模型 · 不可用时回退/ : /规则回应 · 浏览器语音/).waitFor({ state: 'visible' });
-    await engine.click();
-    await run({ page, context, start, write, finish, cancel, text, find, count, state, waitUpload, release, assertEmpty, assertSaved, screenshot });
+    if (!options.firstVisit) {
+      const engine = page.getByRole('button', { name: /体验工具/ });
+      await engine.click();
+      await page.getByText(options.aiMode === 'siliconflow' ? /云端模型 · 不可用时回退/ : /规则回应 · 浏览器语音/).waitFor({ state: 'visible' });
+      await engine.click();
+    }
+    await run({ page, context, start, write, pause, resume, cancel, composer, send, draft, emit,
+      text, find, count, state, waitUpload, release, assertEmpty, assertSaved, sendVoice, screenshot });
     assert.deepEqual(errors, []);
     results.push({ name, passed: true, checkpoints, finalSubmissions: responses.map(r => r.source) });
   } catch (e) {
@@ -193,10 +219,10 @@ async function scenario(name, options, run) {
 }
 
 try {
-  await scenario('cancel-transcribing-to-write', { aiMode: 'siliconflow', ignoreTranscriptionAbort: true }, async ({ page, start, write, finish, text, find, state, waitUpload, release, assertEmpty, assertSaved, screenshot }) => {
+  await scenario('cancel-transcribing-to-write', { ...cloud, ignoreTranscriptionAbort: true }, async ({ page, start, write, pause, text, find, state, waitUpload, release, assertEmpty, assertSaved, screenshot }) => {
     await start();
     await text('正在录音（云端转写）');
-    await finish();
+    await pause();
     await text('正在轻声转写…');
     await waitUpload(0);
     await write();
@@ -211,25 +237,25 @@ try {
     await page.getByRole('button', { name: '送给小蛇' }).click();
     await assertSaved('text', '切换后的文字测试');
   });
-  await scenario('old-cloud-result-new-session', { aiMode: 'siliconflow', ignoreTranscriptionAbort: true }, async ({ start, finish, cancel, text, state, waitUpload, release, assertEmpty, assertSaved }) => {
+  await scenario('old-cloud-result-new-session', { ...cloud, ignoreTranscriptionAbort: true }, async ({ start, pause, cancel, text, state, waitUpload, release, assertEmpty, sendVoice }) => {
     await start();
     await text('正在录音（云端转写）');
-    await finish();
+    await pause();
     await waitUpload(0);
     await cancel();
     await start();
     await text('正在录音（云端转写）');
-    await finish();
+    await pause();
     await waitUpload(1);
     await release(0, '旧请求迟到');
     await text('正在轻声转写…');
     assert.equal((await state()).transcriptions[0].aborted, true);
     await assertEmpty();
     await release(1, '当前的语音记录');
-    await assertSaved('voice', '当前的语音记录');
+    await sendVoice('当前的语音记录');
     assert.deepEqual((await state()).streams, ['ended', 'ended']);
   });
-  await scenario('permission-race', { aiMode: 'siliconflow', deferPermission: true }, async ({ page, start, finish, cancel, text, count, state, release, assertEmpty, assertSaved }) => {
+  await scenario('permission-race', { ...cloud, deferPermission: true }, async ({ page, start, pause, cancel, text, count, state, release, assertEmpty, sendVoice }) => {
     await start();
     await text('正在等待麦克风权限…');
     await count('permissions', 1);
@@ -243,42 +269,183 @@ try {
     assert.deepEqual((await state()).streams, ['live', 'ended']);
     assert.deepEqual((await state()).recorders, ['recording']);
     await assertEmpty();
-    await finish();
+    await pause();
     await release(0, '新权限对应的语音');
-    await assertSaved('voice', '新权限对应的语音');
+    await sendVoice('新权限对应的语音');
     assert.deepEqual((await state()).streams, ['ended', 'ended']);
   });
-  await scenario('browser-auto-restart-retains-speech', { aiMode: 'fallback' }, async ({ page, start, finish, text, count, assertEmpty, assertSaved, screenshot }) => {
+  await scenario('browser-auto-restart-retains-speech', { aiMode: 'fallback' }, async ({ page, start, pause, text, count, draft, assertEmpty, sendVoice, screenshot }) => {
     await start();
     await text('正在聆听（实时字幕）');
     await count('recognizers', 1);
     await page.evaluate(() => { window.__voiceTest.recognizers[0].emit('语音甲'); window.__voiceTest.recognizers[0].end(); });
-    await text('语音甲');
+    await draft('语音甲');
     await count('recognizers', 2);
     await page.evaluate(() => {
       window.__voiceTest.recognizers[0].dispatchRememberedResult('过期字幕');
       window.__voiceTest.recognizers[1].emit('语音乙', false);
     });
-    await text('语音甲语音乙');
+    await draft('语音甲语音乙');
     await page.evaluate(() => window.__voiceTest.recognizers[1].emit('语音乙'));
-    await text('语音甲语音乙');
+    await draft('语音甲语音乙');
     await assertEmpty();
     await screenshot('voice-browser-restart.png');
-    await finish();
-    await assertSaved('voice', '语音甲语音乙');
+    await pause();
+    await sendVoice('语音甲语音乙');
   });
-  await scenario('cloud-happy-path', { aiMode: 'siliconflow' }, async ({ start, finish, text, state, release, assertSaved }) => {
+  await scenario('live-edit-resume-once', { aiMode: 'siliconflow', viewport: { width: 360, height: 800 } }, async ({
+    page, start, pause, resume, count, state, composer, send, draft, emit, assertEmpty, assertSaved, screenshot,
+  }) => {
+    await start();
+    await count('recognizers', 1);
+    assert.deepEqual((await state()).streams, []);
+    assert(await page.evaluate(() => window.__voiceTest.recognizers[0].interimResults));
+    await emit(0, '今天有', false);
+    await draft('今天有');
+    const originalArea = await composer.elementHandle();
+    await emit(0, '今天有点类', false);
+    await draft('今天有点类');
+    await assertEmpty();
+    await screenshot('voice-interim-360.png');
+    // An interim-only result must survive pausing, with no recognizer still running.
+    await pause();
+    await draft('今天有点类', true);
+    assert(await originalArea.evaluate(el => el === document.querySelector('#thoughtComposer')));
+    assert(await page.evaluate(() => window.__voiceTest.recognizers[0].stopped));
+    await composer.press('Enter');
+    await assertEmpty();
+    await composer.fill('今天有点累，');
+    await page.evaluate(() => window.__voiceTest.recognizers[0].dispatchRememberedResult('旧识别'));
+    await draft('今天有点累，', true);
+    await screenshot('voice-paused-edit-360.png');
+    await resume();
+    await count('recognizers', 2);
+    await emit(1, '想歇', false);
+    await draft('今天有点累，想歇');
+    await emit(1, '想歇一会儿');
+    const final = '今天有点累，想歇一会儿';
+    await draft(final);
+    await pause();
+    await draft(final, true);
+    await assertEmpty();
+    await screenshot('voice-ready-360.png');
+    assert.deepEqual((await state()).transcriptions, []);
+    await send.evaluate(el => { el.click(); el.click(); });
+    await assertSaved('voice', final);
+    await page.evaluate(() => window.__voiceTest.recognizers[1].dispatchRememberedResult('提交之后'));
+    await page.getByRole('button', { name: '收起回应' }).waitFor();
+    await assertSaved('voice', final);
+  });
+  await scenario('typed-prefix-cancel-resume', { aiMode: 'fallback' }, async ({
+    page, start, write, pause, resume, cancel, composer, draft, emit, count, sendVoice, assertEmpty,
+  }) => {
+    await write();
+    await composer.fill('下班了，');
+    await start();
+    await count('recognizers', 1);
+    await emit(0, '想看星星');
+    await draft('下班了，想看星星');
+    await pause();
+    await draft('下班了，想看星星', true);
+    await composer.fill('下班了，想看月亮');
+    await resume();
+    await count('recognizers', 2);
+    await emit(1, '这段不要', false);
+    await draft('下班了，想看月亮这段不要');
+    await cancel();
+    await page.evaluate(() => window.__voiceTest.recognizers[1].dispatchRememberedResult('意外送达'));
+    await draft('下班了，想看月亮', true);
+    await assertEmpty();
+    await sendVoice('下班了，想看月亮');
+  });
+  await scenario('browser-final-only-on-stop', { aiMode: 'fallback' }, async ({
+    page, start, pause, count, text, emit, sendVoice, assertEmpty,
+  }) => {
+    await start();
+    await count('recognizers', 1);
+    await pause();
+    await text('正在轻声转写…');
+    assert(await page.evaluate(() => window.__voiceTest.recognizers[0].stopped));
+    await assertEmpty();
+    await emit(0, '停下来才有文字');
+    await sendVoice('停下来才有文字');
+  });
+  await scenario('preserve-speech-on-browser-failure', { aiMode: 'siliconflow' }, async ({
+    page, start, pause, resume, count, text, emit, draft, composer, state, release, sendVoice, assertEmpty,
+  }) => {
+    await start();
+    await count('recognizers', 1);
+    await emit(0, '今天有点类', false);
+    await page.evaluate(() => window.__voiceTest.recognizers[0].onerror({ error: 'network' }));
+    await draft('今天有点类', true);
+    await composer.fill('今天有点累，');
+    assert.deepEqual((await state()).streams, []);
+    await assertEmpty();
+    await page.getByRole('button', { name: /改用云端录音/ }).click();
+    await text('正在录音（云端转写）');
+    await pause();
+    await release(0, '想休息');
+    await draft('今天有点累，想休息', true);
+    await assertEmpty();
+    await resume();
+    await text('正在录音（云端转写）');
+    await pause();
+    await release(1, '一会儿');
+    await sendVoice('今天有点累，想休息一会儿');
+    await page.getByRole('button', { name: '收起回应' }).click();
+    await start();
+    await count('recognizers', 2);
+  });
+  await scenario('first-visit-text-to-voice', { aiMode: 'fallback', firstVisit: true }, async ({
+    page, pause, composer, draft, count, emit, assertEmpty, sendVoice,
+  }) => {
+    await page.getByRole('textbox', { name: '给小蛇起名（可选）' }).fill('南瓜');
+    await page.getByRole('button', { name: '叫这个名字' }).click();
+    await page.getByRole('textbox', { name: '第一句话' }).fill('今天，');
+    await page.getByRole('button', { name: '改用语音说一句' }).click();
+    await count('recognizers', 1);
+    await emit(0, '在阳台有风', false);
+    await draft('今天，在阳台有风');
+    await pause();
+    await draft('今天，在阳台有风', true);
+    await assertEmpty();
+    await composer.fill('今天，阳台有风');
+    await sendVoice('今天，阳台有风');
+    assert.equal(await page.evaluate(k => JSON.parse(localStorage.getItem(k)).snakeName, key), '南瓜');
+  });
+  await scenario('cloud-edit-resume', cloud, async ({
+    start, pause, resume, text, release, composer, draft, assertEmpty, sendVoice, state, screenshot,
+  }) => {
     await start();
     await text('正在录音（云端转写）');
-    await finish();
+    await pause();
+    await release(0, '昨天吃到了');
+    await draft('昨天吃到了', true);
+    await assertEmpty();
+    await composer.fill('今天吃到了');
+    await resume();
+    await text('正在录音（云端转写）');
+    await pause();
+    await release(1, ' 一块蛋糕 ');
+    await draft('今天吃到了一块蛋糕', true);
+    await assertEmpty();
+    assert.deepEqual((await state()).streams, ['ended', 'ended']);
+    await screenshot('voice-cloud-review-390.png');
+    await composer.fill('今天吃到了一块芝士蛋糕');
+    await sendVoice('今天吃到了一块芝士蛋糕');
+  });
+  await scenario('cloud-happy-path', cloud, async ({ start, pause, text, state, release, sendVoice }) => {
+    await start();
+    await text('正在录音（云端转写）');
+    await pause();
     await release(0, '  有效语音样例  ');
-    await assertSaved('voice', '有效语音样例');
+    await sendVoice('有效语音样例');
     assert.deepEqual((await state()).streams, ['ended']);
   });
-  await scenario('cloud-abort-in-flight', { aiMode: 'siliconflow' }, async ({ start, finish, cancel, text, find, state, waitUpload, release, assertEmpty }) => {
+  await scenario('cloud-abort-in-flight', cloud, async ({ start, pause, cancel, text, find, state, waitUpload, release, assertEmpty }) => {
     await start();
     await text('正在录音（云端转写）');
-    await finish();
+    await pause();
     await waitUpload(0);
     await cancel();
     await find('正在轻声转写…').waitFor({ state: 'hidden' });
@@ -286,12 +453,12 @@ try {
     assert.equal((await state()).transcriptions[0].aborted, true);
     await assertEmpty();
   });
-  await scenario('clear-records-in-another-tab', { aiMode: 'siliconflow', ignoreTranscriptionAbort: true, withEntry: true }, async ({ page, context, start, finish, text, find, waitUpload, release, assertEmpty }) => {
+  await scenario('clear-records-in-another-tab', { ...cloud, ignoreTranscriptionAbort: true, withEntry: true }, async ({ page, context, start, pause, text, find, waitUpload, release, assertEmpty }) => {
     const otherTab = await context.newPage();
     await otherTab.goto(base.href);
     await start();
     await text('正在录音（云端转写）');
-    await finish();
+    await pause();
     await waitUpload(0);
     await otherTab.getByRole('button', { name: /打开蜕皮纪念册/ }).click();
     await otherTab.getByRole('button', { name: '清空本机记录' }).click();

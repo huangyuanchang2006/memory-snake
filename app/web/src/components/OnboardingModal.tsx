@@ -8,7 +8,7 @@ interface OnboardingModalProps {
   initialName: string;
   onSaveName: (name: string) => void;
   onSubmitFirstText: (text: string) => Promise<void>;
-  onStartVoiceFirst: () => void;
+  onStartVoiceFirst: (prefix: string) => void;
   onSkipAll: () => void;
 }
 
@@ -132,7 +132,7 @@ export function OnboardingModal({
               <button
                 type="button"
                 disabled={submitting}
-                onClick={onStartVoiceFirst}
+                onClick={() => onStartVoiceFirst(firstText)}
                 className="rounded-2xl border border-soft bg-surface px-3.5 py-3 text-xs font-medium text-ink hover:border-focus"
               >
                 改用语音说一句

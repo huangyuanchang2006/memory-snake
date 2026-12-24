@@ -38,7 +38,7 @@ export function diagnoseSpeechRecognitionError(errorCode: string): SpeechErrorDi
         fatal: true,
         title: '浏览器内置语音服务当前网络不可达',
         detail:
-          'Chrome 内置语音识别依赖 Google 云端服务，在国内直连环境会在 1 秒内断开。在 app/server/.env 填入 SiliconFlow AI_API_KEY 并重启服务即可启用国内免代理的 SenseVoiceSmall 录音转写；此刻也可以用系统听写（macOS 连按 Fn/🌐）或直接写下来。',
+          '可以用键盘听写或直接打字。若已启用云端转写，也可以改用 SenseVoiceSmall。',
       };
     case 'not-allowed':
     case 'service-not-allowed':
@@ -58,7 +58,7 @@ export function diagnoseSpeechRecognitionError(errorCode: string): SpeechErrorDi
       return {
         fatal: false,
         title: '还在安静听你说…',
-        detail: '暂时没听到声音，可以靠近麦克风继续说，或点击「说完发送 / 取消」。',
+        detail: '没关系，慢慢说。暂停后可以改字。',
       };
     case 'aborted':
       return {
@@ -71,7 +71,7 @@ export function diagnoseSpeechRecognitionError(errorCode: string): SpeechErrorDi
         fatal: true,
         title: `浏览器语音识别暂时不可用（${errorCode || 'unknown'}）`,
         detail:
-          '建议在 app/server/.env 配置 SiliconFlow AI_API_KEY 使用云端 SenseVoiceSmall 转写，或直接在此输入文字。',
+          '可以重试，或直接打字。',
       };
   }
 }

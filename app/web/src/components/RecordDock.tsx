@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { requestAudioTranscription } from '../lib/api';
-import { SpeechTranscript } from '../lib/speechTranscript';
+import { SpeechTranscript, appendDictation } from '../lib/speechTranscript';
 import {
   diagnoseSpeechRecognitionError,
   formatRecordingElapsed,
@@ -9,12 +9,16 @@ import {
   type SpeechErrorDiagnosis,
 } from '../lib/voice';
 
+export interface DictationHandle {
+  start: (prefix: string) => void;
+}
+
 interface RecordDockProps {
   aiMode: 'siliconflow' | 'fallback';
   silentMode: boolean;
   isSubmitting: boolean;
   composerOpen: boolean;
-  voiceStartNonce?: number;
+  dictationRef?: Ref<DictationHandle>;
   voiceDisabled?: boolean;
   textOnly?: boolean;
   journalId?: string;
@@ -78,6 +82,7 @@ export function RecordDock({ isScenePreview, onReturn, onUnlock, journalId, ...p
   onUnlock: () => void;
 }) {
   const [textDraft, setTextDraft] = useState('');
+  const [dictated, setDictated] = useState(false);
   if (isScenePreview) return (
     <aside className="parchment-note flex flex-wrap items-center justify-between gap-2 p-3 text-xs">
       <p>这里是温室橱窗，回到小蛇身边就能继续倾诉。</p>
@@ -85,23 +90,23 @@ export function RecordDock({ isScenePreview, onReturn, onUnlock, journalId, ...p
       <button className="paper-tag-btn min-h-9 px-3" onClick={onUnlock}>¥9.90 · 解锁温室</button>
     </aside>
   );
-  return <ActiveRecordDock key={journalId} {...props} textDraft={textDraft} setTextDraft={setTextDraft} />;
+  return <ActiveRecordDock key={journalId} {...props} textDraft={textDraft} setTextDraft={setTextDraft} dictated={dictated} setDictated={setDictated} />;
 }
 
 function ActiveRecordDock({
-  textDraft, setTextDraft,
+  textDraft, setTextDraft, dictated, setDictated,
   aiMode,
   silentMode,
   isSubmitting,
   composerOpen,
-  voiceStartNonce = 0,
+  dictationRef,
   voiceDisabled = false,
   textOnly = false,
   onComposerOpenChange,
   onRecordingChange,
   onToggleSilentMode,
   onSubmitThought,
-}: RecordDockProps & { textDraft: string; setTextDraft: (value: string) => void }) {
+}: RecordDockProps & { textDraft: string; setTextDraft: (value: string) => void; dictated: boolean; setDictated: (value: boolean) => void }) {
   const mounted = useRef(true);
   const [voiceState, setVoiceState] = useState<VoiceModeState>('idle');
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -119,7 +124,8 @@ function ActiveRecordDock({
   const speechRestartRef = useRef<number | null>(null);
   const timerRef = useRef<number | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const lastVoiceNonceRef = useRef(voiceStartNonce);
+  const flushTimer = useRef<number | null>(null);
+  const cloudForDraft = useRef(false);
   const submittingRef = useRef(false);
   const draftRef = useRef(textDraft);
   const draftRevisionRef = useRef(0);
@@ -147,11 +153,11 @@ function ActiveRecordDock({
   }, [isVoiceActive, onRecordingChange]);
 
   useEffect(() => {
-    if (composerOpen || voiceState === 'fallback_help') {
+    if (!isVoiceActive && !dictated && (composerOpen || voiceState === 'fallback_help')) {
       const timeout = window.setTimeout(() => textareaRef.current?.focus(), 60);
       return () => window.clearTimeout(timeout);
     }
-  }, [composerOpen, voiceState]);
+  }, [composerOpen, voiceState, isVoiceActive, dictated]);
 
   useEffect(() => {
     if (voiceState === 'fallback_help') onComposerOpenChange(true);
@@ -246,6 +252,10 @@ function ActiveRecordDock({
       window.clearTimeout(speechRestartRef.current);
       speechRestartRef.current = null;
     }
+    if (flushTimer.current !== null) {
+      window.clearTimeout(flushTimer.current);
+      flushTimer.current = null;
+    }
     const recognizer = speechRecRef.current;
     speechRecRef.current = null;
     if (recognizer) {
@@ -277,9 +287,21 @@ function ActiveRecordDock({
     setVoiceState('idle');
   }, [stopVoiceSession]);
 
+  const acceptSegment = useCallback((text: string) => {
+    changeDraft(appendDictation(draftRef.current, text));
+    setDictated(true);
+  }, [changeDraft, setDictated]);
+
   useLayoutEffect(() => {
-    if ((voiceDisabled || composerOpen || isSubmitting) && sessionRef.current) cancelVoiceSession();
-  }, [voiceDisabled, composerOpen, isSubmitting, isVoiceActive, cancelVoiceSession]);
+    if (!sessionRef.current) return;
+    if (voiceDisabled || isSubmitting) cancelVoiceSession();
+    else if (composerOpen) {
+      // Opening the editor via the snake should keep any visible words.
+      const heard = sessionRef.current.transcript.text;
+      if (heard) acceptSegment(heard);
+      cancelVoiceSession();
+    }
+  }, [voiceDisabled, composerOpen, isSubmitting, isVoiceActive, cancelVoiceSession, acceptSegment]);
 
   useEffect(() => {
     const onPageHide = () => {
@@ -290,12 +312,14 @@ function ActiveRecordDock({
   }, [cancelVoiceSession]);
 
   const showVoiceFailure = useCallback((error: SpeechErrorDiagnosis) => {
+    const heard = sessionRef.current?.transcript.text;
+    if (heard) acceptSegment(heard);
     stopVoiceSession();
     setLiveTranscript('');
     setDiagnosis(error);
     setStatusMessage(null);
     setVoiceState('fallback_help');
-  }, [stopVoiceSession]);
+  }, [acceptSegment, stopVoiceSession]);
 
   const submitThought = useCallback(async (text: string, source: 'voice' | 'text') => {
     if (submittingRef.current || currentProps.current.isSubmitting) return;
@@ -311,22 +335,33 @@ function ActiveRecordDock({
     }
     if (!mounted.current) return;
     if (ok) {
-      if (source === 'text' && draftRevisionRef.current === revision) changeDraft('');
+      if (draftRevisionRef.current === revision) {
+        changeDraft('');
+        cloudForDraft.current = false;
+        setDictated(false);
+      }
       return;
     }
-    if (source === 'voice' && !draftRef.current && draftRevisionRef.current === revision && !currentProps.current.voiceDisabled) {
-      changeDraft(text);
-    }
     if (!currentProps.current.voiceDisabled) currentProps.current.onComposerOpenChange(true);
-  }, [changeDraft]);
+  }, [changeDraft, setDictated]);
 
-  const deliverVoice = useCallback((session: VoiceSession, text: string) => {
+  // A take ends at the editor. Only the explicit submit handler can send a voice draft.
+  const reviewTake = useCallback((session: VoiceSession, words: string) => {
     if (sessionRef.current !== session || session.controller.signal.aborted) return;
+    if (!words.trim()) {
+      showVoiceFailure({
+        fatal: false,
+        title: '刚才没听清',
+        detail: '可以再说一遍，或直接写在下面。',
+      });
+      return;
+    }
     cancelVoiceSession();
-    void submitThought(text, 'voice');
-  }, [cancelVoiceSession, submitThought]);
+    acceptSegment(words);
+    onComposerOpenChange(true);
+  }, [acceptSegment, cancelVoiceSession, onComposerOpenChange, showVoiceFailure]);
 
-  const finishAndSubmitVoice = useCallback(() => {
+  const pauseDictation = useCallback(() => {
     const session = sessionRef.current;
     if (!session || session.finishRequested) return;
     if (voiceState === 'recording_cloud') {
@@ -335,7 +370,7 @@ function ActiveRecordDock({
         session.finishRequested = true;
         stopElapsedTimer();
         setVoiceState('transcribing');
-        setStatusMessage('正在通过 SenseVoiceSmall 将你的话转成文字…');
+        setStatusMessage('转写完成后，你可以先改字或继续说。');
         try {
           recorder.stop();
         } catch {
@@ -350,18 +385,21 @@ function ActiveRecordDock({
     }
 
     if (voiceState === 'listening_browser') {
-      const captured = session.transcript.text;
-      if (captured) {
-        deliverVoice(session, captured);
-      } else {
-        showVoiceFailure({
-          fatal: false,
-          title: '刚才没有识别到清晰的语音内容',
-          detail: '可以点「重试语音」靠近麦克风再说一遍，或直接在下方输入文字。',
-        });
+      session.finishRequested = true;
+      stopElapsedTimer();
+      const rec = speechRecRef.current;
+      if (session.transcript.text || !rec) {
+        // Freeze exactly what the person saw, even if the last words were interim.
+        reviewTake(session, session.transcript.text);
+        return;
       }
+      // Some engines supply only a final result after stop(). Bound that wait.
+      setVoiceState('transcribing');
+      setStatusMessage('正在等浏览器返回最后一句。');
+      flushTimer.current = window.setTimeout(() => reviewTake(session, session.transcript.text), 1800);
+      try { rec.stop(); } catch { reviewTake(session, session.transcript.text); }
     }
-  }, [deliverVoice, showVoiceFailure, stopElapsedTimer, voiceState]);
+  }, [reviewTake, showVoiceFailure, stopElapsedTimer, voiceState]);
 
   const startBrowserSpeechSession = useCallback((session: VoiceSession) => {
     const SpeechRec = getBrowserSpeechRecognition();
@@ -375,7 +413,7 @@ function ActiveRecordDock({
       return;
     }
 
-    setStatusMessage('正在听你说，实时字幕会显示在下方，说完点击「说完发送」…');
+    setStatusMessage(null);
     setVoiceState('listening_browser');
     startElapsedTimer(session);
 
@@ -401,14 +439,16 @@ function ActiveRecordDock({
             if (item.isFinal) finals.push(piece);
             else interim += piece;
           }
-          setLiveTranscript(session.transcript.update(finals, interim));
+          const heard = session.transcript.update(finals, interim);
+          setLiveTranscript(heard);
+          if (heard) setStatusMessage(null);
+          if (session.finishRequested && heard) reviewTake(session, heard);
         };
 
         rec.onerror = (event) => {
           if (!isCurrent()) return;
           const diag = diagnoseSpeechRecognitionError(event.error);
           if (diag.fatal) {
-            if (session.transcript.text && !draftRef.current) changeDraft(session.transcript.text);
             showVoiceFailure(diag);
           } else {
             setStatusMessage(diag.detail);
@@ -421,6 +461,10 @@ function ActiveRecordDock({
           rec.onresult = null;
           rec.onerror = null;
           rec.onend = null;
+          if (session.finishRequested) {
+            reviewTake(session, session.transcript.text);
+            return;
+          }
           session.transcript.completeRecognizer();
           // Browsers may end recognition after silence; retain the earlier words across restarts.
           speechRestartRef.current = window.setTimeout(() => {
@@ -433,7 +477,6 @@ function ActiveRecordDock({
         rec.start();
       } catch {
         if (session.controller.signal.aborted) return;
-        if (session.transcript.text && !draftRef.current) changeDraft(session.transcript.text);
         showVoiceFailure({
           fatal: true,
           title: '无法启动浏览器语音识别',
@@ -443,7 +486,7 @@ function ActiveRecordDock({
     };
 
     launchRecognizer();
-  }, [changeDraft, showVoiceFailure, startElapsedTimer]);
+  }, [reviewTake, showVoiceFailure, startElapsedTimer]);
 
   const startCloudRecorderSession = useCallback(async (session: VoiceSession) => {
     const { signal } = session.controller;
@@ -492,7 +535,7 @@ function ActiveRecordDock({
           const result = await requestAudioTranscription(blob, `voice-note.${ext}`, signal);
           if (signal.aborted) return;
           if (result.ok && result.rawText.trim()) {
-            deliverVoice(session, result.rawText);
+            reviewTake(session, result.rawText);
           } else {
             showVoiceFailure({
               fatal: true,
@@ -514,7 +557,7 @@ function ActiveRecordDock({
       recorder.start(250);
       startVolumeMeter(stream, session);
       startElapsedTimer(session);
-      setStatusMessage('正在录音（发送后云端转写），说完点击「说完发送」…');
+      setStatusMessage('暂停后云端转写，确认后才发送。');
       setVoiceState('recording_cloud');
     } catch {
       if (signal.aborted) return;
@@ -524,44 +567,51 @@ function ActiveRecordDock({
         detail: '请在浏览器地址栏允许访问麦克风后点「重试语音」，或直接在下方输入文字。',
       });
     }
-  }, [cleanupMedia, deliverVoice, showVoiceFailure, startElapsedTimer, startVolumeMeter, stopElapsedTimer]);
+  }, [cleanupMedia, reviewTake, showVoiceFailure, startElapsedTimer, startVolumeMeter, stopElapsedTimer]);
 
-  const startVoiceFlow = useCallback(() => {
+  const canRecordCloud = aiMode === 'siliconflow' && typeof navigator !== 'undefined' &&
+    typeof navigator.mediaDevices?.getUserMedia === 'function' && typeof MediaRecorder !== 'undefined';
+
+  const startVoiceFlow = useCallback((cloud = false) => {
     if (textOnly || isSubmitting || submittingRef.current || voiceDisabled || sessionRef.current) return;
     const session: VoiceSession = { controller: new AbortController(), finishRequested: false, transcript: new SpeechTranscript() };
     sessionRef.current = session;
+    textareaRef.current?.blur();
     onComposerOpenChange(false);
     setDiagnosis(null);
     setLiveTranscript('');
     setElapsedSec(0);
-
-    if (
-      aiMode === 'siliconflow' &&
-      typeof navigator !== 'undefined' &&
-      typeof navigator.mediaDevices?.getUserMedia === 'function' &&
-      typeof MediaRecorder !== 'undefined'
-    ) {
+    // A deliberate switch after a browser error should last for this draft only.
+    if (cloud && canRecordCloud) cloudForDraft.current = true;
+    if (canRecordCloud && (cloudForDraft.current || !getBrowserSpeechRecognition())) {
       void startCloudRecorderSession(session);
       return;
     }
     startBrowserSpeechSession(session);
-  }, [aiMode, isSubmitting, onComposerOpenChange, startBrowserSpeechSession, startCloudRecorderSession, voiceDisabled, textOnly]);
+  }, [canRecordCloud, isSubmitting, onComposerOpenChange, startBrowserSpeechSession, startCloudRecorderSession, voiceDisabled, textOnly]);
 
-  useEffect(() => {
-    if (voiceStartNonce > lastVoiceNonceRef.current) {
-      lastVoiceNonceRef.current = voiceStartNonce;
+  useImperativeHandle(dictationRef, () => ({
+    start(prefix: string) {
+      if (sessionRef.current || submittingRef.current) return;
+      if (prefix) changeDraft(prefix);
       startVoiceFlow();
-    }
-  }, [startVoiceFlow, voiceStartNonce]);
+    },
+  }), [changeDraft, startVoiceFlow]);
+
+  const cancelTake = () => {
+    cancelVoiceSession();
+    if (!draftRef.current) cloudForDraft.current = false;
+    onComposerOpenChange(Boolean(draftRef.current));
+  };
 
   const handleVoiceButtonClick = () => {
     if (isSubmitting || submittingRef.current || voiceDisabled || voiceState === 'transcribing') return;
     if (voiceState === 'requesting_mic') {
-      cancelVoiceSession();
+      cancelTake();
       return;
     }
     if (voiceState === 'recording_cloud' || voiceState === 'listening_browser') {
-      finishAndSubmitVoice();
+      pauseDictation();
       return;
     }
     startVoiceFlow();
@@ -569,94 +619,26 @@ function ActiveRecordDock({
 
   const handleSubmitText = async () => {
     const trimmed = draftRef.current.trim();
-    if (!trimmed || isSubmitting || submittingRef.current || voiceDisabled) return;
+    if (!trimmed || trimmed.length > 2000 || sessionRef.current || isSubmitting || submittingRef.current || voiceDisabled) return;
     cancelVoiceSession();
     onComposerOpenChange(false);
-    await submitThought(trimmed, 'text');
+    await submitThought(trimmed, dictated ? 'voice' : 'text');
   };
 
-  const showTextSheet = composerOpen || voiceState === 'fallback_help';
+  const showTextSheet = isVoiceActive || composerOpen || voiceState === 'fallback_help';
+  const listening = voiceState === 'recording_cloud' || voiceState === 'listening_browser';
+  const shownText = isVoiceActive ? appendDictation(textDraft, liveTranscript) : textDraft;
+  const overLimit = shownText.trim().length > 2000;
+
+  useLayoutEffect(() => {
+    const el = textareaRef.current;
+    if (el && isVoiceActive) el.scrollTop = el.scrollHeight;
+  }, [isVoiceActive, shownText]);
 
   return (
     <div className="w-full">
-      {/* Active Voice Recording / Live Transcript Panel */}
       <AnimatePresence>
-        {isVoiceActive && (
-          <motion.div
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 8 }}
-            transition={{ duration: 0.18 }}
-            className="parchment-note mb-2.5 p-3.5"
-            role="status"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-[#D97A6C]" />
-                <span className="text-xs font-semibold text-ink">
-                  {voiceState === 'transcribing'
-                    ? '正在轻声转写…'
-                    : voiceState === 'requesting_mic'
-                      ? '正在等待麦克风权限…'
-                      : voiceState === 'recording_cloud'
-                        ? '正在录音（云端转写）'
-                        : '正在聆听（实时字幕）'}
-                </span>
-              </div>
-              <span className="font-mono text-xs text-muted">
-                {formatRecordingElapsed(elapsedSec)}
-              </span>
-            </div>
-
-            {voiceState === 'recording_cloud' && (
-              <div className="mt-2.5 flex h-6 items-end justify-center gap-1" aria-hidden="true">
-                {[0.35, 0.65, 1, 0.8, 0.55, 0.9, 0.45].map((weight, idx) => (
-                  <span
-                    key={idx}
-                    className="w-1.5 rounded-full bg-[#4F7E7B] transition-all duration-100"
-                    style={{ height: `${Math.max(5, Math.round((0.2 + volumeLevel * weight) * 22))}px` }}
-                  />
-                ))}
-              </div>
-            )}
-
-            {voiceState === 'listening_browser' && (
-              <div className="mt-2 min-h-[42px] rounded-2xl border border-soft bg-surface/75 px-3 py-2 text-sm text-ink">
-                {liveTranscript || (
-                  <span className="text-xs text-muted">请开口说话，识别到的文字会实时出现在这里…</span>
-                )}
-              </div>
-            )}
-
-            {statusMessage && (
-              <p className="mt-2 text-[11px] leading-relaxed text-muted">{statusMessage}</p>
-            )}
-
-            <div className="mt-2.5 flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={cancelVoiceSession}
-                className="rounded-2xl border border-soft px-3 py-1.5 text-xs text-muted hover:border-focus"
-              >
-                取消
-              </button>
-              {(voiceState === 'recording_cloud' || voiceState === 'listening_browser') && (
-                <button
-                  type="button"
-                  onClick={finishAndSubmitVoice}
-                  className="rounded-2xl border border-soft bg-warm px-4 py-1.5 text-xs font-medium text-ink"
-                >
-                  说完发送
-                </button>
-              )}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Text Composer & Stay-Open Voice Fallback Panel (never snaps shut in 1s) */}
-      <AnimatePresence>
-        {showTextSheet && !isVoiceActive && (
+        {showTextSheet && (
           <motion.div
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
@@ -671,32 +653,40 @@ function ActiveRecordDock({
                   <button
                     type="button"
                     disabled={voiceDisabled || isSubmitting}
-                    onClick={startVoiceFlow}
+                    onClick={() => startVoiceFlow()}
                     className="shrink-0 rounded-lg border border-soft bg-elevated px-2 py-0.5 text-[10px] font-medium text-ink hover:border-focus"
                   >
                     重试语音
                   </button>
                 </div>
                 <p className="mt-1 text-[11px] leading-relaxed text-muted">{diagnosis.detail}</p>
+                {canRecordCloud && getBrowserSpeechRecognition() && (
+                  <button type="button" onClick={() => startVoiceFlow(true)} className="mt-1 min-h-9 text-xs font-medium text-ink underline">
+                    改用云端录音，暂停后转写
+                  </button>
+                )}
               </div>
             )}
 
             <div className="flex items-center justify-between gap-2">
-              <label
-                htmlFor="thoughtComposer"
-                className="font-storybook text-[13px] font-semibold text-ink"
-              >
+              <label htmlFor="thoughtComposer" className={isVoiceActive ? 'sr-only' : 'font-storybook text-[13px] font-semibold text-ink'}>
                 对小蛇说一句
               </label>
-              <button
-                type="button"
-                onClick={() => {
-                  cancelVoiceSession();
-                  onComposerOpenChange(false);
-                }}
-                className="text-xs text-muted hover:text-ink"
-              >
-                收起
+              {isVoiceActive && (
+                <div role="status" className="flex items-center gap-2 text-xs font-medium text-ink">
+                  <span className="h-2 w-2 rounded-full bg-[#B9604D]" aria-hidden
+                    style={{opacity: voiceState === 'recording_cloud' ? 0.55 + volumeLevel * 0.45 : 1}} />
+                  <span>{voiceState === 'transcribing' ? '正在轻声转写…' :
+                    voiceState === 'requesting_mic' ? '正在等待麦克风权限…' :
+                    voiceState === 'recording_cloud' ? '正在录音（云端转写）' : '正在聆听（实时字幕）'}</span>
+                  {listening && <span className="font-mono text-muted">{formatRecordingElapsed(elapsedSec)}</span>}
+                </div>
+              )}
+              <button type="button" onClick={isVoiceActive ? cancelTake : () => {
+                cancelVoiceSession();
+                onComposerOpenChange(false);
+              }} className="min-h-8 px-1 text-xs text-muted hover:text-ink">
+                {isVoiceActive ? '取消' : '收起'}
               </button>
             </div>
             <textarea
@@ -704,40 +694,52 @@ function ActiveRecordDock({
               ref={textareaRef}
               rows={2}
               maxLength={2000}
-              value={textDraft}
-              onChange={(e) => changeDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  void handleSubmitText();
-                } else if (e.key === 'Escape') {
-                  cancelVoiceSession();
-                  onComposerOpenChange(false);
+              value={shownText}
+              readOnly={isVoiceActive || isSubmitting}
+              onChange={(e) => {
+                if (sessionRef.current) return;
+                changeDraft(e.target.value);
+                if (!e.target.value) {
+                  cloudForDraft.current = false;
+                  setDictated(false);
                 }
               }}
-              placeholder="不用组织得很完整，想到什么就写什么…"
-              className="mt-2 w-full resize-none rounded-2xl border border-soft bg-elevated/85 px-3 py-2 text-sm text-ink outline-none placeholder:text-[#7F7162] focus:border-focus"
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+                if (e.key === 'Escape') {
+                  cancelVoiceSession();
+                  onComposerOpenChange(false);
+                } else if (!dictated && !isVoiceActive && e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  void handleSubmitText();
+                }
+              }}
+              placeholder={voiceState === 'listening_browser' ? '说话时，文字会出现在这里…' :
+                isVoiceActive ? '转写后的文字会出现在这里…' : '不用组织得很完整，想到什么就写什么…'}
+              className="mt-1 w-full resize-none rounded-2xl border border-soft bg-elevated/85 px-3 py-2 text-base leading-snug text-ink outline-none placeholder:text-[#7F7162] focus:border-focus sm:text-sm"
             />
-            <div className="mt-2 flex items-center justify-between gap-2">
-              <span className="text-[11px] text-muted">
-                {silentMode ? (
-                  '纯静默模式下保存记录，隐藏文字回应'
-                ) : (
-                  <>
-                    <span className="hidden sm:inline">Enter 发送 · Shift+Enter 换行</span>
-                    <span className="sm:hidden">也可使用输入法语音听写</span>
-                  </>
-                )}
+            <div className="mt-1.5 flex min-h-10 items-center justify-between gap-2">
+              <span className="text-[11px] leading-relaxed text-muted" role="status">
+                {overLimit ? '文字超过 2000 字，请删减后发送。' :
+                  isVoiceActive ? statusMessage || '暂停后可以改字，也可以继续说。' :
+                  dictated ? '已暂停 · 可以改字或继续说' :
+                  silentMode ? '已开启静默陪伴' : (
+                    <>
+                      <span className="hidden sm:inline">Enter 发送 · Shift+Enter 换行</span>
+                      <span className="sm:hidden">也可以点话筒继续输入</span>
+                    </>
+                  )}
               </span>
-              <button
-                type="button"
-                disabled={!textDraft.trim() || isSubmitting || voiceDisabled}
-                onClick={() => void handleSubmitText()}
-                className="paper-tag-btn border-soft bg-warm px-4 py-1.5 text-xs font-medium text-ink transition hover:bg-warm/85 disabled:border-soft disabled:bg-surface disabled:text-ink"
-              >
-                {isSubmitting ? '小蛇在听…' : '送给小蛇'}
-              </button>
+              {!isVoiceActive && (
+                <button
+                  type="button"
+                  disabled={!textDraft.trim() || overLimit || isSubmitting || voiceDisabled}
+                  onClick={() => void handleSubmitText()}
+                  className="paper-tag-btn min-h-11 shrink-0 border-soft bg-warm px-4 py-1.5 text-xs font-medium text-ink transition hover:bg-warm/85 disabled:border-soft disabled:bg-surface disabled:text-ink"
+                >
+                  {isSubmitting ? '小蛇在听…' : '送给小蛇'}
+                </button>
+              )}
             </div>
           </motion.div>
         )}
@@ -785,7 +787,7 @@ function ActiveRecordDock({
         >
           <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0" fill="none" aria-hidden="true">
             {voiceState === 'recording_cloud' || voiceState === 'listening_browser' ? (
-              <rect x="5" y="5" width="10" height="10" rx="2" fill="currentColor" />
+              <path d="M7 5v10m6-10v10" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
             ) : (
               <>
                 <rect x="7" y="2.5" width="6" height="9.5" rx="3" stroke="currentColor" strokeWidth="1.7" />
@@ -806,8 +808,8 @@ function ActiveRecordDock({
                 : isSubmitting
                   ? '小蛇在听…'
                   : voiceState === 'recording_cloud' || voiceState === 'listening_browser'
-                    ? `说完发送 (${formatRecordingElapsed(elapsedSec)})`
-                    : textOnly ? '体验仅限文字' : '点一下说一句'}
+                    ? '暂停语音'
+                    : textOnly ? '体验仅限文字' : dictated ? '继续说' : '点一下说一句'}
           </span>
         </button>
 
@@ -815,8 +817,12 @@ function ActiveRecordDock({
         <button
           type="button"
           onClick={() => {
+            if (listening) {
+              pauseDictation();
+              return;
+            }
             cancelVoiceSession();
-            onComposerOpenChange(!composerOpen);
+            onComposerOpenChange(isVoiceActive || !composerOpen);
           }}
           aria-expanded={showTextSheet}
           className={`paper-tag-btn flex min-w-[54px] shrink-0 flex-col items-center px-2 py-1.5 text-[11px] transition sm:min-w-[60px] sm:px-2.5 ${

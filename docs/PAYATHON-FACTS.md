@@ -1,6 +1,6 @@
 # SnackSnake · PAYATHON 路演事实清单
 
-2026-12-24 日本时间 · [正式站](https://www.snack-snake.site/) · [本机候选版](http://127.0.0.1:3001/) · [画面对照](../assets/design/SnackSnake-Apple/index.html) · [连续录屏](../assets/design/SnackSnake-Apple/final/demo/apple.mp4)
+2026-12-25 日本时间 · [正式站](https://www.snack-snake.site/) · [本机候选版](http://127.0.0.1:3001/) · [画面对照](../assets/design/SnackSnake-Apple/index.html) · [连续录屏](../assets/design/SnackSnake-Apple/final/demo/apple.mp4)
 
 **一句话介绍**　今天说一句话，或安静地坐一会儿，屋顶的苹果就有机会成熟。只有亲手保存的日记，才会成为小蛇下一次蜕皮的记忆。
 
@@ -17,7 +17,7 @@
 | 走进小院 | 新树有 5 颗熟果，每 2 小时自然成熟 1 颗，离线照算，最多 12 颗。记录可额外催熟同色苹果。满树仍可记录。轻点采摘，小蛇收下，每种苹果都换 1 枚鳞光，5 枚可换烤苹果片。 |
 | 翻开纪念册 | 每 5 条有效记录形成一个蜕皮阶段，尾尖和街机配色留下这一阶段的颜色。可以查看和删除原文，免费导出 JSON、Markdown 和去隐私分享卡。自然生长和采摘不改写日记。 |
 
-**AI 与语音的边界**　配置 SiliconFlow 后可让模型识别情绪、生成短回应，并可用云端语音转写。录屏使用文字输入与规则回应。浏览器语音识别取决于设备支持，[语音回归](../assets/design/SnackSnake-Apple/final/check/voice-results.json) 使用模拟输入，验证了取消、迟到回调和切回文字。
+**AI 与语音的边界**　配置 SiliconFlow 后可让模型识别情绪、生成短回应，并可用云端语音转写。录屏使用文字输入与规则回应。浏览器语音识别取决于设备支持，[语音回归](../assets/design/SnackSnake-Apple/final/voice-draft/voice-results.json) 使用模拟输入，验证了实时预览、暂停改字、续说、取消、迟到回调和确认发送。浏览器能提供中间结果时实时显示，云端录音按段在暂停后转写。
 
 **支付宝与交付**　¥9.90 购买指定阶段的两版画卷 PNG（去隐私分享版、含文字私藏版）及三张明信片 PNG。雨夜温室另售 ¥9.90，一次买断。鳞光不能充值，月卡仅收集意向。[模拟查单](../assets/design/SnackSnake-Apple/final/check/payment-results.json) 覆盖未确认、缺失阶段和写入失败恢复。刷新后仅对应阶段解锁，[实际下载清单](../assets/design/SnackSnake-Apple/final/check/delivery-results.json) 共 8 份，含免费 3 份和精装 5 份。测试未发生资金往来。
 
