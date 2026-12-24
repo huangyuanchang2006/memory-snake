@@ -1,7 +1,7 @@
 # SnackSnake｜Web MVP 技术架构与接口契约（ARCH）
 
-版本：v0.2（既有 MVP 工程契约）
-更新日期：2026-12-13
+版本：v0.3（决赛候选工程契约）
+更新日期：2026-12-24
 配套文档：[PRD.md](PRD.md) ｜ [VISUAL-SPEC.md](VISUAL-SPEC.md)
 状态：前后端工程已存在，下文数据结构与 API 为设计契约，实际实现以源码为准；实现/验收差异见 [STATUS.md](STATUS.md)，不要重新初始化工程。
 
@@ -14,7 +14,7 @@
 - **前端（`app/web`）**：Vite + React 19 + TypeScript + Tailwind CSS + `shadcn/ui` 基础弹窗原语 + `Motion`（`motion/react`）+ HTML5 2D Canvas（像素贪吃蛇）+ `html-to-image`（`pixelRatio: 2`）。
 - **后端（`app/server`）**：Node.js + TypeScript + Express，单进程轻量服务；开发环境前端 Vite 代理 `/api/*` 至后端，生产由后端托管或反向代理静态构建产物（SPA 兜底路由确保直接刷新 `/payment/result` 不返回 404）。
 - **本机存档**　`store/worldStorage.ts` 在 Web Locks 内重读 `localStorage` 的 `memory-snake-world-v1`，将本次操作应用到最新值。没有 Web Locks 时使用 IndexedDB 空表的读写事务排队，不另存日记。跨页通知和重新进入页面时重读。读取失败暂停写入，能取出原串时可导出。写入失败显式返回失败。首次访问与坏档分开处理。
-- **演示与清空**　合成体验重新挂载独立内存状态，使用本地文字回应，关闭录音和购买。退出或刷新丢弃体验更改。个人模式清空时更新首阶段标识，旧转写在发出前、旧回应在落盘前校验标识。清空保留已购场景和对应订单、露叶与库存，重建日记阶段。
+- **演示与清空**　合成体验重新挂载独立内存状态，使用本地文字回应，关闭录音和购买。退出或刷新丢弃体验更改。个人模式清空时更新首阶段标识，旧转写在发出前、旧回应在落盘前校验标识。清空保留已购场景和对应订单、鳞光与库存，重建日记阶段。
 - **订单账本**　服务端沿用 `pay/orderStore.ts` 的 KV 或文件实现。跨实例恢复依赖可用的持久账本，交易号本身不含画卷阶段。
 
 ```text
@@ -27,7 +27,7 @@ app/
 │       ├── store/useSnakeStore.ts
 │       ├── components/
 │       │   ├── OnboardingModal.tsx
-│       │   ├── WorldStage.tsx        # 室内复古阁楼 + 室外山丘苹果树切换
+│       │   ├── WorldStage.tsx        # 洞屋、苹果树庭院与温室切换
 │       │   ├── RecordDock.tsx        # 底部语音主按钮 + 文字切换 + 点击小蛇触发
 │       │   ├── KeepsakeAlbum.tsx     # 蜕皮纪念册 + 日期时间线 + 免费标准导出
 │       │   ├── ShareCardExporter.tsx # 免费轻分享卡 & 付费精装画卷/3套明信片导出
@@ -59,12 +59,13 @@ app/
 
 ```ts
 export type EmotionFruitType =
-  | 'happy_apple'     // 开心/轻快 -> 红苹果
-  | 'calm_dew'        // 平静/放空 -> 青露果（茶青哑光）
-  | 'evening_wind'    // 疲惫/委屈/难过 -> 晚风果（柔雾暮蓝）
-  | 'amber_pinecone'; // 焦虑/杂乱 -> 琥珀松果（暖雾陶土）
+  | 'happy_apple'     // 开心/轻快 -> 富士苹果
+  | 'calm_dew'        // 平静/放空 -> 青苹果（茶青哑光）
+  | 'evening_wind'    // 疲惫/委屈/难过 -> 深红蛇果（柔雾暮蓝）
+  | 'amber_pinecone'; // 焦虑/杂乱 -> 金冠苹果（暖雾陶土）
 
-export type SceneId = 'attic' | 'yard';
+export type DlcSceneId = 'greenhouse';
+export type SceneId = 'attic' | 'yard' | DlcSceneId;
 
 export interface JournalEntry {
   id: string;
@@ -91,7 +92,7 @@ export interface MoltStage {
 }
 
 export interface SnakeThemePalette {
-  id: 'classic' | EmotionFruitType;
+  id: 'classic' | 'vintage' | EmotionFruitType;
   label: string;
   screen: string;
   grid: string;
@@ -108,23 +109,54 @@ export type OrderStatus = 'CREATED' | 'PAID' | 'CLOSED' | 'REFUNDED';
 
 export interface OrderRecord {
   outTradeNo: string;
-  stageId: string;
-  sku: 'stage_keepsake_scroll';
+  stageId?: string;
+  sceneId?: DlcSceneId;
+  sku: 'stage_keepsake_scroll' | 'scene_dlc_greenhouse';
   totalAmount: string;         // 固定两位小数，如 "9.90"
   subject: string;
   status: OrderStatus;
   alipayTradeNo?: string;
-  createdAt: string;
+  createdAt?: string;
   paidAt?: string;
 }
 ```
 
 ---
 
+### 2.1 记录、练习与苹果树 · 2026-12-24
+
+产品规则见 [PRD 第 2、3 节](PRD.md)。以下为本地工程做法，时间阈值、字段布局和动效时序均可调整。按钮只发出请求，成功反馈依据存档提交结果。计时器、动画回调和组件重挂载不能决定余额。
+
+| 边界 | 实现与不变量 |
+|---|---|
+| 记录 | `App.tsx` 防止同时提交，`eventId()` 生成不含原文的标识。`useSnakeStore.recordEntry` 在锁内检查首阶段与重复记录 ID，一次写入原文、轻校文本、情绪、阶段与树。第五条在同次提交结束旧阶段、建立新阶段。仅 `appleGrew` 为真时显示成熟反馈 |
+| 练习 | `BreathworkModal` 每次开始生成一个 `practiceId`。当前工程暂定计时结束或主动选择「到这里就好」且实际练习至少 5 秒时请求 `completePractice`。暂停时长不计，直接关窗不触发此结算。5 秒仅用于过滤误触，界面不设置奖励倒计时。更短的练习仍可自愿保存记录 |
+| 一次结算 | `lib/appleTree.ts` 的 `applySelfCareEvent` 用同一练习 ID 处理结束和选存，先到者结算，后到者可关联尚未摘取的苹果。满树也保留去重凭据，避免后续补发。未选存时无日记、阶段统计或虚构情绪。仅 `grew` 显示熟果提示 |
+| 时钟 | `APPLE_RULES` 集中配置 5 颗起始、12 颗容量、2 小时周期、每颗 1 鳞光。`settleAppleTree` 用注入的毫秒时间减 `cycleStart`，只认完整周期并保留不足一周期的余量。时间倒退不扣果。满树后采下第一颗重启时钟，无超额库存 |
+| 采摘 | `AppleCanopy` 只呈现树上的 `id / spot / fruitType`。位置可复用，果实 ID 由 `nextSerial` 递增。按果实 ID 从锁内最新状态采收，重复请求找不到同一果实。去果、累计采收和余额同次写入，独立于日记。仅温室仍能按旧花盆 ID 采收 |
+| 小铺 | `lib/garden.ts` 的 `SHOP_ITEMS` 定价。余额保留 `garden.dewLeaves` 原字段，显示为鳞光。按商品、余额、库存、所有权和场景权益校验后扣款。当前暂以同商品前后点击小于 450 毫秒防连点，消耗品库存上限 99。人民币订单另走服务端 |
+| 隐私 | 苹果仅在与一条仍存在的记录关联时带 `entryId`。纠正时同步尚未采摘的果色。删除时 `reviseApple` 去关联，颜色回到与情绪无关的自然序列。练习凭据只含随机 ID 与可选的未采苹果 ID，清空日记会解除全部关联并清除凭据 |
+
+### 2.2 存档迁移与回退
+
+继续使用同一来源下的 `memory-snake-world-v1`。已有 `garden.appleTree` 时校验树、果位、序号、凭据后读取，禁止重新发初始苹果。旧档缺树时，按已有主庭院成熟及离线到期根点数量一比一映射，未成熟部分取进度最高者折算到两小时周期。没有可识别的旧主庭院根点才使用新树初值。旧根点留作兼容，不再逐株计时或发奖。温室独立保留花盆与收益规则。
+
+保留姓名、偏好、原文、纠正、历史阶段、订单、已购权益、摆放、库存、累计采收和原余额。先验证数据，再补齐允许缺省的旧字段。无法辨认的存档暂停写入并提供原串备份。切勿通过换键或清空数据处理异常。
+
+**跨版本保护**　首阶段内的 `appleRecovery` 与本机世界同次原子写入，保留数量、序号、计时起点、累计采收和旧庭院最新时钟。进入视图、分享和导出前剥离。旧页面丢弃树但保留此字段时，可恢复数量、扣除能确认的旧园采摘并换用新果实 ID，避免旧点击重放。无法恢复被旧客户端覆盖的逐果关联、颜色、练习凭据或所有跨版本更改。该字段不能替代备份。
+
+**清空**　主动清空日记会创建新的日记标识、断开旧果色关联、删除练习凭据，保留余额、物品和温室。已购画卷只保留有订单号的阶段 ID 与订单号至 `clearedScrollOrders`，不会重新解锁新阶段。原阶段内容无法凭订单重建，清空前提示先导出。多标签写入先取 Web Locks，无此接口时通过 IndexedDB 读写事务串行化，锁库不存日记副本。
+
+**回退建议**　旧代码写回时可能丢失新树字段，旧根点也不再随新树更新。优先保留新存档读写层，回退问题界面或暂时关闭采摘，避免旧版和新版并行写入。上线与回退前均应在隔离副本演练旧档、已迁移档和损坏档，并提示关闭旧页、备份个人数据。不得把日记导出当作可恢复全部余额与权益的全量存档。
+
+### 2.3 表现与数据解耦
+
+`WorldStage` 按 `petMotion` 调度姿态，`StoryCompanion` 显示相应帧，`useYardWalk` 管理室外移动。普通回应进入点头姿态后再显示正文。输入和录音可打断移动，静默与减少动态保留静态反馈，危机支持跳过普通动作等待。基础外观与 `FRUIT_META` 的果色和阶段色分开。复杂连续动作仅留在实验目录。
+
 ## 3. 前后端 REST API 契约
 
 ### 3.1 AI 与安全接口（SiliconFlow OpenAI-compatible 双模式）
-- `GET /api/health` → `{ ok: true, aiMode: 'siliconflow' | 'fallback', payMode: 'sandbox' | 'production' | 'unconfigured' }`
+- `GET /api/health` → `{ ok: true, aiMode: 'siliconflow' | 'fallback', payMode: 'sandbox' | 'production' | 'unconfigured', orderStoreMode: 'kv' | 'file' | 'tmp' }`
 - `POST /api/transcribe`（`multipart/form-data`，字段 `audio`）：
   - 转发至 `POST ${AI_BASE_URL}/audio/transcriptions`，默认模型 `FunAudioLLM/SenseVoiceSmall`（可由 `AI_ASR_MODEL` 切换 `TeleAI/TeleSpeechASR`）。
   - 返回：`{ rawText: string }`；无 `AI_API_KEY` 时返回 `501`，前端无缝提示改用浏览器语音输入或文字输入。
@@ -139,6 +171,8 @@ export interface OrderRecord {
      }
      ```
   3. **无 Key / 超时优雅回退**：自动走本地关键词归类 + 温和短句库，绝不阻塞倾诉闭环。
+
+2026-12-24 模式边界　服务端根据 `AI_API_KEY` 是否非空选择模式。健康接口反映配置状态，逐条回应以契约里的 `mode` 为准。云端文字调用超时 15 秒，转写超时 25 秒。客户端文字请求设 19 秒限时。无密钥或模型不可用时用规则短句，浏览器识别取决于设备支持及权限，合成体验只使用本地文字。查验模型和支付需分别保留真实调用证据，勿记录密钥、原文或音频。
 
 2026-12-21 客户端边界　转写会话取消时废弃会话并中止请求。浏览器识别重启时拼接分段。`/api/respond` 网络不可达或静态站返回 404/405 时可以使用本地回应。业务错误、其他 HTTP 错误以及字段不完整的成功响应不入档。普通与支持卡的返回值分别校验，支持卡不写入日记。
 
@@ -205,9 +239,9 @@ ALIPAY_NOTIFY_URL=
 
 `app.test.ts` 在本地临时端口验证路由挂载、离线回应、参数校验及 15 MB 上传限制，不发起真实 AI 调用或支付操作。测试需要允许本地端口监听。此轮仅拆分后端职责；前端状态与录音大组件、Serverless 订单持久化仍需分别评估，不视为已解决。
 
-## 7. 2026-12-13 场景空间与角色回应设计目标（未实现）
+## 7. 历史技术提案 · 2026-12-13 场景空间与角色回应
 
-用户已确认行为目标见 PRD，以下为待实施验证的技术建议，不替代实际源码或宣称原作算法已复刻。
+下列内容仅用于追溯。主庭院与数据迁移以第 2.1、2.2 节为准，复杂运动研究不阻挡本轮发布。
 
 - 场景共用原图逻辑坐标与同一套缩放/横移映射；明确对象根点/角色身体接地点，素材透明留白须在配置中补偿，不用每个断点手写偏移碰运气。
 - 候选场景数据分别描述通行面、路径节点与边、落脚点、物体基底/冠幅、遮挡层和桥面高度层；点击热区与角色落脚点分开，桥热区的矩形中心不能直接用作脚点。
