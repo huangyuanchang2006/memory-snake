@@ -1,3 +1,4 @@
+import { ordinaryDetail } from '../../../server/src/ai/ordinary';
 import type { CrisisResource, DlcSceneId, EmotionFruitType, HealthResponse, OrderRecord, RespondResponse } from '../types/domain';
 import { isCompanionResponse } from './companionValidation';
 
@@ -76,11 +77,13 @@ export function buildLocalCompanionResponse(text: string, silentMode?: boolean):
     }
   }
 
+  const detail = ordinaryDetail(normalized, highestScore > 0, fruitType);
+  if (detail) fruitType = detail[1];
   return {
     isCrisis: false,
     cleanedText,
     fruitType,
-    reply: silentMode ? '' : FRUIT_PROFILES[fruitType].reply,
+    reply: silentMode ? '' : detail?.[2] ?? FRUIT_PROFILES[fruitType].reply,
     mode: 'fallback',
   };
 }
@@ -108,6 +111,7 @@ export async function requestCompanionResponse(payload: {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(19000),
     });
   } catch (err) {
     if (err instanceof Error && err.name === 'AbortError') throw err;

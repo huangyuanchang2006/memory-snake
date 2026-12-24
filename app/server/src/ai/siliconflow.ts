@@ -1,3 +1,4 @@
+import { ordinaryDetail } from './ordinary.js';
 import { checkCrisis, type CrisisResource } from '../safety/crisisGuard.js';
 
 export type EmotionFruitType = 'happy_apple' | 'calm_dew' | 'evening_wind' | 'amber_pinecone';
@@ -46,11 +47,13 @@ export function buildFallbackResponse(text: string, silentMode?: boolean): Respo
     }
   }
 
+  const detail = ordinaryDetail(normalized, highestScore > 0, fruitType);
+  if (detail) fruitType = detail[1];
   return {
     isCrisis: false,
     cleanedText,
     fruitType,
-    reply: silentMode ? '' : fruitProfiles[fruitType].reply,
+    reply: silentMode ? '' : detail?.[2] ?? fruitProfiles[fruitType].reply,
     mode: 'fallback',
   };
 }
@@ -105,7 +108,7 @@ export async function generateCompanionResponse(
     'fruitType 只能是 happy_apple（开心、轻快）、calm_dew（平静、放空或中性）、evening_wind（疲惫、委屈、难过）、amber_pinecone（焦虑、思绪杂乱）之一。',
     input.silentMode
       ? 'reply 必须是空字符串。'
-      : 'reply 只写一句至多 40 字的温和克制回应。不评判，不给建议，不说教，不追问，不做诊断或医疗承诺。',
+      : 'reply 只写一句至多 40 字的温和克制回应，回应具体细节，不猜测未表达的感受，不强行积极。不评判，不给建议，不说教，不追问，不做诊断或医疗承诺。',
     '只输出严格 JSON 对象，字段为 cleanedText、fruitType、reply。不要输出 Markdown 或其他内容。',
   ].join('\n');
 
