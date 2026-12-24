@@ -105,7 +105,7 @@ export function KeepsakeAlbum({
 
         {isPickerOpen && (
           <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-2xl bg-surface/80 px-2.5 py-1.5">
-            <span className="text-[10px] text-muted">改选果子：</span>
+            <span className="text-[10px] text-muted">改选情绪苹果</span>
             {FRUIT_ORDER.map((fruit) => {
               const selected = Boolean(fruitMeta) && entry.fruitType === fruit;
               return (
@@ -118,14 +118,14 @@ export function KeepsakeAlbum({
                   }}
                   aria-pressed={selected}
                   style={{ backgroundColor: FRUIT_META[fruit].softColor, borderColor: selected ? FRUIT_META[fruit].fruitColor : undefined }}
-                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] transition ${
+                  className={`inline-flex min-h-9 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition ${
                     selected
                       ? 'border-focus font-semibold text-ink'
                       : 'border-soft bg-elevated text-muted hover:border-focus'
                   }`}
                 >
                   <FruitIcon fruitType={fruit} className="h-3 w-3" />
-                  <span>{FRUIT_META[fruit].name}</span>
+                  <span>{FRUIT_META[fruit].name} · {FRUIT_META[fruit].mood.split(' / ')[0]}</span>
                 </button>
               );
             })}
@@ -279,7 +279,7 @@ export function KeepsakeAlbum({
 
         {/* Scrollable Specimen Pages */}
         <div className="flex-1 overflow-y-auto py-4 pr-5 pl-7">
-          {entries.length === 0 ? (
+          {entries.length === 0 && !stages.some(s => s.premiumScrollUnlocked) ? (
             <div className="py-12 text-center">
               <img
                 src={`${import.meta.env.BASE_URL}art/card3-molt-teal-swatch.webp`}
@@ -295,7 +295,10 @@ export function KeepsakeAlbum({
             <div className="space-y-6">
               {sortedStages.map((stage) => {
                 const stageEntries = sortedEntries.filter((e) => e.stageId === stage.id);
-                const dominantMeta = isEmotionFruit(stage.dominantFruit)
+                // The fresh stage has no keepsake yet. Do not hide an owned
+                // export when its last diary entry is later removed.
+                if (!stageEntries.length && !stage.premiumScrollUnlocked) return null;
+                const dominantMeta = stageEntries.some(entry => !entry.needsFruitReview) && isEmotionFruit(stage.dominantFruit)
                   ? FRUIT_META[stage.dominantFruit] : null;
                 return (
                   <section
@@ -311,19 +314,21 @@ export function KeepsakeAlbum({
                           <div
                             className="h-full w-full rounded-[6px]"
                             style={{
-                              background: dominantMeta?.moltColor,
+                              backgroundColor: dominantMeta?.moltColor,
+                              backgroundImage: 'radial-gradient(ellipse 6px 5px at 50% 0, transparent 68%, #fff5dba6 73%, transparent 90%)',
+                              backgroundSize: '12px 7px',
                             }}
                           />
                         </div>
                         <div>
                           <div className="flex flex-wrap items-center gap-2">
                             <h3 className="font-storybook text-sm font-semibold text-ink">
-                              第 {stage.index} 阶段 · {dominantMeta ? `${dominantMeta.name}色泽` : '色泽待确认'}
+                              第 {stage.index} 阶段 · {dominantMeta?.moltLabel ?? '色泽待确认'}
                             </h3>
                             <span className="text-[11px] text-muted">
                               {stage.completedAt
                                 ? '已夹页归档'
-                                : `积攒中 ${stageEntries.length}/${MOLT_THRESHOLD}`}
+                                : `再记 ${Math.max(0, MOLT_THRESHOLD - stageEntries.length)} 条蜕皮`}
                             </span>
                           </div>
                           <p className="mt-0.5 text-[11px] text-muted">
@@ -447,7 +452,7 @@ export function KeepsakeAlbum({
             {entries.length > 0 &&
               (confirmClear ? (
                 <div className="flex items-center gap-1.5 text-xs">
-                  <span className="text-[#8F382E]">确认清空本机所有记录？</span>
+                  <span className="text-[#8F382E]">清空后无法恢复日记与阶段内容。请先导出画卷，已购权益不会转入新阶段。</span>
                   <button
                     type="button"
                     onClick={() => {

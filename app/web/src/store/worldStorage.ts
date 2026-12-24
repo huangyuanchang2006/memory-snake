@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DlcSceneId, JournalEntry, MoltStage, SceneId } from '../types/domain';
 import { createStage, createSyntheticDemoPack, reconcileStages } from '../lib/molt';
 import { isEmotionFruit, isJournalEntry } from '../lib/companionValidation';
+import { APPLE_RULES, createAppleTree } from '../lib/appleTree';
 import { isDlcScene, isSceneUnlocked } from '../lib/scenes';
 import {
   type GardenState, type ShopState, createInitialGardenState, createInitialShopState,
-  reconcileGardenState, reconcileShopState,
+  reconcileGardenState, reconcileShopState, getShopItem, isShopItemId, isGreenhouseSlot,
 } from '../lib/garden';
 
 export const STORAGE_KEY = 'memory-snake-world-v1';
@@ -15,6 +16,7 @@ export interface PersistedWorldState {
   snakeName: string;
   currentScene: SceneId;
   unlockedScenes: DlcSceneId[];
+  clearedScrollOrders?: {stageId: string; orderNo: string}[];
   sceneOrderNos?: Partial<Record<DlcSceneId, string>>;
   silentMode: boolean;
   entries: JournalEntry[];
@@ -59,10 +61,92 @@ function recoverEntry(value: unknown): JournalEntry {
   throw new Error('无法辨认原始记录');
 }
 
+// Reject malformed balances and saved assets *before* the legacy normalizers can
+// turn them into an empty garden. Older partial saves may omit whole sections.
+function validateEconomy(parsed: Partial<PersistedWorldState>) {
+  const { garden, shop, unlockedScenes, sceneOrderNos, clearedScrollOrders } = parsed;
+  const text = (v: unknown) => typeof v === 'string' && v.trim().length > 0;
+  if ((unlockedScenes !== undefined && (!Array.isArray(unlockedScenes) || !unlockedScenes.every(isDlcScene))) ||
+      (sceneOrderNos !== undefined && (!sceneOrderNos || typeof sceneOrderNos !== 'object' || Array.isArray(sceneOrderNos) ||
+        Object.entries(sceneOrderNos).some(([scene, no]) => !isDlcScene(scene) || !unlockedScenes?.includes(scene) || !text(no)))) ||
+      (clearedScrollOrders !== undefined && (!Array.isArray(clearedScrollOrders) ||
+        clearedScrollOrders.some(row => !row || !text(row.stageId) || !text(row.orderNo))))) {
+    throw new Error('无法辨认历史订单或场景权益');
+  }
+  const validCount = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
+  if (garden !== undefined) {
+    if (!garden || typeof garden !== 'object' || Array.isArray(garden) ||
+        (garden.dewLeaves !== undefined && !validCount(garden.dewLeaves)) ||
+        (garden.totalHarvested !== undefined && !validCount(garden.totalHarvested)) ||
+        (garden.slots !== undefined && !Array.isArray(garden.slots))) {
+      throw new Error('无法辨认花园余额或收获记录');
+    }
+    const ids = new Set<string>();
+    for (const slot of garden.slots ?? []) {
+      if (!slot || typeof slot.slotId !== 'string' || !slot.slotId || ids.has(slot.slotId) ||
+          !['ready', 'growing'].includes(slot.status) || !Number.isFinite(slot.harvestedAt) ||
+          !Number.isFinite(slot.growDurationSec) || slot.growDurationSec <= 0) {
+        throw new Error('无法辨认已有植物');
+      }
+      ids.add(slot.slotId);
+    }
+  }
+  const durable = (id: unknown) => isShopItemId(id) && getShopItem(id).kind === 'durable';
+  if (shop !== undefined && (!shop || typeof shop !== 'object' || Array.isArray(shop) ||
+      (shop.ownedDurables !== undefined && (!Array.isArray(shop.ownedDurables) || !shop.ownedDurables.every(durable))) ||
+      (shop.placedDurables !== undefined && (!Array.isArray(shop.placedDurables) ||
+        shop.placedDurables.some(id => !durable(id) || !shop.ownedDurables?.includes(id)))) ||
+      (shop.consumables !== undefined && (!shop.consumables || typeof shop.consumables !== 'object' ||
+       Array.isArray(shop.consumables) || Object.entries(shop.consumables).some(([id,n]) =>
+         !isShopItemId(id) || getShopItem(id).kind !== 'consumable' || !validCount(n) || n > 99))))) {
+    throw new Error('无法辨认小铺库存');
+  }
+}
+
+// The old client retains unknown stage fields but drops unknown garden fields.
+// Keep a scalar recovery point inside the same atomic write, never a second journal.
+// Strip this metadata before stages reach the UI, sharing or standard exports.
+type Recovery = { count: number; next: number; start: number; harvested: number; lastBedTime: number };
+type StoredStage = MoltStage & { appleRecovery?: Recovery };
+
+export function serializeWorld(state: PersistedWorldState, preserveRaw?: string): string {
+  const source = preserveRaw ? { ...JSON.parse(preserveRaw), garden: state.garden } : state;
+  const { apples, nextSerial, cycleStart } = state.garden.appleTree;
+  const lastBedTime = Math.max(...state.garden.slots.filter(s => !isGreenhouseSlot(s.slotId)).map(s => s.harvestedAt), 0);
+  const appleRecovery: Recovery = {
+    count: apples.length, next: nextSerial, start: cycleStart, harvested: state.garden.totalHarvested, lastBedTime,
+  };
+  const [first, ...others] = source.stages;
+  return JSON.stringify({ ...source, stages: [{ ...first, appleRecovery }, ...others] });
+}
+
 export function parseWorld(raw: string): PersistedWorldState {
   const parsed = JSON.parse(raw) as Partial<PersistedWorldState>;
   if (!Array.isArray(parsed?.stages) || !parsed.stages.length || !Array.isArray(parsed.entries)) {
     throw new Error('存档缺少记录或阶段信息');
+  }
+  validateEconomy(parsed);
+  const recovery = (parsed.stages[0] as StoredStage | null)?.appleRecovery;
+  if (recovery !== undefined && parsed.garden?.appleTree === undefined) {
+    const garden = parsed.garden;
+    if (!garden || !recovery || !Number.isSafeInteger(recovery.start) ||
+        !Number.isSafeInteger(recovery.count) || recovery.count < 0 || recovery.count > APPLE_RULES.capacity ||
+        !Number.isSafeInteger(recovery.next) || recovery.next <= recovery.count ||
+        !Number.isSafeInteger(recovery.harvested) || recovery.harvested < 0 || !Number.isFinite(recovery.lastBedTime) ||
+        !Number.isSafeInteger(garden.totalHarvested) || garden.totalHarvested < recovery.harvested) {
+      throw new Error('无法恢复旧页面写入后的苹果树');
+    }
+    // Never use the nine legacy beds twice. Issue fresh IDs to reject stale clicks.
+    // The shared harvest counter also includes greenhouse pots. Only outdoor
+    // bed clocks advanced by old-page picking can consume a migrated apple.
+    const pickedBeds = garden.slots.filter(s => !isGreenhouseSlot(s.slotId) && s.harvestedAt > recovery.lastBedTime);
+    const removed = Math.min(garden.totalHarvested - recovery.harvested, pickedBeds.length);
+    const tree = createAppleTree(recovery.count === APPLE_RULES.capacity && removed ? Date.now() : recovery.start,
+      Math.max(0, recovery.count - removed));
+    let next = recovery.next;
+    tree.apples = tree.apples.map(a => ({ ...a, id: 'apple-' + next++ }));
+    tree.nextSerial = next;
+    garden.appleTree = tree;
   }
   const entries = parsed.entries.map(recoverEntry);
   const stages = parsed.stages.map(stage => {
@@ -72,8 +156,14 @@ export function parseWorld(raw: string): PersistedWorldState {
         (stage.completedAt != null && (typeof stage.completedAt !== 'string' || !Number.isFinite(Date.parse(stage.completedAt))))) {
       throw new Error('无法辨认蜕皮阶段');
     }
+    if ((stage.premiumScrollUnlocked !== undefined && typeof stage.premiumScrollUnlocked !== 'boolean') ||
+        (stage.unlockedOrderNo !== undefined && (typeof stage.unlockedOrderNo !== 'string' || !stage.unlockedOrderNo.trim()))) {
+      throw new Error('无法辨认画卷订单');
+    }
+    const clean: StoredStage = { ...stage };
+    delete clean.appleRecovery;
     return {
-      ...stage,
+      ...clean,
       dominantFruit: isEmotionFruit(stage.dominantFruit) ? stage.dominantFruit : 'calm_dew' as const,
       premiumScrollUnlocked: stage.premiumScrollUnlocked === true,
     };
@@ -94,6 +184,7 @@ export function parseWorld(raw: string): PersistedWorldState {
     snakeName: typeof parsed.snakeName === 'string' ? parsed.snakeName : '',
     currentScene: isSceneUnlocked(parsed.currentScene, unlockedScenes) ? parsed.currentScene : 'attic',
     unlockedScenes,
+    ...(parsed.clearedScrollOrders && { clearedScrollOrders: parsed.clearedScrollOrders.map(({stageId, orderNo}) => ({stageId, orderNo})) }),
     sceneOrderNos: unlockedScenes.includes('greenhouse') && typeof greenhouseOrderNo === 'string' && greenhouseOrderNo
       ? { greenhouse: greenhouseOrderNo }
       : undefined,
@@ -111,6 +202,7 @@ interface Snapshot {
   state: PersistedWorldState;
   raw: string | null;
   blocked: boolean;
+  needsMigration?: boolean;
   storageError: string | null;
 }
 
@@ -124,7 +216,13 @@ function load(previous?: Snapshot): Snapshot {
   }
   if (previous && previous.raw === raw && !previous.blocked) return previous;
   try {
-    return { state: raw === null ? createDefaultState() : parseWorld(raw), raw, blocked: false, storageError: null };
+    const state = raw === null ? createDefaultState() : parseWorld(raw);
+    // Stabilize migrated clocks across refreshes without replacing legacy fields.
+    // Pre-garden saves without any old planting clock stay byte-for-byte
+    // unchanged until a real mutation. Only existing crops require migration.
+    const oldGarden = raw !== null ? JSON.parse(raw).garden : undefined;
+    const needsMigration = Boolean(oldGarden?.slots?.length && !oldGarden.appleTree);
+    return { state, raw, blocked: false, storageError: null, needsMigration };
   } catch {
     // Never treat a damaged save as a first visit. Keep the only copy intact, including unknown fields.
     return { state: createDefaultState(), raw, blocked: true,
@@ -206,11 +304,11 @@ export function useWorldStorage(demo: boolean) {
           return false;
         }
         const state = change(latest.state);
-        if (state === latest.state && latest.raw !== null) {
+        if (state === latest.state && latest.raw !== null && !latest.needsMigration) {
           publish(latest);
           return true;
         }
-        const raw = JSON.stringify(state);
+        const raw = serializeWorld(state, latest.needsMigration && latest.raw && state === latest.state ? latest.raw : undefined);
         localStorage.setItem(STORAGE_KEY, raw);
         publish({ state, raw, blocked: false, storageError: null });
         return true;
@@ -223,7 +321,7 @@ export function useWorldStorage(demo: boolean) {
 
   useEffect(() => {
     // Concurrent first visits must share the same journal identity before submitting.
-    if (!demo && !current.current.blocked && current.current.raw === null) void update(state => state);
+    if (!demo && !current.current.blocked && (current.current.raw === null || current.current.needsMigration)) void update(state => state);
   }, [demo, update]);
 
   return {

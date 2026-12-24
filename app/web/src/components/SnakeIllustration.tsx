@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import type { SnakeMotionPhase } from '../lib/petMotion';
 import type { EmotionFruitType } from '../types/domain';
-import { FRUIT_META } from '../game/palettes';
+export { FruitIcon } from './EmotionApple';
 
 export type SnakePosture = 'idle' | 'listening' | 'catching' | 'molting';
 
@@ -19,13 +19,6 @@ export const SNAKE_LISTENING_SPRITE_PATH: Record<EmotionFruitType, string> = {
   happy_apple: `${ART_BASE}snake-happy_apple-listening.webp`,
   evening_wind: `${ART_BASE}snake-evening_wind-listening.webp`,
   amber_pinecone: `${ART_BASE}snake-amber_pinecone-listening.webp`,
-};
-
-export const FRUIT_SPRITE_PATH: Record<EmotionFruitType, string> = {
-  happy_apple: `${ART_BASE}fruit-happy_apple.webp`,
-  calm_dew: `${ART_BASE}fruit-calm_dew.webp`,
-  evening_wind: `${ART_BASE}fruit-evening_wind.webp`,
-  amber_pinecone: `${ART_BASE}fruit-amber_pinecone.webp`,
 };
 
 const PET_COLORS: Record<EmotionFruitType, [string, string]> = {
@@ -91,23 +84,5 @@ export function SnakeCharacter({
       </svg>
       {bubbleText && !reducedMotion && <span className="pointer-events-none absolute bottom-[83%] left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-soft bg-[#fff9ec] px-2 py-1 text-xs text-ink">{bubbleText}</span>}
     </button>
-  );
-}
-
-export function FruitIcon({
-  fruitType,
-  className = 'h-5 w-5',
-}: {
-  fruitType: EmotionFruitType;
-  className?: string;
-}) {
-  const meta = FRUIT_META[fruitType];
-  return (
-    <img
-      src={FRUIT_SPRITE_PATH[fruitType]}
-      alt={meta.name}
-      draggable={false}
-      className={`${className} shrink-0 select-none object-contain`}
-    />
   );
 }

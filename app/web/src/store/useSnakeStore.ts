@@ -13,30 +13,40 @@ import {
   type HarvestResult,
   type ShopItemId,
   buyShopItem,
-  isGreenhouseSlot,
+  applyJournalGrowth,
   feedSnakeSnack,
-  harvestGardenSlot,
-  nudgeGardenByEntry,
-  settleGardenGrowth,
+  harvestWorldItem,
+  settleWorldGrowth,
   togglePlaceDurable,
 } from '../lib/garden';
+import { applySelfCareEvent, reviseApple } from '../lib/appleTree';
 import { createDefaultState, useWorldStorage, type PersistedWorldState } from './worldStorage';
 
 export function clearJournalData(prev: PersistedWorldState): PersistedWorldState {
   // A coarse or frozen clock must not reuse the identity of the cleared journal.
   const fresh = createDefaultState();
+  // Keep paid receipts without retaining the deleted stage's text, dates or mood.
+  const receipts = [...(prev.clearedScrollOrders ?? [])];
+  for (const stage of prev.stages) {
+    if (stage.premiumScrollUnlocked && stage.unlockedOrderNo &&
+        !receipts.some(row => row.orderNo === stage.unlockedOrderNo)) {
+      receipts.push({ stageId: stage.id, orderNo: stage.unlockedOrderNo });
+    }
+  }
   const id = fresh.activeStageId + '-' + Math.random().toString(36).slice(2);
   return {
     ...fresh,
+    ...(receipts.length ? { clearedScrollOrders: receipts } : {}),
     activeStageId: id,
     stages: [{ ...fresh.stages[0], id }],
     onboardingDone: true,
     snakeName: prev.snakeName,
     currentScene: prev.currentScene,
     silentMode: prev.silentMode,
+    monthlyPassInterested: prev.monthlyPassInterested,
     unlockedScenes: prev.unlockedScenes,
     sceneOrderNos: prev.sceneOrderNos,
-    garden: prev.garden,
+    garden: { ...prev.garden, appleTree: reviseApple(prev.garden.appleTree) },
     shop: prev.shop,
   };
 }
@@ -49,15 +59,19 @@ export function useSnakeStore(demo = false) {
   useEffect(() => {
     const settle = () => {
       update((prev) => {
-        const nextGarden = settleGardenGrowth(prev.garden, Date.now());
+        const nextGarden = settleWorldGrowth(prev.garden, Date.now());
         return nextGarden === prev.garden ? prev : { ...prev, garden: nextGarden };
       });
     };
-    if (state.currentScene === 'yard' || state.currentScene === 'greenhouse') {
-      settle();
-    }
+    settle();
     const timer = globalThis.setInterval(settle, 60_000);
-    return () => globalThis.clearInterval(timer);
+    window.addEventListener('pageshow', settle);
+    document.addEventListener('visibilitychange', settle);
+    return () => {
+      globalThis.clearInterval(timer);
+      window.removeEventListener('pageshow', settle);
+      document.removeEventListener('visibilitychange', settle);
+    };
   }, [state.currentScene, update]);
 
   const setSnakeName = useCallback((name: string) => {
@@ -78,6 +92,18 @@ export function useSnakeStore(demo = false) {
     update((prev) => ({ ...prev, silentMode: !prev.silentMode }));
   }, [update]);
 
+  const completePractice = useCallback(async (practiceId: string): Promise<'grew' | 'full' | 'duplicate' | 'failed'> => {
+    if (!practiceId) return 'failed';
+    let result: 'grew' | 'full' | 'duplicate' | 'failed' = 'failed';
+    const saved = await update(prev => {
+      if (prev.stages[0].id !== journalId) return prev;
+      const care = applySelfCareEvent(prev.garden.appleTree, Date.now(), { practiceId, fruitType: 'calm_dew' });
+      result = care.result;
+      return care.tree === prev.garden.appleTree ? prev : { ...prev, garden: { ...prev.garden, appleTree: care.tree } };
+    });
+    return saved ? result : 'failed';
+  }, [journalId, update]);
+
   const recordEntry = useCallback(
     async (input: {
       source: 'voice' | 'text';
@@ -85,15 +111,19 @@ export function useSnakeStore(demo = false) {
       cleanedText: string;
       fruitType: EmotionFruitType;
       reply: string;
-    }): Promise<JournalEntry | null> => {
+      practiceId?: string;
+      submissionId?: string;
+    }): Promise<(JournalEntry & { appleGrew: boolean }) | null> => {
+      if (!input.rawText.trim() || !input.cleanedText.trim()) return null;
       const nowIso = new Date().toISOString();
-      const entryId = `entry-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      let createdEntry: JournalEntry | null = null;
+      const entryId = input.practiceId ? 'practice-' + input.practiceId
+        : input.submissionId ? 'submission-' + input.submissionId : `entry-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      let createdEntry: (JournalEntry & { appleGrew: boolean }) | null = null;
 
       let notice: MoltStage | null = null;
       const saved = await update((prev) => {
         // A clear in another tab invalidates submissions which were still awaiting a reply.
-        if (prev.stages[0].id !== journalId) return prev;
+        if (prev.stages[0].id !== journalId || prev.entries.some(e => e.id === entryId)) return prev;
         const entry: JournalEntry = {
           id: entryId,
           createdAt: nowIso,
@@ -105,7 +135,11 @@ export function useSnakeStore(demo = false) {
           ...(demo && { isSyntheticDemo: true }),
           stageId: prev.activeStageId,
         };
-        createdEntry = entry;
+        // Only this transaction advances the journal, tree and molt together.
+        const { garden, appleGrew } = applyJournalGrowth(prev.garden, Date.now(), {
+          entryId, practiceId: input.practiceId, fruitType: input.fruitType,
+        }, prev.unlockedScenes.includes('greenhouse'));
+        createdEntry = { ...entry, appleGrew };
 
         const nextEntries = [...prev.entries, entry];
         const stageEntriesCount = nextEntries.filter((e) => e.stageId === prev.activeStageId).length;
@@ -137,7 +171,7 @@ export function useSnakeStore(demo = false) {
           entries: nextEntries,
           stages: nextStages,
           activeStageId: nextActiveStageId,
-          garden: nudgeGardenByEntry(prev.garden, Date.now(), Math.random, prev.unlockedScenes.includes('greenhouse')),
+          garden,
         };
       });
 
@@ -148,17 +182,22 @@ export function useSnakeStore(demo = false) {
     [demo, journalId, update],
   );
 
-  const updateEntryFruit = useCallback((entryId: string, fruitType: EmotionFruitType) => {
-    update((prev) => {
+  const updateEntryFruit = useCallback(async (entryId: string, fruitType: EmotionFruitType) => {
+    let matched = false;
+    const saved = await update((prev) => {
+      if (!prev.entries.some(entry => entry.id === entryId)) return prev;
+      matched = true;
       const nextEntries = prev.entries.map((entry) =>
         entry.id === entryId ? { ...entry, fruitType, needsFruitReview: undefined } : entry,
       );
       return {
         ...prev,
+        garden: { ...prev.garden, appleTree: reviseApple(prev.garden.appleTree, entryId, fruitType) },
         entries: nextEntries,
         stages: reconcileStages(prev.stages, nextEntries),
       };
     });
+    return saved && matched;
   }, [update]);
 
   const updateEntryCleanedText = useCallback((entryId: string, cleanedText: string) => {
@@ -174,11 +213,16 @@ export function useSnakeStore(demo = false) {
 
   const deleteEntry = useCallback((entryId: string) => {
     update((prev) => {
+      const deleted = prev.entries.find(entry => entry.id === entryId);
+      if (!deleted) return prev;
       const nextEntries = prev.entries.filter((entry) => entry.id !== entryId);
+      const stages = prev.stages.map(stage => stage.id === deleted.stageId
+        ? { ...stage, dominantFruit: 'calm_dew' as const } : stage);
       return {
         ...prev,
+        garden: { ...prev.garden, appleTree: reviseApple(prev.garden.appleTree, entryId) },
         entries: nextEntries,
-        stages: reconcileStages(prev.stages, nextEntries),
+        stages: reconcileStages(stages, nextEntries),
       };
     });
   }, [update]);
@@ -227,7 +271,7 @@ export function useSnakeStore(demo = false) {
     let matched = false;
     const saved = await update((prev) => {
       const stage = prev.stages.find(s => s.id === stageId);
-      if (!stage || prev.stages.some(s => s.id !== stageId && s.unlockedOrderNo === orderNo)) return prev;
+      if (!stage || prev.clearedScrollOrders?.some(row => row.orderNo === orderNo) || prev.stages.some(s => s.id !== stageId && s.unlockedOrderNo === orderNo)) return prev;
       matched = true;
       if (stage.premiumScrollUnlocked && stage.unlockedOrderNo === orderNo) return prev;
       return {
@@ -260,8 +304,7 @@ export function useSnakeStore(demo = false) {
   const harvestCrop = useCallback(async (slotId: string): Promise<HarvestResult | null> => {
     let result: HarvestResult | null = null;
     const saved = await update((prev) => {
-      if (isGreenhouseSlot(slotId) && !prev.unlockedScenes.includes('greenhouse')) return prev;
-      const outcome = harvestGardenSlot(settleGardenGrowth(prev.garden), slotId, Date.now());
+      const outcome = harvestWorldItem(prev.garden, slotId, Date.now(), prev.unlockedScenes.includes('greenhouse'));
       result = outcome.harvested;
       if (!outcome.harvested) return prev;
       return {
@@ -273,9 +316,10 @@ export function useSnakeStore(demo = false) {
   }, [update]);
 
   const buyItem = useCallback(async (itemId: ShopItemId): Promise<{ ok: boolean; reason?: 'insufficient_leaves' | 'already_owned' | 'scene_locked' }> => {
+    const requestedAt = Date.now();
     let outcome: { ok: boolean; reason?: 'insufficient_leaves' | 'already_owned' | 'scene_locked' } = { ok: false };
     const saved = await update((prev) => {
-      const res = buyShopItem(prev.garden, prev.shop, itemId, prev.unlockedScenes);
+      const res = buyShopItem(prev.garden, prev.shop, itemId, prev.unlockedScenes, requestedAt);
       outcome = { ok: res.ok, reason: res.reason };
       if (!res.ok) return prev;
       return {
@@ -302,7 +346,7 @@ export function useSnakeStore(demo = false) {
   }, [update]);
 
   const toggleDurablePlacement = useCallback((itemId: ShopItemId) => {
-    update((prev) => ({
+    return update((prev) => ({
       ...prev,
       shop: togglePlaceDurable(prev.shop, itemId),
     }));
@@ -323,6 +367,7 @@ export function useSnakeStore(demo = false) {
     setScene,
     toggleSilentMode,
     recordEntry,
+    completePractice,
     updateEntryFruit,
     updateEntryCleanedText,
     deleteEntry,

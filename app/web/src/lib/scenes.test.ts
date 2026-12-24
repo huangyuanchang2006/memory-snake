@@ -38,7 +38,7 @@ describe('greenhouse window shopping', () => {
   it('explains the corresponding benefit at each locked interaction', () => {
     expect(previewHints.chair).toContain('藤椅');
     expect(previewHints.shelf).toContain('花架');
-    expect(previewHints.pot).toContain('双倍露叶');
+    expect(previewHints.pot).toContain('双倍鳞光');
     expect(previewHints.lamp).toContain('两档暖光');
   });
 });

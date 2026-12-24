@@ -11,12 +11,13 @@ import { FRUIT_META } from '../game/palettes';
 import { SCENE_META } from '../lib/scenes';
 import { rainAudio } from '../lib/rainAudio';
 import { canAdjustLamp, previewHints } from '../lib/greenhousePreview';
+import { AppleCanopy } from './AppleCanopy';
+import { StoryCompanion, homeDecor, room, roomArea } from './StoryCompanion';
 import { GreenhouseBackdrop } from './GreenhouseBackdrop';
 import { FRUIT_ORDER, MOLT_THRESHOLD } from '../lib/molt';
 import {
   GARDEN_CROPS,
   GREENHOUSE_SLOT_ANCHORS,
-  GARDEN_SLOT_ANCHORS,
   SHOP_ITEMS,
   type GardenState,
   type HarvestResult,
@@ -35,6 +36,7 @@ export interface ActiveReplyState {
   fruitType: EmotionFruitType;
   reply: string;
   isCrisis: boolean;
+  appleGrew?: boolean;
   crisisResources?: CrisisResource[];
   mode: 'crisis_guard' | 'siliconflow' | 'fallback';
 }
@@ -223,15 +225,29 @@ export function WorldStage({
   const blocked = crisis || isComposing || isRecording || isResponding;
   const [chain, setChain] = useState<{ kind: PetChain; step: number } | null>(null);
   const replyId = latestReply?.entryId;
-  const previous = useRef({ feedNonce, replyId });
+  const [revealed, setRevealed] = useState<string>();
+  const previous = useRef({ feedNonce, replyId: undefined as string | undefined });
   useEffect(() => {
-    const last = previous.current;
-    previous.current = { feedNonce, replyId };
-    if (blocked) setChain(null);
-    else if (replyId && last.replyId !== replyId) setChain({ kind: 'reply', step: 0 });
-    else if (last.feedNonce !== feedNonce) setChain({ kind: 'feed', step: 0 });
-  }, [feedNonce, replyId, blocked]);
-  useEffect(() => { setChain(null); }, [scene]);
+    // The request may settle before the composer closes. Only consume the reply
+    // once the snake can actually nod. Safety messages never use this timer.
+    if (blocked) {
+      setChain(null);
+      previous.current = { feedNonce, replyId: revealed };
+      return;
+    }
+    if (replyId && previous.current.replyId !== replyId) {
+      setChain({kind:'reply', step:silentMode || reducedMotion ? PET_CHAINS.reply.indexOf('reply_nod') : 0});
+    }
+    else if (previous.current.feedNonce !== feedNonce && chain?.kind !== 'reply') setChain({ kind: 'feed', step: 0 });
+    previous.current = {feedNonce, replyId};
+  }, [feedNonce, replyId, blocked, revealed, silentMode, reducedMotion, chain?.kind]);
+  useEffect(() => {
+    // Wait for the committed nod, even if a background tab throttles timers.
+    if (!replyId || blocked || chain?.kind !== 'reply' || PET_CHAINS.reply[chain.step] !== 'reply_nod') return;
+    const timer = window.setTimeout(() => setRevealed(replyId), silentMode || reducedMotion ? 160 : 230);
+    return () => window.clearTimeout(timer);
+  }, [replyId, blocked, chain, silentMode, reducedMotion]);
+  const showReply = Boolean(replyId && revealed === replyId && !blocked);
   useEffect(() => {
     if (!chain) return;
     const phases = PET_CHAINS[chain.kind];
@@ -240,10 +256,10 @@ export function WorldStage({
     }, PHASE_MS[phases[chain.step]]);
     return () => window.clearTimeout(timer);
   }, [chain]);
-  const walk = useYardWalk(scene === 'yard', blocked || !!chain, silentMode || reducedMotion);
+  const walk = useYardWalk(scene === 'yard', blocked || chain?.kind === 'reply', silentMode || reducedMotion);
   const yardSpot = walk.target;
   function moveTo(spot: YardSpotId) {
-    if (blocked || dragPanRef.current.moved) return;
+    if (blocked || chain?.kind === 'reply' || dragPanRef.current.moved) return;
     setChain(null);
     walk.walk(spot);
   }
@@ -255,12 +271,19 @@ export function WorldStage({
   const characterMotion = {
     motionPhase: pet.phase, reducedMotion: !pet.allowDecorativeMotion, bubbleText: pet.bubbleText,
   };
-  const [yardPanHintVisible, setYardPanHintVisible] = useState(true);
+  const pendingPicks = useRef(new Set<string>());
+  const activeScene = useRef(scene);
+  const canFeed = useRef(false);
+  useEffect(() => { canFeed.current = !blocked && chain?.kind !== 'reply'; }, [blocked, chain]);
+  useEffect(() => {
+    activeScene.current = scene;
+    setFloatingPops([]);
+  }, [scene]);
   const [floatingPops, setFloatingPops] = useState<
-    Array<{ id: string; xPct: number; yPct: number; reward: number; isRare: boolean }>
+    Array<{ id: string; xPct: number; yPct: number; reward: number; isRare: boolean; fruitType?: EmotionFruitType }>
   >([]);
   const [leafPulse, setLeafPulse] = useState(0);
-  const [nudgeSlotId, setNudgeSlotId] = useState<string | null>(null);
+
   const [gardenNowMs, setGardenNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -292,20 +315,17 @@ export function WorldStage({
     if (scene !== 'yard') return;
     const el = yardScrollerRef.current;
     if (!el) return;
-    // Center the 200%-wide Hobbiton exterior panorama on the round door & stone courtyard
-    const frame = window.requestAnimationFrame(() => {
-      el.scrollLeft = Math.max(0, (el.scrollWidth - el.clientWidth) / 2);
-    });
+    const frame = window.requestAnimationFrame(() => { el.scrollLeft = el.clientWidth * .43; });
     return () => window.cancelAnimationFrame(frame);
   }, [scene]);
 
   useEffect(() => {
-    if (latestReply) {
-      window.setTimeout(() => {
-        replyCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-      }, 60);
-    }
-  }, [latestReply]);
+    if (!showReply && !crisis) return;
+    const timer = window.setTimeout(() => {
+      replyCardRef.current?.scrollIntoView({ behavior: crisis || reducedMotion ? 'auto' : 'smooth', block: 'end' });
+    }, crisis ? 0 : 60);
+    return () => window.clearTimeout(timer);
+  }, [showReply, crisis, reducedMotion, replyId]);
 
   useEffect(() => {
     if (fruitPickerOpen) {
@@ -333,31 +353,47 @@ export function WorldStage({
   );
 
   const handleHarvestSlot = async (slotId: string, xPct: number, yPct: number) => {
-    if (scene === 'yard' && dragPanRef.current.moved) return;
-    const result = await onHarvestCrop(slotId);
-    if (!result) return;
+    if ((scene === 'yard' && dragPanRef.current.moved) || pendingPicks.current.has(slotId)) return;
+    pendingPicks.current.add(slotId);
+    let result;
+    try { result = await onHarvestCrop(slotId); }
+    finally { pendingPicks.current.delete(slotId); }
+    if (!result || activeScene.current !== scene) return;
+    if (result.cropType === 'apple' && canFeed.current) {
+      setChain({kind:'feed', step:0});
+    }
 
     if (!silentMode) playHarvestChime(result.rarity === 'rare');
     setLeafPulse((n) => n + 1);
     const popId = `${slotId}-${Date.now()}`;
     setFloatingPops((prev) => [
       ...prev,
-      { id: popId, xPct, yPct, reward: result.reward, isRare: result.rarity === 'rare' },
+      { id: popId, xPct, yPct, reward: result.reward, isRare: result.rarity === 'rare', fruitType: result.fruitType },
     ]);
     window.setTimeout(() => {
       setFloatingPops((prev) => prev.filter((item) => item.id !== popId));
-    }, 850);
+    }, 1250);
   };
 
   const harvestPops = (
     <AnimatePresence>
       {floatingPops.map((pop) => (
+        <div key={pop.id} className="pointer-events-none absolute inset-0 z-30">
+        {pop.fruitType && pet.allowDecorativeMotion && (
+          <motion.div
+            initial={{left:pop.xPct+'%', top:pop.yPct+'%', scale:1, opacity:1}}
+            animate={{left:(walk.position.xPct+4)+'%', top:(100-walk.position.bottomPct-6)+'%', scale:.55, opacity:[1,1,0]}}
+            transition={{duration:.5, times:[0,.85,1], ease:'easeInOut'}}
+            className="absolute h-9 w-9 -translate-x-1/2 -translate-y-1/2" aria-hidden>
+            <FruitIcon fruitType={pop.fruitType} className="h-full w-full"/>
+          </motion.div>
+        )}
         <motion.div
           key={pop.id}
-          initial={{ opacity: 0.95, y: 0, scale: 0.9 }}
-          animate={{ opacity: 0, y: -28, scale: 1.12 }}
+          initial={{ opacity: 1, y: 0 }}
+          animate={{ opacity: [1,1,0], y: pet.allowDecorativeMotion ? -25 : 0 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.75, ease: 'easeOut' }}
+          transition={{ duration: 1.2, times:[0,.72,1], ease: 'easeOut' }}
           style={{ left: `${pop.xPct}%`, top: `${pop.yPct}%` }}
           className={`pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-1/2 rounded-full border px-1.5 py-0.5 text-[11px] font-semibold shadow-2xs ${
             pop.isRare
@@ -366,8 +402,11 @@ export function WorldStage({
           }`}
           aria-hidden="true"
         >
-          +{pop.reward} 露叶
+          <span className="inline-flex items-center gap-0.5 whitespace-nowrap">
+            <DewLeafIcon className="h-3.5 w-3.5" /> +{pop.reward} 鳞光
+          </span>
         </motion.div>
+        </div>
       ))}
     </AnimatePresence>
   );
@@ -401,19 +440,9 @@ export function WorldStage({
         <div className="relative h-full w-full overflow-hidden bg-elevated">
           {/* Scene Background + Scene-Bound Interactive Layer */}
           {scene === 'attic' ? (
-            <AnimatePresence mode="wait">
-              <motion.img
-                key="attic"
-                src={`${import.meta.env.BASE_URL}art/bg-attic-day.webp`}
-                alt="手绘室内半地穴弧顶 Loft 洞屋底图"
-                initial={{ opacity: 0.2 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0.2 }}
-                transition={{ duration: 0.24, ease: 'easeOut' }}
-                className="absolute inset-0 h-full w-full select-none object-cover"
-                draggable={false}
-              />
-            </AnimatePresence>
+            <img src={`${import.meta.env.BASE_URL}art/pet/${room}.webp`}
+              alt="有小床、相册和街机的山丘洞屋" draggable={false}
+              className="absolute inset-0 h-full w-full select-none object-cover" />
           ) : scene === 'greenhouse' ? (
             <>
               <GreenhouseBackdrop dim={dim} />
@@ -463,9 +492,6 @@ export function WorldStage({
             /* Wide 3:2 Hobbiton Exterior Panorama — single-finger touch / mouse drag horizontal panning */
             <div
               ref={yardScrollerRef}
-              onScroll={() => {
-                if (yardPanHintVisible) setYardPanHintVisible(false);
-              }}
               onPointerDown={(e) => {
                 dragPanRef.current.moved = false;
                 if (e.pointerType !== 'mouse' || e.button !== 0) return;
@@ -486,6 +512,8 @@ export function WorldStage({
                 if (Math.abs(dx) > 6) dragPanRef.current.moved = true;
                 el.scrollLeft = dragPanRef.current.startScrollLeft - dx;
               }}
+              onKeyDownCapture={() => { dragPanRef.current.moved = false; }}
+              onPointerCancel={() => { dragPanRef.current.active = false; }}
               onPointerUp={() => {
                 dragPanRef.current.active = false;
               }}
@@ -493,99 +521,21 @@ export function WorldStage({
                 dragPanRef.current.active = false;
               }}
               className="absolute inset-0 h-full w-full cursor-grab overflow-x-auto overflow-y-hidden touch-pan-x active:cursor-grabbing [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-              aria-label="可左右滑动浏览的室外霍比屯苹果树小院全景"
+              aria-label="可左右滑动浏览的苹果树小院全景"
             >
               <div className="relative h-full w-[200%] select-none">
                 <motion.img
                   key="yard"
-                  src={`${import.meta.env.BASE_URL}art/bg-yard-hill.webp`}
-                  alt="手绘室外霍比屯半地穴圆门山丘与苹果树小院全景"
-                  initial={{ opacity: 0.2 }}
+                  src={`${import.meta.env.BASE_URL}art/apple-hill.webp`}
+                  alt="山丘洞屋上方的苹果树与石桥"
+                  initial={pet.allowDecorativeMotion ? { opacity: 0.2 } : false}
                   animate={{ opacity: 1 }}
                   transition={{ duration: 0.24, ease: 'easeOut' }}
                   className="relative z-0 h-full w-full select-none object-cover"
                   draggable={false}
                 />
 
-                {/* Perspective-locked multi-stage garden crops aligned 1:1 to tilled soil ridges */}
-                {GARDEN_SLOT_ANCHORS.map((anchor) => {
-                  const slot = garden.slots.find((item) => item.slotId === anchor.id);
-                  if (!slot) return null;
-                  const stage = getSlotGrowthStage(slot, gardenNowMs);
-                  const isReady = stage === 'ripe';
-                  const meta = GARDEN_CROPS[slot.cropType];
-                  const stageLabel =
-                    stage === 'ripe'
-                      ? slot.rarity === 'rare'
-                        ? meta.rareName
-                        : meta.name
-                      : stage === 'unripe'
-                        ? `青涩的${meta.name}（快熟了）`
-                        : stage === 'budding'
-                          ? `正在开花的${meta.name}`
-                          : `正在休养的${meta.name}`;
-                  const isNudged = nudgeSlotId === anchor.id;
-
-                  return (
-                    <div
-                      key={anchor.id}
-                      style={{
-                        left: `${anchor.xPct}%`,
-                        top: `${anchor.yPct}%`,
-                        width: `${anchor.sizePct}%`,
-                        zIndex: Math.round(anchor.yPct) - 48,
-                        transform: 'translate(-50%, -100%)',
-                      }}
-                      className="absolute min-w-[44px]"
-                    >
-                      <motion.button
-                        type="button"
-                        initial={false}
-                        animate={
-                          isNudged
-                            ? {
-                                opacity: 1,
-                                scale: 1,
-                                rotate: [0, -7, 6, 0],
-                              }
-                            : { opacity: 1, scale: 1, rotate: 0 }
-                        }
-                        whileHover={isReady ? { scale: 1.1 } : { scale: 1.04 }}
-                        whileTap={{ scale: 0.98 }}
-                        transition={{ duration: isNudged ? 0.36 : 0.22 }}
-                        onClick={() => {
-                          if (dragPanRef.current.moved) return;
-                          if (isReady) {
-                            handleHarvestSlot(anchor.id, anchor.xPct, anchor.yPct);
-                          } else {
-                            setNudgeSlotId(anchor.id);
-                            window.setTimeout(() => {
-                              setNudgeSlotId((curr) => (curr === anchor.id ? null : curr));
-                            }, 380);
-                          }
-                        }}
-                        className={`group flex min-h-[44px] w-full origin-bottom items-end justify-center rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
-                          isReady ? 'cursor-pointer' : 'cursor-default'
-                        } ${
-                          isReady && slot.rarity === 'rare'
-                            ? 'drop-shadow-[0_0_6px_rgba(243,210,122,0.88)]'
-                            : ''
-                        }`}
-                        aria-label={isReady ? `采收${stageLabel}` : stageLabel}
-                        title={isReady ? `点击采收${stageLabel}` : stageLabel}
-                      >
-                        <GardenCropArt
-                          cropType={slot.cropType}
-                          stage={stage}
-                          rarity={slot.rarity}
-                          className="block h-auto w-full"
-                        />
-                      </motion.button>
-                    </div>
-                  );
-                })}
-
-                {/* Floating +1 / +3 dew leaf harvest feedback */}
+                <AppleCanopy tree={garden.appleTree} onPick={handleHarvestSlot}/>
                 {harvestPops}
 
                 {/* Placed permanent yard decor anchors */}
@@ -593,7 +543,7 @@ export function WorldStage({
                   item.anchor ? (
                     <div
                       key={item.id}
-                      style={{ left: `${item.anchor.xPct}%`, top: `${item.anchor.yPct}%` }}
+                      style={{ left: '35%', top: '77%' }}
                       className="pointer-events-none absolute z-[13] -translate-x-1/2 -translate-y-1/2"
                       aria-label={`已摆放：${item.name}`}
                     >
@@ -602,14 +552,13 @@ export function WorldStage({
                   ) : null,
                 )}
 
-                {/* Exterior Hobbiton Round Wooden Door (x=43.5..56%, y=38.5..56%) -> Step back into attic */}
                 <button
                   type="button"
                   onClick={() => {
-                    if (scene === 'yard' && dragPanRef.current.moved) return;
+                    if (dragPanRef.current.moved) return;
                     onSceneChange('attic');
                   }}
-                  className="group absolute top-[38.5%] left-[43.5%] z-10 h-[17.5%] w-[12.5%] min-h-[44px] min-w-[44px] cursor-pointer rounded-full transition hover:bg-elevated/14 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  className="group absolute top-[58%] left-[41%] z-[21] h-[17%] w-[11%] min-h-[44px] min-w-[44px] cursor-pointer rounded-full transition hover:bg-elevated/14 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                   aria-label="推开山丘圆木门回到室内洞屋"
                 >
                   <span className="pointer-events-none absolute -bottom-2 left-1/2 -translate-x-1/2 rounded-md border border-soft bg-[#FAF2E4]/95 px-2 py-0.5 text-[10px] font-medium whitespace-nowrap text-ink opacity-0 shadow-2xs transition group-hover:opacity-100 group-focus-visible:opacity-100">
@@ -617,14 +566,13 @@ export function WorldStage({
                   </span>
                 </button>
 
-                {/* Courtyard Wooden Bench (x=60..69.5%, y=48..57%) -> Invite snake to sit by the bench */}
                 <button
                   type="button"
                   onClick={() => {
-                    if (scene === 'yard' && dragPanRef.current.moved) return;
+                    if (dragPanRef.current.moved) return;
                     moveTo(yardSpot === 'bench' ? 'courtyard' : 'bench');
                   }}
-                  className="group absolute top-[48%] left-[60%] z-10 h-[9.5%] w-[9.5%] min-h-[36px] min-w-[36px] cursor-pointer rounded-2xl transition hover:bg-elevated/12 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  className="group absolute top-[66%] left-[58%] z-10 h-[10%] w-[12%] min-h-[36px] min-w-[36px] cursor-pointer rounded-2xl transition hover:bg-elevated/12 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                   aria-label={yardSpot === 'bench' ? '唤小蛇回到圆门前石板地' : '让小蛇去木长椅旁晒太阳'}
                 >
                   <span className="pointer-events-none absolute -bottom-2 left-1/2 -translate-x-1/2 rounded-md border border-soft bg-elevated/94 px-1.5 py-0.5 text-[10px] whitespace-nowrap text-[#523B26] opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">
@@ -632,14 +580,13 @@ export function WorldStage({
                   </span>
                 </button>
 
-                {/* Arched Stone Bridge over Stream (x=70..92%, y=69..87%) -> Invite snake near the bridge */}
                 <button
                   type="button"
                   onClick={() => {
-                    if (scene === 'yard' && dragPanRef.current.moved) return;
+                    if (dragPanRef.current.moved) return;
                     moveTo(yardSpot === 'bridge' ? 'courtyard' : 'bridge');
                   }}
-                  className="group absolute top-[69%] left-[70%] z-10 h-[18%] w-[22%] min-h-[44px] min-w-[44px] cursor-pointer rounded-2xl transition hover:bg-elevated/12 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  className="group absolute top-[63%] left-[71%] z-10 h-[15%] w-[24%] min-h-[44px] min-w-[44px] cursor-pointer rounded-2xl transition hover:bg-elevated/12 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                   aria-label={yardSpot === 'bridge' ? '唤小蛇回到圆门前石板地' : '让小蛇去小溪石拱桥边听水声'}
                 >
                   <span className="pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2 rounded-md border border-soft bg-elevated/94 px-1.5 py-0.5 text-[10px] whitespace-nowrap text-[#523B26] opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">
@@ -649,51 +596,13 @@ export function WorldStage({
 
                 <button type="button" aria-label="让小蛇回到门前石板地"
                   onClick={() => moveTo('courtyard')}
-                  className="absolute left-[40%] top-[58%] z-10 h-[8%] w-[16%] rounded-full focus-visible:ring-2 focus-visible:ring-focus" />
-                {/* Trace the painted gate and front bridge stones in the panorama's own coordinates. */}
-                <svg viewBox="0 0 750 500" preserveAspectRatio="none" aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 z-[22] h-full w-full">
-                  <defs><clipPath id="yard-front-stones">
-                    <path d="M521 399Q533 379 564 369Q606 353 639 361Q683 360 725 384L750 395V408Q715 401 687 389Q625 367 580 388L539 422Z"/>
-                    <path d="M323 337L331 334L334 343L378 329L379 322L387 319L391 326L391 380L382 383L380 369L338 384L323 389Z"/>
-                    <path d="M280 346l6 -7 1 5 8 -5 3 6 14 -6 2 6 6 -3v20h-40Z"/>
-                  </clipPath></defs>
-                  <image href={`${import.meta.env.BASE_URL}art/bg-yard-hill.webp`} width="750" height="500"
-                    preserveAspectRatio="none" clipPath="url(#yard-front-stones)" />
-                </svg>
-                <div className="pointer-events-none absolute -translate-x-1/2 origin-bottom"
-                  style={{ left: `${walk.position.xPct}%`, bottom: `${walk.position.bottomPct}%`,
-                    scale: String(walk.position.scale), zIndex: walk.position.zLayer === 'bridge' ? 19 : 20 }}>
-                  <div className="relative flex justify-center">
-                    <AnimatePresence>
-                      {latestReply && !latestReply.isCrisis && (
-                        <motion.div
-                          key={`yard-drop-${latestReply.entryId}-${displayedFruit}`}
-                          initial={pet.allowDecorativeMotion ? { y: -22, opacity: 0, scale: 0.72 } : false}
-                          animate={{ y: 0, opacity: 1, scale: 1 }}
-                          exit={{ opacity: 0, scale: 0.8 }}
-                          transition={{ type: 'spring', stiffness: 260, damping: 20 }}
-                          className="pointer-events-none absolute bottom-[6%] left-[74%] z-30 h-9 w-9 sm:h-10 sm:w-10"
-                          aria-hidden="true"
-                        >
-                          <FruitIcon fruitType={displayedFruit} className="relative z-10 h-full w-full" />
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                    <div className="pointer-events-auto">
-                      <SnakeCharacter
-                        fruitType={activeSnakeFruit}
-                        posture={posture} {...characterMotion}
-                        name={snakeName}
-                        facing={walk.position.facing}
-                        sizeClassName="w-[74px] sm:w-[86px]"
-                        onClick={() => {
-                          if (dragPanRef.current.moved) return;
-                          onTapSnake();
-                        }}
-                      />
-                    </div>
-                  </div>
+                  className="absolute left-[40%] top-[77%] z-10 h-[10%] w-[16%] rounded-full focus-visible:ring-2 focus-visible:ring-focus" />
+                <div className="pointer-events-none absolute z-20 -translate-x-1/2 origin-bottom transition-opacity duration-150 motion-reduce:transition-none"
+                  style={{left: walk.position.xPct+'%', bottom: (walk.position.bottomPct-1)+'%',
+                    opacity: walk.phase === 'walking' ? 0 : 1, scale: String(walk.position.scale)}}>
+                  <StoryCompanion phase={pet.phase} still={!pet.allowDecorativeMotion} name={snakeName}
+                    fruit={showReply ? displayedFruit : undefined} molt={activeStageIndex > 1 ? activeSnakeFruit : undefined}
+                    onTap={()=>{ if(!dragPanRef.current.moved) onTapSnake(); }}/>
                 </div>
               </div>
             </div>
@@ -718,32 +627,29 @@ export function WorldStage({
             </button>
           )}
 
-          {/* Quiet exterior Dew Leaf pouch & Hill Shop entry */}
+          {scene === 'yard' && !dockExpanded && !isResponding && !latestReply && !garden.totalHarvested && garden.appleTree.apples.length > 0 && (
+            <span className="pointer-events-none absolute bottom-3.5 left-1/2 z-10 -translate-x-1/2 rounded-full bg-[#493315]/75 px-2 py-1.5 text-[11px] whitespace-nowrap text-[#FFFAEB]">
+              轻点苹果，喂给小蛇
+            </span>
+          )}
+
+          {/* Glimmer balance and Hill Shop */}
           {scene === 'yard' && !dockExpanded && !isRecording && !isResponding && (
             <motion.button
               key={`leaf-pouch-${leafPulse}`}
               type="button"
-              initial={leafPulse > 0 ? { scale: 1.08 } : false}
+              initial={pet.allowDecorativeMotion && leafPulse > 0 ? { scale: 1.08 } : false}
               animate={{ scale: 1 }}
               transition={{ duration: 0.18 }}
               onClick={onOpenShop}
               className="paper-tag-btn absolute right-2.5 bottom-3 z-20 inline-flex min-h-[34px] items-center gap-1.5 bg-elevated/92 px-2.5 py-1 text-[11.5px] font-medium text-ink shadow-2xs transition hover:border-focus hover:bg-elevated"
-              aria-label={`打开山丘小铺，当前有 ${garden.dewLeaves} 片露叶`}
+              aria-label={`打开山丘小铺，当前有 ${garden.dewLeaves} 枚鳞光`}
             >
               <DewLeafIcon className="h-3.5 w-3.5 shrink-0" />
               <span className="font-semibold tabular-nums">{garden.dewLeaves}</span>
               <span className="text-[#7D6C5D]">·</span>
               <span>小铺</span>
             </motion.button>
-          )}
-
-          {/* Quiet horizontal pan hint for exterior panorama (auto-fades on first scroll) */}
-          {scene === 'yard' && yardPanHintVisible && !isRecording && !isResponding && (
-            <div className="pointer-events-none absolute inset-x-0 bottom-[3.25rem] z-20 flex justify-center">
-              <span className="rounded-full border border-soft bg-elevated/88 px-2.5 py-0.5 text-[10px] text-[#523B26] shadow-2xs">
-                ← 左滑采山丘果叶 · 右滑去长椅与小溪 →
-              </span>
-            </div>
           )}
 
           {/* Gentle transient toast for rare harvests or feeding snacks (non-journal) */}
@@ -837,6 +743,7 @@ export function WorldStage({
                     maxLength={16}
                     onChange={(e) => setNameInput(e.target.value)}
                     onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
                       if (e.key === 'Enter') commitInlineName();
                       if (e.key === 'Escape') setNamingInline(false);
                     }}
@@ -867,7 +774,7 @@ export function WorldStage({
             </div>
           )}
 
-          {/* Hobbiton Stone-Dome Master v5 Direct Interactive Hotspots */}
+          {/* Hotspots are measured against each room independently. */}
           {scene === 'attic' && (
             <>
               {/* Placed permanent attic decor anchors */}
@@ -875,7 +782,7 @@ export function WorldStage({
                 item.anchor ? (
                   <div
                     key={item.id}
-                    style={{ left: `${item.anchor.xPct}%`, top: `${item.anchor.yPct}%` }}
+                    style={homeDecor(item.id)}
                     className="pointer-events-none absolute z-[13] -translate-x-1/2 -translate-y-1/2"
                     aria-label={`已摆放：${item.name}`}
                   >
@@ -884,69 +791,27 @@ export function WorldStage({
                 ) : null,
               )}
 
-              {/* Upper-left Loft Quilt Nook (x=4..52%, y=22..34%) — invite the snake up to nap on the loft */}
-              <button
-                type="button"
-                onClick={() => { setChain(null); setLoftSpot(spot => spot === 'loft' ? 'rug' : 'loft'); }}
-                className="group absolute top-[22%] left-[4%] z-10 h-[12%] w-[48%] min-h-[40px] cursor-pointer rounded-2xl transition hover:bg-elevated/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-                aria-label={isSnakeOnLoft ? '唤小蛇回到楼下石板地' : '让小蛇爬上 Loft 暖垫打盹'}
-              >
-                <span className="pointer-events-none absolute -bottom-2 left-3 rounded-md border border-soft bg-elevated/94 px-1.5 py-0.5 text-[10px] whitespace-nowrap text-[#523B26] opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">
-                  {isSnakeOnLoft ? '回楼下石板地' : '上 Loft 晒太阳'}
-                </span>
-              </button>
-
-              {/* Center-left Hobbiton Green Round Door (x=21..41%, y=40..56%) — step out into the yard */}
-              <button
-                type="button"
-                onClick={() => onSceneChange('yard')}
-                className="group absolute top-[40%] left-[21%] z-10 h-[16%] w-[20%] min-h-[44px] min-w-[44px] cursor-pointer rounded-full transition hover:bg-elevated/14 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-                aria-label="推开绿色圆木门走出室外小院"
-              >
-                <span className="pointer-events-none absolute -bottom-2 left-1/2 -translate-x-1/2 rounded-md border border-soft bg-[#FAF2E4]/95 px-2 py-0.5 text-[10px] font-medium whitespace-nowrap text-ink opacity-0 shadow-2xs transition group-hover:opacity-100 group-focus-visible:opacity-100">
-                  推门去小院
-                </span>
-              </button>
-
-              {/* Upper-right PHOTO ALBUM Wall Shelf (x=83..96%, y=39..50%) — open Keepsake Album */}
-              <button
-                type="button"
-                onClick={onOpenAlbum}
-                className="group absolute top-[39%] left-[83%] z-10 h-[11%] w-[13%] min-h-[44px] min-w-[44px] cursor-pointer rounded-2xl transition hover:bg-elevated/14 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-                aria-label="点击右侧壁架上的蜕皮纪念册（PHOTO ALBUM）"
-              >
-                <span className="pointer-events-none absolute -bottom-2 right-0 rounded-md border border-soft bg-elevated/94 px-1.5 py-0.5 text-[10px] whitespace-nowrap text-[#523B26] opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">
-                  翻开纪念册
-                </span>
-              </button>
-
-              {/* Mid-right Oval Cushion Stone Terrace (x=72..94%, y=47..55%) — 3rd snake resting spot */}
-              <button
-                type="button"
-                onClick={() => { setChain(null); setLoftSpot(spot => spot === 'terrace' ? 'rug' : 'terrace'); }}
-                className="group absolute top-[47%] left-[72%] z-10 h-[8%] w-[22%] min-h-[36px] cursor-pointer rounded-2xl transition hover:bg-elevated/12 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-                aria-label={isSnakeOnTerrace ? '唤小蛇回到楼下石板地' : '让小蛇趴到椭圆软垫石台歇息'}
-              >
-                <span className="pointer-events-none absolute -bottom-2 right-1 rounded-md border border-soft bg-elevated/94 px-1.5 py-0.5 text-[10px] whitespace-nowrap text-[#523B26] opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">
-                  {isSnakeOnTerrace ? '回楼下石板地' : '去软垫石台歇会'}
-                </span>
-              </button>
-
-              {/* Lower-right Sunken Retro Arcade Alcove (x=67..92%, y=55..76%) — baked into master v5 */}
-              <button
-                type="button"
-                onClick={onOpenArcade}
-                className="group absolute top-[55%] left-[67%] z-10 h-[21%] w-[25%] min-h-[54px] min-w-[54px] cursor-pointer rounded-2xl transition hover:bg-elevated/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-                aria-label="走近下沉壁龛里的复古街机玩 Nokia 6230 贪吃蛇"
-              >
-                <span
-                  className={`pointer-events-none absolute -bottom-2 left-1/2 -translate-x-1/2 rounded-[5px] border border-soft bg-[#EFE0C4]/94 font-medium whitespace-nowrap text-[#4A3524] shadow-2xs transition group-hover:bg-[#E5CEAA] ${
-                    dockExpanded ? 'px-1.5 py-0.5 text-[8.5px]' : 'px-1.5 py-0.5 text-[9.5px]'
-                  }`}
-                >
-                  游戏机 · 6230
-                </span>
-              </button>
+              <button type="button" style={roomArea('bed')}
+                onClick={() => setLoftSpot(isSnakeOnLoft ? 'rug' : 'loft')}
+                className="absolute z-10 rounded-2xl focus-visible:ring-2 focus-visible:ring-focus"
+                aria-label={isSnakeOnLoft ? '唤小蛇回到地毯' : '让小蛇到小床上打盹'} />
+              <button type="button" style={roomArea('door')} onClick={() => onSceneChange('yard')}
+                className="absolute z-10 rounded-full focus-visible:ring-2 focus-visible:ring-focus"
+                aria-label="推开圆木门走出室外小院" />
+              <button type="button" style={roomArea('book')} onClick={onOpenAlbum}
+                className="absolute z-10 rounded-2xl focus-visible:ring-2 focus-visible:ring-focus"
+                aria-label="点击地毯边的蜕皮纪念册" />
+              <button type="button" style={roomArea('snack')}
+                onClick={() => setLoftSpot(isSnakeOnTerrace ? 'rug' : 'terrace')}
+                className="absolute z-10 rounded-2xl focus-visible:ring-2 focus-visible:ring-focus"
+                aria-label={isSnakeOnTerrace ? '唤小蛇回到地毯' : '让小蛇到茶点旁歇息'} />
+              <button type="button" style={roomArea('arcade')} onClick={onOpenArcade}
+                className="absolute z-10 rounded-2xl focus-visible:ring-2 focus-visible:ring-focus"
+                aria-label="走近下沉壁龛里的复古街机玩 Nokia 6230 贪吃蛇" />
+              <StoryCompanion phase={pet.phase} still={!pet.allowDecorativeMotion} name={snakeName}
+                spot={isSnakeOnLoft?'loft':isSnakeOnTerrace?'terrace':'rug'}
+                fruit={showReply ? displayedFruit : undefined} molt={activeStageIndex > 1 ? activeSnakeFruit : undefined}
+                onTap={()=>{setLoftSpot('rug');onTapSnake();}}/>
             </>
           )}
 
@@ -959,6 +824,7 @@ export function WorldStage({
                 type="button"
                 onClick={() => {
                   if (isScenePreview) return showHint(previewHints[id], id === 'chair' ? 27 : 67, 52);
+                  if (blocked || chain?.kind === 'reply') return;
                   setChain(null);
                   setGreenhouseSpot(previous => previous === id ? 'rug' : id);
                 }}
@@ -972,19 +838,8 @@ export function WorldStage({
             );
           })}
 
-          {/* Indoor companion and fruit response */}
-          {scene !== 'yard' && (
-            <div
-              className={`pointer-events-none absolute z-20 flex w-full -translate-x-1/2 justify-center transition-[left,bottom] duration-300 ease-out ${
-                scene === 'greenhouse'
-                  ? greenhouseSpots[activeGreenhouseSpot].anchor
-                  : isSnakeOnLoft
-                    ? 'bottom-[67%] left-[34%]'
-                    : isSnakeOnTerrace
-                      ? 'bottom-[46%] left-[82%]'
-                      : 'bottom-[7.5%] left-[52%]'
-              }`}
-            >
+          {scene === 'greenhouse' && (
+            <div className={`pointer-events-none absolute z-20 flex w-full -translate-x-1/2 justify-center transition-[left,bottom] duration-300 ease-out ${greenhouseSpots[activeGreenhouseSpot].anchor}`}>
               <div className="relative flex w-full justify-center">
                 {/* Hand-painted transparent emotion fruit resting naturally beside the coil */}
                 <AnimatePresence>
@@ -995,7 +850,7 @@ export function WorldStage({
                       animate={{ y: 0, opacity: 1, scale: 1 }}
                       exit={{ opacity: 0, scale: 0.8 }}
                       transition={{ type: 'spring', stiffness: 260, damping: 20 }}
-                      className={`pointer-events-none absolute bottom-[6%] ${scene === 'greenhouse' ? 'left-[60%]' : 'left-[68%]'} z-30 h-9 w-9 sm:h-10 sm:w-10`}
+                      className="pointer-events-none absolute bottom-[6%] left-[60%] z-30 h-9 w-9 sm:h-10 sm:w-10"
                       aria-hidden="true"
                     >
                       <div
@@ -1016,15 +871,12 @@ export function WorldStage({
                     posture={posture} {...characterMotion}
                     name={snakeName}
                     sizeClassName={
-                      isSnakeOnLoft || isSnakeOnTerrace || (scene === 'greenhouse' && activeGreenhouseSpot !== 'rug')
+                      activeGreenhouseSpot !== 'rug'
                         ? 'w-[17%] min-w-[48px] max-w-[68px]'
                         : 'w-[32%] min-w-[82px] max-w-[144px]'
                     }
                     onClick={() => {
-                      if (isSnakeOnLoft || isSnakeOnTerrace) {
-                        setLoftSpot('rug');
-                      }
-                      if (scene === 'greenhouse') setGreenhouseSpot('rug');
+                      setGreenhouseSpot('rug');
                       if (isScenePreview) showHint(previewHints.rug, 50, 73);
                       else onTapSnake();
                     }}
@@ -1056,7 +908,7 @@ export function WorldStage({
 
       {/* Stage Molt Ceremony Parchment Card */}
       <AnimatePresence>
-        {latestMoltNotice && (
+        {latestMoltNotice && !crisis && (!latestReply || showReply) && (
           <motion.div
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
@@ -1074,10 +926,10 @@ export function WorldStage({
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-semibold text-ink">
                   第 {latestMoltNotice.index} 阶段蜕皮完成 · 化作「
-                  {FRUIT_META[latestMoltNotice.dominantFruit].name}」色泽
+                  {FRUIT_META[latestMoltNotice.dominantFruit].moltLabel}」色泽
                 </p>
                 <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
-                  旧皮与这段记录已夹入室内「蜕皮纪念册」，角落游戏机也同步换上了这组颜色。
+                  尾尖染上了这段时光的颜色。翻开纪念册，可以看见旧皮和这五次记录。
                 </p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   <button
@@ -1132,9 +984,7 @@ export function WorldStage({
       <AnimatePresence>
         {latestReply?.isCrisis && (
           <motion.div
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 8 }}
+            initial={false}
             ref={replyCardRef}
             className="rounded-2xl border-2 border-[#8F382E] bg-elevated p-4 shadow-sm"
             role="alert"
@@ -1173,7 +1023,7 @@ export function WorldStage({
 
       {/* Dedicated Parchment Reply & Fruit Override Note */}
       <AnimatePresence>
-        {latestReply && !latestReply.isCrisis && (
+        {showReply && latestReply && !latestReply.isCrisis && (
           <motion.div
             ref={replyCardRef}
             key={latestReply.entryId}
@@ -1212,7 +1062,7 @@ export function WorldStage({
                 className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-soft bg-elevated px-2.5 py-1 text-[11px] text-ink hover:border-focus"
               >
                 <FruitIcon fruitType={displayedFruit} className="h-4.5 w-4.5" />
-                <span>化作一颗「{FRUIT_META[displayedFruit].name}」· 轻点可改</span>
+                <span>{latestReply.appleGrew ? '树上熟了一颗' : '这一刻化作'}{FRUIT_META[displayedFruit].name} · 轻点可改</span>
               </button>
             </div>
 
@@ -1221,7 +1071,7 @@ export function WorldStage({
                 ref={fruitPickerRef}
                 className="mt-2 grid grid-cols-2 gap-1.5 rounded-2xl border border-soft bg-surface/80 p-2"
                 role="group"
-                aria-label="改选这句记录的情绪果子"
+                aria-label="改选这句记录的情绪苹果"
               >
                 {FRUIT_ORDER.map((fruit) => {
                   const meta = FRUIT_META[fruit];

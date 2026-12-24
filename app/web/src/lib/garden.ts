@@ -1,4 +1,5 @@
-import type { DlcSceneId } from '../types/domain';
+import { APPLE_RULES, applySelfCareEvent, createAppleTree, harvestApple, migrateAppleTree, readAppleTree, settleAppleTree, type AppleTree } from './appleTree';
+import type { DlcSceneId, EmotionFruitType } from '../types/domain';
 
 export type GardenCropType =
   | 'luminous_fern'
@@ -45,6 +46,8 @@ export interface GardenSlotState {
 }
 
 export interface GardenState {
+  appleTree: AppleTree;
+  lastPurchase?: { itemId: ShopItemId; at: number };
   dewLeaves: number;
   totalHarvested: number;
   slots: GardenSlotState[];
@@ -52,7 +55,8 @@ export interface GardenState {
 
 export interface HarvestResult {
   slotId: string;
-  cropType: GardenCropType;
+  cropType: GardenCropType | 'apple';
+  fruitType?: EmotionFruitType;
   rarity: GardenCropRarity;
   reward: number;
   reaction: string;
@@ -110,7 +114,7 @@ export const GARDEN_MAX_GROW_SEC = 3 * 60 * 60; // 3 hours
 export const GARDEN_RARE_CHANCE = 0.06;
 export const GARDEN_NORMAL_REWARD = 1;
 export const GARDEN_RARE_REWARD = 3;
-export const INITIAL_READY_COUNT = 5;
+export const INITIAL_READY_COUNT = APPLE_RULES.initial;
 
 export const GARDEN_CROPS: Record<GardenCropType, GardenCropMeta> = {
   luminous_fern: { id: 'luminous_fern', name: '夜光蕨', rareName: '星辉夜光蕨' },
@@ -183,7 +187,7 @@ export const SHOP_ITEMS: readonly ShopItemDefinition[] = [
     id: 'baked_apple_chips',
     name: '烤苹果片',
     kind: 'consumable',
-    price: 8,
+    price: 5,
     description: '微暖带一点果香，递给小蛇嚼着解解闷。',
     feedReaction: '小蛇把烤苹果片卷在身侧慢慢咬了一口，尾巴尖轻晃了一下。',
     caveCarry: { eligible: true, role: 'snack', tag: 'warm_fruit' },
@@ -192,7 +196,7 @@ export const SHOP_ITEMS: readonly ShopItemDefinition[] = [
     id: 'honey_pine_nuts',
     name: '蜂蜜松仁',
     kind: 'consumable',
-    price: 14,
+    price: 10,
     description: '林间松子裹着一点山花蜜，安静的甜味。',
     feedReaction: '小蛇凑近嗅了嗅蜂蜜松仁，眯起豆豆眼把甜味收进心里。',
     caveCarry: { eligible: true, role: 'snack', tag: 'sweet_nut' },
@@ -201,7 +205,7 @@ export const SHOP_ITEMS: readonly ShopItemDefinition[] = [
     id: 'chamomile_tea',
     name: '洋甘菊温茶',
     kind: 'consumable',
-    price: 20,
+    price: 15,
     description: '一小盏不烫口的草本温茶，陪着发一会儿呆。',
     feedReaction: '小蛇围着温热的茶盏盘成一圈，整间屋子都静了下来。',
     caveCarry: { eligible: true, role: 'snack', tag: 'calm_brew' },
@@ -219,7 +223,7 @@ export const SHOP_ITEMS: readonly ShopItemDefinition[] = [
     id: 'woven_basket',
     name: '编织小背篓',
     kind: 'durable',
-    price: 65,
+    price: 60,
     description: '细藤手编的小背篓，可摆在小院圆门石阶边。',
     anchor: { scene: 'yard', xPct: 41.2, yPct: 55.0, label: '小院门边石阶' },
     caveCarry: { eligible: true, role: 'gear', tag: 'carry' },
@@ -228,7 +232,7 @@ export const SHOP_ITEMS: readonly ShopItemDefinition[] = [
     id: 'terracotta_succulent',
     name: '粗陶小多肉',
     kind: 'durable',
-    price: 85,
+    price: 80,
     description: '一只耐旱的陶盆小多肉，可摆在洞屋地毯角。',
     anchor: { scene: 'attic', xPct: 16.5, yPct: 68.5, label: '洞屋地毯角' },
     caveCarry: { eligible: false, role: 'gear', tag: 'decor' },
@@ -306,6 +310,7 @@ export function createInitialGardenState(
   });
 
   return {
+    appleTree: createAppleTree(nowMs),
     dewLeaves: 0,
     totalHarvested: 0,
     slots,
@@ -328,10 +333,12 @@ export function settleGardenGrowth(
   garden: GardenState,
   nowMs: number = Date.now(),
   rng: () => number = Math.random,
+  includeLegacyBeds = true,
 ): GardenState {
-  let changed = false;
+  const appleTree = settleAppleTree(garden.appleTree, nowMs);
+  let changed = appleTree !== garden.appleTree;
   const nextSlots = garden.slots.map((slot) => {
-    if (slot.status === 'ready') return slot;
+    if (slot.status === 'ready' || (!includeLegacyBeds && !isGreenhouseSlot(slot.slotId))) return slot;
     const elapsedMs = nowMs - slot.harvestedAt;
     if (elapsedMs < slot.growDurationSec * 1000) return slot;
 
@@ -343,7 +350,7 @@ export function settleGardenGrowth(
     };
   });
 
-  return changed ? { ...garden, slots: nextSlots } : garden;
+  return changed ? { ...garden, appleTree, slots: nextSlots } : garden;
 }
 
 /**
@@ -400,6 +407,25 @@ export function nudgeGardenByEntry(
   return { ...settled, slots: nextSlots };
 }
 
+/** The nine historic beds are retained only for older builds. Never advance
+ * or pay them out in a live single-tree world. */
+export function settleWorldGrowth(garden: GardenState, now: number, rng = Math.random): GardenState {
+  return settleGardenGrowth(garden, now, rng, false);
+}
+
+export function applyJournalGrowth(garden: GardenState, now: number,
+  event: { entryId: string; fruitType: EmotionFruitType; practiceId?: string },
+  ownsGreenhouse: boolean, rng = Math.random) {
+  const current = settleWorldGrowth(garden, now, rng);
+  const care = applySelfCareEvent(current.appleTree, now, event);
+  let slots = current.slots;
+  if (ownsGreenhouse) {
+    const pots = nudgeGardenByEntry({ ...current, slots: slots.filter(s => isGreenhouseSlot(s.slotId)) }, now, rng, true);
+    slots = slots.map(slot => pots.slots.find(p => p.slotId === slot.slotId) ?? slot);
+  }
+  return { garden: { ...current, slots, appleTree: care.tree }, appleGrew: care.result === 'grew' };
+}
+
 export function harvestGardenSlot(
   garden: GardenState,
   slotId: string,
@@ -416,8 +442,8 @@ export function harvestGardenSlot(
   const meta = GARDEN_CROPS[target.cropType];
   const reaction =
     target.rarity === 'rare'
-      ? `采到一颗难得的${meta.rareName}，小蛇凑过来轻蹭了一下你的指尖（+${reward} 露叶）。`
-      : `收下一颗${meta.name}（+${reward} 露叶）。`;
+      ? `采到一颗难得的${meta.rareName}，小蛇凑过来轻蹭了一下你的指尖（+${reward} 鳞光）。`
+      : `收下一颗${meta.name}（+${reward} 鳞光）。`;
 
   const nextSlots = garden.slots.map((slot, idx) =>
     idx === index
@@ -434,6 +460,7 @@ export function harvestGardenSlot(
 
   return {
     nextGarden: {
+      ...garden,
       dewLeaves: garden.dewLeaves + reward,
       totalHarvested: garden.totalHarvested + 1,
       slots: nextSlots,
@@ -448,11 +475,29 @@ export function harvestGardenSlot(
   };
 }
 
+/** Only greenhouse roots and current apple identities can pay out in the live store.
+ * Legacy outdoor slots remain readable by the previous client for rollback. */
+export function harvestWorldItem(garden: GardenState, id: string, now: number, ownsGreenhouse: boolean):
+  { nextGarden: GardenState; harvested: HarvestResult | null } {
+  const settled = settleWorldGrowth(garden, now);
+  if (ownsGreenhouse && isGreenhouseSlot(id)) return harvestGardenSlot(settled, id, now);
+  const { tree, picked } = harvestApple(settled.appleTree, id, now);
+  if (!picked) return { nextGarden: settled, harvested: null };
+  const reward = APPLE_RULES.reward;
+  return {
+    nextGarden: { ...settled, appleTree: tree, dewLeaves: settled.dewLeaves + reward,
+      totalHarvested: settled.totalHarvested + 1 },
+    harvested: { slotId: id, cropType: 'apple', fruitType: picked.fruitType, rarity: 'normal', reward,
+      reaction: '小蛇收下了苹果，送你一枚鳞光。' },
+  };
+}
+
 export function buyShopItem(
   garden: GardenState,
   shop: ShopState,
   itemId: ShopItemId,
   unlockedScenes: readonly DlcSceneId[] = [],
+  now = Date.now(),
 ): { ok: boolean; reason?: 'insufficient_leaves' | 'already_owned' | 'scene_locked'; nextGarden: GardenState; nextShop: ShopState } {
   const item = getShopItem(itemId);
   if (item.requiresScene && !unlockedScenes.includes(item.requiresScene)) {
@@ -461,6 +506,11 @@ export function buyShopItem(
   if (item.kind === 'durable' && shop.ownedDurables.includes(itemId)) {
     return { ok: false, reason: 'already_owned', nextGarden: garden, nextShop: shop };
   }
+  const last = garden.lastPurchase;
+  if ((item.kind === 'consumable' && (shop.consumables[itemId] ?? 0) >= 99) ||
+    (last?.itemId === itemId && Math.abs(now - last.at) < 450)) {
+    return { ok: false, nextGarden: garden, nextShop: shop };
+  }
   if (garden.dewLeaves < item.price) {
     return { ok: false, reason: 'insufficient_leaves', nextGarden: garden, nextShop: shop };
   }
@@ -468,6 +518,7 @@ export function buyShopItem(
   const nextGarden: GardenState = {
     ...garden,
     dewLeaves: garden.dewLeaves - item.price,
+    lastPurchase: { itemId, at: now },
   };
 
   if (item.kind === 'durable') {
@@ -590,7 +641,13 @@ export function reconcileGardenState(raw: unknown, nowMs: number = Date.now()): 
   const fallback = createInitialGardenState(nowMs);
   const slots = fallback.slots.map((defaultSlot) => byId.get(defaultSlot.slotId) ?? defaultSlot);
   // Scene entry and the store timer settle offline growth after migration.
-  return { dewLeaves, totalHarvested, slots };
+  const beds = [...byId.values()].filter(s => !isGreenhouseSlot(s.slotId));
+  const appleTree = candidate.appleTree === undefined
+    ? migrateAppleTree(beds, nowMs)
+    : readAppleTree(candidate.appleTree);
+  const last = candidate.lastPurchase;
+  return { dewLeaves, totalHarvested, slots, appleTree,
+    ...(last && isShopItemId(last.itemId) && Number.isSafeInteger(last.at) && { lastPurchase: last }) };
 }
 
 export function reconcileShopState(raw: unknown): ShopState {

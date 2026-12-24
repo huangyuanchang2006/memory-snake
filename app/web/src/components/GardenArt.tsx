@@ -41,21 +41,20 @@ export function playHarvestChime(isRare: boolean): void {
   }
 }
 
-export function DewLeafIcon({ className = 'h-3.5 w-3.5' }: { className?: string }) {
+export function GlimmerIcon({ className = 'h-3.5 w-3.5' }: { className?: string }) {
   return (
-    <svg strokeOpacity="0.55" viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
-      <path
-        d="M5.5 18.5C6.2 11.2 11.2 6.2 18.8 5.2C18.2 12.6 13.4 17.8 5.5 18.5Z"
-        fill="var(--yard-green)"
-        stroke="#6E5D4F"
-        strokeWidth="1.15"
-        strokeLinejoin="round"
-      />
-      <path d="M5.5 18.5C9.2 14.8 12.5 11.4 15.8 8.3" stroke="#6E5D4F" strokeWidth="1.15" strokeLinecap="round" />
-      <circle cx="14.2" cy="9.4" r="1.5" fill="#FAF5EB" opacity="0.88" />
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <path d="M3.3 9Q6.3 3.6 12 2.7Q17.1 3.3 20.9 8.9C20.6 15 16.4 20 12 21.6C7.7 19.8 3.6 15 3.3 9Z"
+        fill="#efbc56" fillOpacity=".84" stroke="#a46c30" strokeWidth="1.35"/>
+      <path d="M4.2 9.6Q12 3 19.8 9.6Q12 6.7 4.2 9.6" fill="#fff1ba"/>
+      <path d="M5.1 12.2Q11.9 7.1 18.9 12.2M7.5 16Q12 12.3 16.5 16" stroke="#bc7e36" strokeWidth="1.35" strokeLinecap="round" opacity=".72"/>
+      <path d="M7.4 7.4Q8.6 5.4 11.1 4.8" stroke="#fffae0" strokeWidth="1.7" strokeLinecap="round"/>
     </svg>
   );
 }
+
+// Legacy import name in the stage and greenhouse.
+export const DewLeafIcon = GlimmerIcon;
 
 function Blossom({ pink }: { pink: boolean }) {
   return <g fill={pink ? '#F8DBD7' : '#FFFBEB'}>

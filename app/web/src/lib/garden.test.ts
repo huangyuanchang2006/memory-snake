@@ -129,7 +129,7 @@ describe('garden natural growth and harvest engine', () => {
 
     const buySnack = buyShopItem(richGarden, shop0, 'baked_apple_chips');
     expect(buySnack.ok).toBe(true);
-    expect(buySnack.nextGarden.dewLeaves).toBe(92);
+    expect(buySnack.nextGarden.dewLeaves).toBe(95);
     expect(buySnack.nextShop.consumables.baked_apple_chips).toBe(1);
 
     const fed = feedSnakeSnack(buySnack.nextShop, 'baked_apple_chips');

@@ -1,13 +1,13 @@
 // Coordinates are foot contacts on the 3:2 panorama, measured from its bottom left.
 export type YardSpotId = 'courtyard' | 'bench' | 'bridge';
 export const YARD_NODES = {
-  courtyard: { xPct: 49.5, bottomPct: 38, scale: 1, zLayer: 'ground' },
-  path_mid: { xPct: 56, bottomPct: 41, scale: .9, zLayer: 'ground' },
-  bench: { xPct: 64, bottomPct: 42.5, scale: .78, zLayer: 'ground' },
-  gate: { xPct: 47.5, bottomPct: 28, scale: .99, zLayer: 'ground' },
-  garden_edge: { xPct: 49, bottomPct: 20, scale: 1, zLayer: 'ground' },
-  bridge_approach: { xPct: 72, bottomPct: 23.5, scale: .92, zLayer: 'bridge' },
-  bridge: { xPct: 82, bottomPct: 27.6, scale: .88, zLayer: 'bridge' },
+  courtyard: { xPct: 48, bottomPct: 15, scale: 1, zLayer: 'ground' },
+  path_mid: { xPct: 55, bottomPct: 18, scale: .9, zLayer: 'ground' },
+  bench: { xPct: 64, bottomPct: 21, scale: .78, zLayer: 'ground' },
+  gate: { xPct: 53, bottomPct: 15, scale: .99, zLayer: 'ground' },
+  garden_edge: { xPct: 62, bottomPct: 16, scale: 1, zLayer: 'ground' },
+  bridge_approach: { xPct: 72, bottomPct: 22, scale: .92, zLayer: 'bridge' },
+  bridge: { xPct: 82, bottomPct: 33, scale: .88, zLayer: 'bridge' },
 } as const;
 export type YardNodeId = keyof typeof YARD_NODES;
 export const YARD_EDGES: readonly (readonly [YardNodeId, YardNodeId])[] = [

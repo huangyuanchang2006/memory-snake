@@ -126,9 +126,9 @@ export function PaywallModal({
                   <p className="font-storybook break-all text-[11px] font-semibold">{snakeName || '小蛇'}的水彩长卷</p>
                   <p className="flex flex-wrap items-center gap-x-1 text-[10px] text-muted">
                     <span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: dominantMeta.moltColor }} />
-                    {dominantMeta.name} <span className="font-mono">{dominantMeta.moltColor}</span>
+                    {totalFruits ? dominantMeta.moltLabel : '等待第一种颜色'}
                   </p>
-                  <p className="text-[10px] text-muted">{stageEntriesCount} 条记录 · {totalFruits} 颗果子</p>
+                  <p className="text-[10px] text-muted">{stageEntriesCount} 条记录 · {totalFruits} 颗苹果</p>
                 </figcaption>
               </figure>
 
@@ -218,7 +218,7 @@ export function PaywallModal({
               </button>
 
               <p className="mt-2 text-[10px] leading-relaxed text-muted">
-                安全说明：付款结果仅以服务端支付宝验签通知或主动查单返回 `TRADE_SUCCESS` 为准，绝不仅凭前端回跳参数发放权益。
+                付款后请回到当前浏览器，核验订单并保存本阶段权益。日记仅存本机，建议另存备份。
               </p>
             </div>
           </section>
@@ -231,7 +231,7 @@ export function PaywallModal({
                   SnackSnake 陪伴月卡（敬请期待）
                 </h3>
                 <p className="mt-0.5 text-[11px] text-muted">
-                  计划定价锚点 ¥19/月 · 赛时不扣费，仅开放意向登记
+                  计划 ¥19/月 · 仅登记意向，不扣费
                 </p>
               </div>
               <button

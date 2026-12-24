@@ -1,3 +1,4 @@
+import { eventId } from '../lib/eventId';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { EmotionFruitType } from '../types/domain';
 import {
@@ -13,7 +14,8 @@ interface BreathworkModalProps {
   activeSnakeFruit: EmotionFruitType;
   silentMode: boolean;
   greenhouseUnlocked?: boolean;
-  onRecordCalmEntry: (payload: ReturnType<typeof buildBreathworkCalmEntry>) => Promise<boolean>;
+  onPracticeEnd?: (id: string) => Promise<'grew' | 'full' | 'failed' | 'duplicate'>;
+  onRecordCalmEntry: (payload: ReturnType<typeof buildBreathworkCalmEntry>, practiceId: string) => Promise<boolean>;
   onClose: () => void;
 }
 
@@ -47,7 +49,7 @@ function Icon({ name }: { name: keyof typeof paths }) {
 }
 
 export default function BreathworkModal({
-  snakeName, activeSnakeFruit, silentMode, greenhouseUnlocked = false, onRecordCalmEntry, onClose,
+  snakeName, activeSnakeFruit, silentMode, greenhouseUnlocked = false, onPracticeEnd, onRecordCalmEntry, onClose,
 }: BreathworkModalProps) {
   const [scene, setScene] = useState<Scene>('afternoon');
   const [stage, setStage] = useState<Stage>('choose');
@@ -67,6 +69,18 @@ export default function BreathworkModal({
   const cue = useRef<HTMLDivElement>(null);
   const startAt = useRef(0);
   const saved = useRef(false);
+  const practice = useRef('');
+  const settled = useRef('');
+  const [growth, setGrowth] = useState('');
+  // A voluntary end after a short pause counts too. Closing the dialog skips settlement.
+  useEffect(() => {
+    if (stage !== 'end' || !onPracticeEnd || elapsed < 5000 || settled.current === practice.current) return;
+    const id = practice.current;
+    settled.current = id;
+    void onPracticeEnd(id).then(result => {
+      if (id === practice.current && result === 'grew') setGrowth('屋顶的树上熟了一颗青苹果。');
+    });
+  }, [stage, elapsed, onPracticeEnd]);
   const waitingMs = useRef(0);
   const state = getPracticeSnapshot(mode, length, elapsed, freeAt);
   const name = snakeName.trim() || '小蛇';
@@ -144,6 +158,8 @@ export default function BreathworkModal({
   }, [finishSound, freeAt, length, mode, pause, play, stage, still]);
 
   function begin(next: PracticeLength) {
+    practice.current = eventId();
+    setGrowth('');
     setPanel(null);
     setFreeAt(null);
     setLength(next);
@@ -155,7 +171,7 @@ export default function BreathworkModal({
   async function record() {
     if (saved.current) return;
     saved.current = true;
-    const ok = await onRecordCalmEntry(buildBreathworkCalmEntry(mode, state.elapsed / 1000, snakeName, !state.done, freeAt !== null));
+    const ok = await onRecordCalmEntry(buildBreathworkCalmEntry(mode, state.elapsed / 1000, snakeName, !state.done, freeAt !== null), practice.current);
     saved.current = ok;
     setRecorded(ok);
   }
@@ -224,10 +240,11 @@ export default function BreathworkModal({
             </>}
             {stage === 'end' && <>
               <h2 role="status">{state.done ? '再坐一会儿也好' : '今天就到这里'}</h2>
+              {growth && <small role="status">{growth}</small>}
               <button type="button" className="quiet-main" data-autofocus="" onClick={onClose}>回去</button>
-              {recorded ? <p className="quiet-link" role="status">已记下一颗青露果</p> :
-                <button type="button" className="quiet-link" onClick={record}>记一颗青露果</button>}
-              <small>日期、练习方式和时长仅存本机<br />可在纪念册查看、删除或导出</small>
+              {recorded ? <p className="quiet-link" role="status">已存入日记</p> :
+                <button type="button" className="quiet-link" onClick={record}>把这次练习存入日记</button>}
+              <small>{recorded ? '可在纪念册查看、删除或导出' : '直接回去不会写日记。保存仅记录日期、方式和时长。'}</small>
             </>}
           </section>
         )}

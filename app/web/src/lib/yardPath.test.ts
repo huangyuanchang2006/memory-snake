@@ -22,9 +22,9 @@ it('clamps both ends to the exact foot contact', () => {
 });
 it('samples distance in panorama space including perspective scale', () => {
   const path: YardNodeId[] = ['courtyard', 'path_mid', 'bench'];
-  const first = Math.hypot(6.5 * 1.5, 3), second = Math.hypot(8 * 1.5, 1.5);
+  const first = Math.hypot(7 * 1.5, 3), second = Math.hypot(9 * 1.5, 3);
   const p = sampleYardPath(path, first / (first + second) / 2);
-  expect(p).toMatchObject({ xPct: 52.75, bottomPct: 39.5, scale: .95, segmentIndex: 0 });
+  expect(p).toMatchObject({ xPct: 51.5, bottomPct: 16.5, scale: .95, segmentIndex: 0 });
 });
 it('turns left on the way home and right toward the bridge', () => {
   expect(sampleYardPath(['bridge', 'bridge_approach'], .5).facing).toBe('left');

@@ -42,7 +42,7 @@ export const ARCADE_THEME_LABELS: Record<ArcadeThemeMode, string> = {
 export const MOLT_SNAKE_PALETTES: Record<EmotionFruitType, SnakeThemePalette> = {
   happy_apple: {
     id: 'happy_apple',
-    label: '红苹果 · 暖珊瑚',
+    label: '富士苹果 · 暖珊瑚',
     screen: '#D9E4C5',
     grid: 'rgba(143, 56, 46, 0.12)',
     wall: '#8F382E',
@@ -55,7 +55,7 @@ export const MOLT_SNAKE_PALETTES: Record<EmotionFruitType, SnakeThemePalette> = 
   },
   calm_dew: {
     id: 'calm_dew',
-    label: '青露果 · 茶青哑光',
+    label: '青苹果 · 茶青哑光',
     screen: '#B9CFC9',
     grid: 'rgba(42, 77, 80, 0.12)',
     wall: '#2A4D50',
@@ -68,7 +68,7 @@ export const MOLT_SNAKE_PALETTES: Record<EmotionFruitType, SnakeThemePalette> = 
   },
   evening_wind: {
     id: 'evening_wind',
-    label: '晚风果 · 柔雾暮蓝',
+    label: '深红蛇果 · 柔雾暮蓝',
     screen: '#C5CED8',
     grid: 'rgba(48, 67, 89, 0.12)',
     wall: '#304359',
@@ -81,7 +81,7 @@ export const MOLT_SNAKE_PALETTES: Record<EmotionFruitType, SnakeThemePalette> = 
   },
   amber_pinecone: {
     id: 'amber_pinecone',
-    label: '琥珀松果 · 暖雾陶土',
+    label: '金冠苹果 · 暖雾陶土',
     screen: '#DFD3BE',
     grid: 'rgba(82, 59, 38, 0.13)',
     wall: '#523B26',
@@ -96,34 +96,38 @@ export const MOLT_SNAKE_PALETTES: Record<EmotionFruitType, SnakeThemePalette> = 
 
 export const FRUIT_META: Record<
   EmotionFruitType,
-  { name: string; mood: string; fruitColor: string; softColor: string; moltColor: string }
+  { name: string; moltLabel: string; mood: string; fruitColor: string; softColor: string; moltColor: string }
 > = {
   happy_apple: {
-    name: '红苹果',
+    name: '富士苹果',
+    moltLabel: '暖珊瑚',
     mood: '开心 / 轻快 / 小确幸',
-    fruitColor: '#D97A6C',
+    fruitColor: '#e56747',
     softColor: '#FBECE9',
     moltColor: '#D47463',
   },
   calm_dew: {
-    name: '青露果',
+    name: '青苹果',
+    moltLabel: '茶青哑光',
     mood: '平静 / 放空 / 释然',
-    fruitColor: '#86B8A3',
-    softColor: '#EAF5F0',
+    fruitColor: '#94b65e',
+    softColor: '#edf4df',
     moltColor: '#4F7E7B',
   },
   evening_wind: {
-    name: '晚风果',
+    name: '深红蛇果',
+    moltLabel: '柔雾暮蓝',
     mood: '疲惫 / 委屈 / 难过',
-    fruitColor: '#9796C4',
-    softColor: '#EFEFF8',
+    fruitColor: '#a8444b',
+    softColor: '#fae9eb',
     moltColor: '#6C849E',
   },
   amber_pinecone: {
-    name: '琥珀松果',
+    name: '金冠苹果',
+    moltLabel: '暖雾陶土',
     mood: '焦虑 / 思绪杂乱',
-    fruitColor: '#D4A56A',
-    softColor: '#F9F2E6',
+    fruitColor: '#efbb43',
+    softColor: '#fff4d4',
     moltColor: '#B98B5B',
   },
 };

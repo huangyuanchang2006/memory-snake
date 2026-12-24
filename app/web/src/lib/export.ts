@@ -38,12 +38,13 @@ export function exportEntriesToMarkdown(payload: ExportPayload): string {
 
   for (const stage of payload.stages) {
     const stageEntries = entriesByStage.get(stage.id) ?? [];
-    const dominantMeta = FRUIT_META[stage.dominantFruit];
+    const dominantName = stageEntries.some(entry => !entry.needsFruitReview)
+      ? FRUIT_META[stage.dominantFruit].name : '色泽待确认';
     const statusLabel = stage.completedAt
       ? `已完成蜕皮（${formatLocalDateTime(stage.completedAt)}）`
       : '进行中';
 
-    lines.push(`## 第 ${stage.index} 阶段 · ${dominantMeta.name}（${statusLabel}）`);
+    lines.push(`## 第 ${stage.index} 阶段 · ${dominantName}（${statusLabel}）`);
     lines.push(``);
 
     if (stageEntries.length === 0) {

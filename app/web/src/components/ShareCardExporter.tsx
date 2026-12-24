@@ -1,3 +1,4 @@
+import { companionLook } from '../lib/companionLook';
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { toPng } from 'html-to-image';
@@ -49,6 +50,7 @@ export function ShareCardExporter({
   onClose,
 }: ShareCardExporterProps) {
   const [tab, setTab] = useState<ExporterTab>(initialTab);
+  const { skin } = companionLook;
   const [rainFrame, setRainFrame] = useState(false);
   const framed = tab === 'free_card' && greenhouseUnlocked && rainFrame;
   const [caption, setCaption] = useState('');
@@ -59,6 +61,12 @@ export function ShareCardExporter({
   const [notice, setNotice] = useState<string | null>(null);
 
   const exportRef = useRef<HTMLDivElement | null>(null);
+  const exportPending = useRef(false);
+  const previewPane = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    setNotice(null);
+    previewPane.current?.scrollTo(0, 0);
+  }, [tab, scrollVariant, postcardTemplate]);
   const dominantMeta = FRUIT_META[stage.dominantFruit];
   const resolvedUrl = resolveSharePublicUrl(publicUrl);
   const currentQr = qr?.url === resolvedUrl ? qr : null;
@@ -88,15 +96,25 @@ export function ShareCardExporter({
   const isLocked = (tab === 'premium_scroll' || tab === 'postcards') && !stage.premiumScrollUnlocked;
 
   const handleExportPng = async () => {
-    if (!exportRef.current || exporting || isLocked || !currentQr?.dataUrl) return;
+    const surface = exportRef.current;
+    if (!surface || exportPending.current || isLocked || !currentQr?.dataUrl) return;
+    // A private and a shareable copy use the same surface. Lock selection
+    // while cloning and abandon the download if the user closes the preview.
+    exportPending.current = true;
+    const initialText = surface.textContent;
     setExporting(true);
     setNotice(null);
     try {
-      const dataUrl = await toPng(exportRef.current, {
+      const dataUrl = await toPng(surface, {
         pixelRatio: 2,
         cacheBust: true,
         backgroundColor: '#FAF5EB',
       });
+      if (exportRef.current !== surface) return;
+      if (surface.textContent !== initialText) {
+        setNotice('内容已更新，请确认预览再导出。');
+        return;
+      }
       const suffix =
         tab === 'free_card'
           ? 'share-card'
@@ -109,10 +127,11 @@ export function ShareCardExporter({
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-      setNotice('已导出高清 PNG 图片。');
+      setNotice('PNG 已生成，请查看浏览器下载。');
     } catch {
       setNotice('导出图片失败，请稍后重试。');
     } finally {
+      exportPending.current = false;
       setExporting(false);
     }
   };
@@ -158,20 +177,20 @@ export function ShareCardExporter({
               第 {stage.index} 阶段 · 轻分享卡与精装画卷
             </h2>
             <p className="text-[11px] text-muted">
-              轻分享卡永久免费且严格去私密化 · 精装画卷与明信片支持单阶段买断解锁
+              分享版不含日记正文。画卷和明信片一起解锁，每阶段 ¥9.90。
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="paper-tag-btn bg-elevated px-2.5 py-1 text-xs text-ink"
+            className="paper-tag-btn shrink-0 whitespace-nowrap bg-elevated px-2.5 py-1 text-xs text-ink"
           >
             关闭
           </button>
         </div>
 
         {/* Tabs */}
-        <div className="flex flex-wrap items-center gap-1.5 border-b border-soft bg-[#F6EFE2] px-5 py-2.5 text-xs">
+        <div inert={exporting} className="flex flex-wrap items-center gap-1.5 border-b border-soft bg-[#F6EFE2] px-5 py-2.5 text-xs">
           <button
             type="button"
             onClick={() => setTab('free_card')}
@@ -192,7 +211,7 @@ export function ShareCardExporter({
                 : 'border border-soft bg-elevated text-[#5C4E41]'
             }`}
           >
-            精装回忆画卷 {stage.premiumScrollUnlocked ? '✓' : '¥9.9'}
+            精装回忆画卷 {stage.premiumScrollUnlocked ? '✓' : ''}
           </button>
           <button
             type="button"
@@ -203,12 +222,12 @@ export function ShareCardExporter({
                 : 'border border-soft bg-elevated text-[#5C4E41]'
             }`}
           >
-            3 套定制明信片 {stage.premiumScrollUnlocked ? '✓' : '¥9.9'}
+            3 套定制明信片 {stage.premiumScrollUnlocked ? '✓' : ''}
           </button>
         </div>
 
         {/* Controls + Preview */}
-        <div className="flex-1 overflow-y-auto px-5 py-4">
+        <div ref={previewPane} inert={exporting} className="flex-1 overflow-y-auto px-5 py-4">
           {/* Sub-controls */}
           {tab === 'premium_scroll' && (
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-soft bg-surface px-3 py-2 text-xs">
@@ -269,7 +288,7 @@ export function ShareCardExporter({
           {(tab === 'free_card' || tab === 'postcards' || scrollVariant === 'deprivatized') && (
             <div className="mb-3.5">
               <label className="block text-[11px] text-muted">
-                卡片留白短句（可选，留空也很安静；绝不展示原始日记正文）
+                可选短句会印在图片上。分享前请检查名字、日期和情绪。
               </label>
               <input
                 type="text"
@@ -323,7 +342,7 @@ export function ShareCardExporter({
               {tab === 'free_card' && (
                 <div style={framed ? { background: '#f6efdbeb', border: '1px solid #d6b473', padding: 12, borderRadius: 16 } : undefined}>
                   <div className="flex flex-wrap items-center justify-between gap-x-2 text-[10px] text-muted">
-                    <span className="font-mono">NO. {edition} · 蜕皮标本</span>
+                    <span className="font-mono">NO. {edition} · {stage.completedAt ? '蜕皮标本' : '生长手记'}</span>
                     <span>{dateRange}</span>
                   </div>
                   <div
@@ -339,15 +358,17 @@ export function ShareCardExporter({
                     />
                     <div className="relative z-10 flex h-full flex-col justify-between">
                       <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-elevated/90 px-2.5 py-1 text-[11px] font-medium text-ink">
-                        <FruitIcon fruitType={stage.dominantFruit} className="h-4 w-4" />
-                        <span>{dominantMeta.name}色泽</span>
+                        <span aria-hidden="true" className="h-3 w-3 rounded-full" style={{ backgroundColor: dominantMeta.moltColor }} />
+                        <span>{totalFruits ? dominantMeta.moltLabel : '等待第一种颜色'}</span>
                       </span>
+                      <span aria-hidden="true" className="absolute -top-2 right-0 block aspect-[19/10] w-[44%]"
+                        style={{backgroundImage: `url(${art}pet/${skin}.webp)`, backgroundSize: '100% 900%', backgroundPosition: '0 37.5%'}} />
                       <div>
                         <p className="font-storybook text-base font-semibold text-ink">
-                          {snakeName ? `${snakeName} 的第 ${stage.index} 次蜕皮` : `第 ${stage.index} 阶段蜕皮标本`}
+                          {snakeName || '小蛇'} · 第 {stage.index} {stage.completedAt ? '次蜕皮' : '阶段'}
                         </p>
                         <p className="text-[11px] text-[#4A3A2D]">
-                          {dominantMeta.mood} · {dominantMeta.moltColor}
+                          {totalFruits ? `${dominantMeta.name} · ${dominantMeta.mood}` : '这一页暂时留白'}
                         </p>
                       </div>
                     </div>
@@ -383,7 +404,7 @@ export function ShareCardExporter({
                       alt="精装水彩回忆画卷卷首"
                       className="h-28 w-full object-cover"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#2F2923]/65 via-transparent to-transparent" />
+                    <div className="absolute inset-0" style={{background: 'linear-gradient(0deg, #302318df, #30231864 43%, transparent 75%)'}} />
                     <img
                       src={`${art}snake-${stage.dominantFruit}.webp`}
                       alt=""
@@ -402,7 +423,7 @@ export function ShareCardExporter({
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px] text-muted">
                     <span className="inline-flex items-center gap-1">
                       <span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: dominantMeta.moltColor }} />
-                      {dominantMeta.name} · {totalFruits} 颗果子
+                      {totalFruits ? dominantMeta.moltLabel : '暂时留白'} · {totalFruits} 颗苹果
                     </span>
                     <span>{dateRange}</span>
                   </div>
@@ -412,16 +433,18 @@ export function ShareCardExporter({
                       {entries.length === 0 ? (
                         <p className="text-xs text-muted">本阶段暂无记录</p>
                       ) : (
-                        entries.slice(0, 8).map((entry) => (
+                        entries.map((entry) => (
                           <div key={entry.id} className="rounded-lg bg-surface/75 px-3 py-2">
                             <div className="flex items-center justify-between text-[10px] text-muted">
                               <span>{formatLocalDateTime(entry.createdAt)}</span>
                               <span className="inline-flex items-center gap-1 text-ink">
-                                <FruitIcon fruitType={entry.fruitType} className="h-3.5 w-3.5" />
-                                {FRUIT_META[entry.fruitType].name}
+                                {entry.needsFruitReview ? '果实待确认' : <>
+                                  <FruitIcon fruitType={entry.fruitType} className="h-3.5 w-3.5" />
+                                  {FRUIT_META[entry.fruitType].name}
+                                </>}
                               </span>
                             </div>
-                            <p className="mt-1 text-xs leading-relaxed text-ink">{entry.cleanedText}</p>
+                            <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-ink [overflow-wrap:anywhere]">{entry.cleanedText}</p>
                             {entry.reply && (
                               <p className="font-storybook mt-1 text-[11px] text-[#6C5846]">
                                 小蛇：{entry.reply}
@@ -433,7 +456,7 @@ export function ShareCardExporter({
                     </div>
                   ) : (
                     <div className="mt-3 rounded-2xl border border-soft bg-surface/65 p-3.5">
-                      <p className="text-[11px] text-muted">本阶段收集到的情绪果子</p>
+                      <p className="text-[11px] text-muted">这一阶段的情绪苹果</p>
                       <div className="mt-2 flex flex-wrap gap-2">
                         {activeFruitTypes.map((f) => (
                           <span
@@ -520,8 +543,8 @@ export function ShareCardExporter({
                           <span>{dominantMeta.moltColor}</span>
                         </div>
                         <div>
-                          <p className="font-storybook text-lg font-semibold">{dominantMeta.name}</p>
-                          <p className="text-xs opacity-90">{dominantMeta.mood}</p>
+                          <p className="font-storybook text-lg font-semibold">{totalFruits ? dominantMeta.moltLabel : '暂时留白'}</p>
+                          <p className="text-xs opacity-90">{totalFruits ? dominantMeta.mood : ''}</p>
                         </div>
                       </div>
                       {caption.trim() && (
@@ -558,7 +581,7 @@ export function ShareCardExporter({
 
         {/* Footer Action Bar */}
         <div className="flex items-center justify-between gap-2 border-t border-soft bg-surface/95 px-5 py-3">
-          <div className="text-[11px] text-[#2A4D50]" role="status">
+          <div className="min-w-0 text-[11px] text-[#2A4D50]" role="status">
             {notice || (isLocked
               ? '可先预览版式，解锁后导出 PNG'
               : currentQr?.dataUrl
@@ -570,7 +593,7 @@ export function ShareCardExporter({
               type="button"
               disabled={exporting || !currentQr?.dataUrl}
               onClick={() => void handleExportPng()}
-              className="rounded-2xl border border-soft bg-warm px-4 py-2 text-xs font-medium text-ink hover:opacity-90 disabled:opacity-50"
+              className="shrink-0 rounded-2xl border border-soft bg-warm px-4 py-2 text-xs font-medium text-ink hover:opacity-90 disabled:opacity-50"
             >
               {exporting ? '正在导出 PNG…' : '导出高清 PNG'}
             </button>
@@ -578,7 +601,7 @@ export function ShareCardExporter({
             <button
               type="button"
               onClick={() => onOpenPaywall(stage)}
-              className="rounded-2xl border border-soft bg-warm px-4 py-2 text-xs font-medium text-ink hover:opacity-90"
+              className="shrink-0 rounded-2xl border border-soft bg-warm px-4 py-2 text-xs font-medium text-ink hover:opacity-90"
             >
               前往支付页（¥9.90）
             </button>

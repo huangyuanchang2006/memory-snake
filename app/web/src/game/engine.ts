@@ -1,3 +1,4 @@
+import { FRUIT_META } from './palettes';
 import type { EmotionFruitType } from '../types/domain';
 import { LEVELS, TOTAL_LEVELS } from './levels';
 export { getGateStep, LEVELS, TOTAL_LEVELS, type LevelDefinition } from './levels';
@@ -87,10 +88,10 @@ export const EMOTION_FRUITS: EmotionFruitType[] = [
 ];
 
 export const ARCADE_FRUIT_STYLE: Record<EmotionFruitType, { fill: string; leaf: string; label: string }> = {
-  happy_apple: { fill: '#D95847', leaf: '#F6E7B8', label: '红苹果' },
-  calm_dew: { fill: '#4F9A8F', leaf: '#E3F4EF', label: '青露果' },
-  evening_wind: { fill: '#5E7FA8', leaf: '#E7EEF7', label: '晚风果' },
-  amber_pinecone: { fill: '#D18A3B', leaf: '#FAF0D9', label: '琥珀松果' },
+  happy_apple: { fill: FRUIT_META.happy_apple.fruitColor, leaf: '#F6E7B8', label: FRUIT_META.happy_apple.name },
+  calm_dew: { fill: FRUIT_META.calm_dew.fruitColor, leaf: '#E3F4EF', label: FRUIT_META.calm_dew.name },
+  evening_wind: { fill: FRUIT_META.evening_wind.fruitColor, leaf: '#E7EEF7', label: FRUIT_META.evening_wind.name },
+  amber_pinecone: { fill: FRUIT_META.amber_pinecone.fruitColor, leaf: '#FAF0D9', label: FRUIT_META.amber_pinecone.name },
 };
 
 export const PACE_OPTIONS: Record<SpeedMultiplier, { label: string; zhLabel: string; lowercase: string }> = {

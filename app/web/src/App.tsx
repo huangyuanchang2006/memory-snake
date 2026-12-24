@@ -1,3 +1,5 @@
+import { companionLook } from './lib/companionLook';
+import { eventId } from './lib/eventId';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import type { DlcSceneId, EmotionFruitType, HealthResponse, MoltStage, SceneId } from './types/domain';
@@ -57,6 +59,14 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
   const [isRecording, setIsRecording] = useState(false);
   const [latestReply, setLatestReply] = useState<ActiveReplyState | null>(null);
   const pendingBreathworkReply = useRef<ActiveReplyState | null>(null);
+  const journalId = store.stages[0].id;
+  const lastJournal = useRef(journalId);
+  useEffect(() => {
+    if (lastJournal.current === journalId) return;
+    lastJournal.current = journalId;
+    pendingBreathworkReply.current = null;
+    setBreathworkOpen(false);
+  }, [journalId]);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [isPaymentResultRoute, setIsPaymentResultRoute] = useState(() =>
     typeof window !== 'undefined' && window.location.pathname.endsWith('/payment/result'),
@@ -119,12 +129,14 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
     [store],
   );
 
+  const submissionPending = useRef(false);
   const handleSubmitThought = useCallback(
     async ({ text, source }: { text: string; source: 'voice' | 'text' }) => {
       const trimmed = text.trim();
-      if (!trimmed) return false;
+      if (!trimmed || submissionPending.current) return false;
       if (source === 'voice' && !store.isCurrentJournal()) return false;
       setErrorBanner(null);
+      submissionPending.current = true;
       setIsResponding(true);
       try {
         const res = demo
@@ -159,6 +171,7 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
 
         const created = await store.recordEntry({
           source,
+          submissionId: eventId(),
           rawText: trimmed,
           cleanedText: res.cleanedText || trimmed,
           fruitType: res.fruitType,
@@ -171,6 +184,7 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
         }
         setLatestReply({
           entryId: created.id,
+          appleGrew: created.appleGrew,
           fruitType: created.fruitType,
           reply: created.reply,
           isCrisis: false,
@@ -181,6 +195,7 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
         setErrorBanner(err instanceof Error ? err.message : '暂时联系不上小蛇，请稍后再试。');
         return false;
       } finally {
+        submissionPending.current = false;
         setIsResponding(false);
       }
     },
@@ -188,8 +203,8 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
   );
 
   const handleChangeReplyFruit = useCallback(
-    (entryId: string, fruitType: EmotionFruitType) => {
-      store.updateEntryFruit(entryId, fruitType);
+    async (entryId: string, fruitType: EmotionFruitType) => {
+      if (!await store.updateEntryFruit(entryId, fruitType)) return;
       setLatestReply((prev) => (prev && prev.entryId === entryId ? { ...prev, fruitType } : prev));
     },
     [store],
@@ -323,7 +338,7 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
                 <span className="min-w-0 truncate text-[10.5px] text-[#8C7A68]">· {store.snakeName}</span>
               )}
             </div>
-            <p className="truncate text-[9.5px] text-[#7D6C5D]">
+            <p className="text-[9px] leading-snug min-[390px]:text-[9.5px] text-[#7D6C5D]">
               喂它一颗今日情绪，蜕下一段温柔时光
             </p>
           </div>
@@ -365,8 +380,8 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
                   当前引擎：
                   {demo ? '本机合成体验' : health
                     ? health.aiMode === 'siliconflow'
-                      ? 'SiliconFlow 云端直连'
-                      : '本地温和回退（无 Key）'
+                      ? '云端模型 · 不可用时回退'
+                      : '规则回应 · 浏览器语音'
                     : '连接状态待确认'}
                 </p>
                 <div className="mt-1.5 flex flex-col gap-1">
@@ -480,21 +495,23 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
         </div>
 
         <footer className="shrink-0 pb-0.5 text-center text-[10px] text-muted">
-          非医疗情绪记录与陪伴 · 数据仅存本机 · 纪念册内永久免费导出
+          日记存本机，可免费导出 · 文字发往服务端，语音可能在线转写
         </footer>
       </div>
 
       {breathworkOpen && !latestReply?.isCrisis && (
         <Suspense fallback={null}>
-          <BreathworkModal
+          <BreathworkModal key={journalId}
             greenhouseUnlocked={greenhouseUnlocked}
             snakeName={store.snakeName}
-            activeSnakeFruit={store.activeSnakeFruit}
+            activeSnakeFruit={companionLook.restPalette}
             silentMode={store.silentMode}
-            onRecordCalmEntry={async (payload) => {
+            onPracticeEnd={store.completePractice}
+            onRecordCalmEntry={async (payload, practiceId) => {
               const created = await store.recordEntry({
                 source: 'text',
                 ...payload,
+                practiceId,
                 reply: store.silentMode ? '' : payload.reply,
               });
               if (!created) return false;

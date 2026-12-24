@@ -370,7 +370,7 @@ function ActiveRecordDock({
         fatal: true,
         title: '当前浏览器不支持原生语音识别',
         detail:
-          '在 app/server/.env 配置 SiliconFlow AI_API_KEY 并重启后可启用跨浏览器录音转写；此刻可直接在下方输入文字。',
+          '可以用输入法听写，或直接在下方写一句。',
       });
       return;
     }
@@ -505,7 +505,7 @@ function ActiveRecordDock({
           showVoiceFailure({
             fatal: true,
             title: '语音转写连接失败',
-            detail: '请检查本地后端服务是否运行，此刻可以直接在下方输入文字。',
+            detail: '可以重试语音，或在下方写一句。',
           });
         }
       };
@@ -514,7 +514,7 @@ function ActiveRecordDock({
       recorder.start(250);
       startVolumeMeter(stream, session);
       startElapsedTimer(session);
-      setStatusMessage('正在录音（SenseVoiceSmall 国内直连），说完点击「说完发送」…');
+      setStatusMessage('正在录音（发送后云端转写），说完点击「说完发送」…');
       setVoiceState('recording_cloud');
     } catch {
       if (signal.aborted) return;
@@ -707,6 +707,7 @@ function ActiveRecordDock({
               value={textDraft}
               onChange={(e) => changeDraft(e.target.value)}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
                   void handleSubmitText();
@@ -721,7 +722,7 @@ function ActiveRecordDock({
             <div className="mt-2 flex items-center justify-between gap-2">
               <span className="text-[11px] text-muted">
                 {silentMode ? (
-                  '纯静默模式：只收果子不出文字回应'
+                  '纯静默模式下保存记录，隐藏文字回应'
                 ) : (
                   <>
                     <span className="hidden sm:inline">Enter 发送 · Shift+Enter 换行</span>

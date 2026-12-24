@@ -1,7 +1,7 @@
 import type { DlcSceneId, SceneId } from '../types/domain';
 
 export const SCENE_META = {
-  attic: { id: 'attic', name: '室内半地穴弧顶 Loft 洞屋场景', shortLabel: '洞屋' },
+  attic: { id: 'attic', name: '山坡洞屋室内', shortLabel: '洞屋' },
   yard: { id: 'yard', name: '室外山丘苹果树小院场景', shortLabel: '小院' },
   greenhouse: {
     id: 'greenhouse',
@@ -11,8 +11,8 @@ export const SCENE_META = {
     priceYuan: '9.90',
     artPath: 'art/bg-greenhouse-rain.webp',
     highlights: [
-      '室内花盆 · 种夜光蕨、雨露兰和月见草。每次采收双倍露叶，稀有概率从 6% 升至 12%。',
-      '温室限定货架 · 可用露叶兑换雨夜桂花糕、琉璃风铃和微光苔藓生态瓶。',
+      '室内花盆 · 种夜光蕨、雨露兰和月见草。每次采收双倍鳞光，稀有植物概率为 12%。',
+      '温室限定货架 · 可用鳞光兑换雨夜桂花糕、琉璃风铃和微光苔藓生态瓶。',
       '雨声与风灯 · 自由切换两档暖光，常驻玻璃落雨声，也可在呼吸练习中开启伴雨声。',
       '雨夜花房画框 · 为分享卡加上雨夜玻璃底纹与暖金边。默认羊皮纸轻分享卡永久免费。',
     ],
