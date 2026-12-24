@@ -124,7 +124,7 @@ try {
     const before = await storage();
     await click(p, /体验工具/);
     await p.getByRole('menuitem', { name: /载入 7 天/ }).click();
-    await click(p, /走近下沉壁龛/);
+    await click(p, /复古街机玩 Nokia/);
     await click(p, '开启音效');
     await button(p, '关闭音效').waitFor();
     await click(p, '离开机台');
@@ -232,7 +232,7 @@ try {
     await button(p, /果实待确认/).waitFor();
     await capture(p, 'legacy');
     await click(p, /果实待确认/);
-    await click(p, /红苹果/);
+    await click(p, /富士苹果/);
     await p.waitForFunction(k => JSON.parse(localStorage.getItem(k)).entries[0].fruitType === 'happy_apple', key);
     await p.reload();
     await album(p);
@@ -287,14 +287,36 @@ try {
     const { entries, garden, shop } = await saved(p);
     assert.deepEqual(entries, [entry]);
     assert.equal(garden.totalHarvested, 1);
-    assert(garden.dewLeaves > seed.garden.dewLeaves);
+    assert.equal(garden.dewLeaves, seed.garden.dewLeaves + 1);
     assert.equal(shop.consumables.baked_apple_chips, 1);
     return { harvested: 1, snacksLeft: 1, journalUnchanged: true };
+  });
+  await scenario('practice-clear-other-tab', async (page, _api, open) => {
+    const other = await open();
+    await click(page, /打开极简呼吸/);
+    await click(page, '1 分钟');
+    await page.waitForTimeout(5300);
+    await click(page, '暂停');
+    await click(page, '到这里就好');
+    await page.getByText(/屋顶的树上熟了/).waitFor();
+    const before = await saved(page);
+    assert.equal(before.garden.appleTree.apples.length, 6);
+    assert.deepEqual(before.entries, [entry]);
+    await clear(other);
+    await page.locator('dialog').waitFor({ state: 'detached' });
+    await page.reload();
+    const after = await saved(page);
+    assert.equal(after.entries.length, 0);
+    assert.equal(after.garden.appleTree.apples.length, 6);
+    assert.equal(after.garden.appleTree.practices.length, 0);
+    assert.deepEqual(after.clearedScrollOrders, [{stageId:stage.id,orderNo:stage.unlockedOrderNo}]);
+    assert.equal(after.stages[0].premiumScrollUnlocked,false);
+    return {before:6, after:6, journalCleared:true};
   });
   await scenario('first-visit', async (p, api, open) => {
     const b = await open();
     await Promise.all([p, b].map(async page => {
-      await click(page, '晚点再说');
+      await click(page, '跳过起名，说一句');
       await page.locator('textarea').fill(page === b ? '合成初次乙' : '合成初次甲');
     }));
     let release;

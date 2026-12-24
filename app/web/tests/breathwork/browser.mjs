@@ -143,8 +143,8 @@ try {
   await click('暂停');
   await click('到这里就好');
   assert.equal((await saved()).length, 0);
-  await button('记一颗青露果').evaluate(el => { el.click(); el.click(); });
-  await visible('已记下一颗青露果');
+  await button('把这次练习存入日记').evaluate(el => { el.click(); el.click(); });
+  await visible('已存入日记');
   await picture('saved');
   await click('回去');
   const entries = await saved();

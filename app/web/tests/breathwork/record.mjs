@@ -77,7 +77,7 @@ async function capture(name) {
     if (practice) {
       await click('1 分钟');
       const started = performance.now();
-      await page.getByRole('button', { name: '记一颗青露果' }).waitFor({ timeout: 68000 });
+      await page.getByRole('button', { name: '把这次练习存入日记' }).waitFor({ timeout: 68000 });
       const duration = performance.now() - started;
       assert(duration > 59400 && duration < 62000);
       console.log('real practice ms', Math.round(duration));

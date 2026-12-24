@@ -178,7 +178,7 @@ async function scenario(name, options, run) {
     await page.goto(base.href);
     const engine = page.getByRole('button', { name: /体验工具/ });
     await engine.click();
-    await page.getByText(options.aiMode === 'siliconflow' ? /SiliconFlow 云端直连/ : /本地温和回退/).waitFor({ state: 'visible' });
+    await page.getByText(options.aiMode === 'siliconflow' ? /云端模型 · 不可用时回退/ : /规则回应 · 浏览器语音/).waitFor({ state: 'visible' });
     await engine.click();
     await run({ page, context, start, write, finish, cancel, text, find, count, state, waitUpload, release, assertEmpty, assertSaved, screenshot });
     assert.deepEqual(errors, []);
