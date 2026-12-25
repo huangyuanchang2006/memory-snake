@@ -10,7 +10,7 @@ import {
   exportEntriesToMarkdown,
   formatLocalDateTime,
 } from '../lib/export';
-import { FruitIcon } from './SnakeIllustration';
+import { FruitIcon } from './EmotionApple';
 import type { ExporterTab } from './ShareCardExporter';
 
 interface KeepsakeAlbumProps {

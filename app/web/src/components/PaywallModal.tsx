@@ -5,7 +5,7 @@ import { FRUIT_META } from '../game/palettes';
 import { createAlipayOrder } from '../lib/api';
 import { summarizeStageKeepsake } from '../lib/share';
 import type { ExporterTab } from './ShareCardExporter';
-import { FruitIcon } from './SnakeIllustration';
+import { FruitIcon } from './EmotionApple';
 
 const art = `${import.meta.env.BASE_URL}art/`;
 

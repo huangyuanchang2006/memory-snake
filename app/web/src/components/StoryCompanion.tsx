@@ -2,7 +2,7 @@ import { companionLook } from '../lib/companionLook';
 import { useEffect, useState } from 'react';
 import type { SnakeMotionPhase } from '../lib/petMotion';
 import type { EmotionFruitType } from '../types/domain';
-import { FruitIcon } from './SnakeIllustration';
+import { FruitIcon } from './EmotionApple';
 import { FRUIT_META } from '../game/palettes';
 
 export const { room } = companionLook;
@@ -26,6 +26,10 @@ export function roomArea(key:'door'|'bed'|'book'|'snack'|'arcade') {
   const [left,top,width,height] = rooms[room][key].map(n => n+'%');
   return {left,top,width,height};
 }
+export function homeSpot(spot: RestSpot) {
+  const [x, y, width] = rooms[room][spot];
+  return { x, y, width, sleep: spot === 'loft' };
+}
 export function homeDecor(item:string) {
   const [x,y]=rooms[room][item==='warm_lantern'?'warm_lantern':'terracotta_succulent'];
   return {left:x+'%',top:y+'%'};
@@ -41,13 +45,13 @@ interface Props {
   still: boolean;
   name: string;
   onTap: () => void;
-  spot?: RestSpot;
+  spot?: { x: number; y: number; width: number; sleep?: boolean };
   fruit?: EmotionFruitType;
   molt?: EmotionFruitType;
 }
 export function StoryCompanion({phase, still, name, onTap, spot, fruit, molt}:Props) {
   const [blink,setBlink] = useState(false);
-  const sleep=spot==='loft' && phase==='idle';
+  const sleep=spot?.sleep && phase==='idle';
   const idle=!sleep && phase==='idle' && !still;
   useEffect(()=>{
     if(!idle){setBlink(false); return}
@@ -61,10 +65,9 @@ export function StoryCompanion({phase, still, name, onTap, spot, fruit, molt}:Pr
   const frame=sleep?8:idle && blink?1:frames[phase];
   const sheet = `url(${import.meta.env.BASE_URL}art/pet/${skin}.webp)`;
   const position = `0 ${frame * 12.5}%`;
-  const [x,y,size]=rooms[room][spot ?? 'rug'];
   return <button type="button" data-pose={sleep?'sleep':phase} data-skin={skin}
     aria-label={`轻唤${name || '小蛇'}`} onClick={onTap}
-    style={spot?{left:x+'%',top:y+'%',width:size+'%',transform:'translate(-50%, -89%)'}:undefined}
+    style={spot?{left:spot.x+'%',top:spot.y+'%',width:spot.width+'%',transform:'translate(-50%, -89%)'}:undefined}
     className={`pointer-events-auto z-20 block min-h-11 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-100 ${spot?'absolute':'relative w-[98px] sm:w-[122px]'}`}>
     {molt && <span aria-hidden className="pointer-events-none absolute inset-x-2 bottom-[4%] h-1/3 rounded-full opacity-60 blur-md"
       style={{backgroundColor:FRUIT_META[molt].moltColor}}/>}

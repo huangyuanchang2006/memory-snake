@@ -103,33 +103,3 @@ body {
   .glass-rain path { animation: none; opacity: .4; }
   .lamp-shade { transition: none; }
 }
-
-.pet svg g, .pet-shadow { transform-box: fill-box; transform-origin: center; }
-.pet .pet-head { transform-origin: 48% 90%; }
-.pet .pet-tail { transform-origin: right bottom; }
-.pet .pet-body { transform-origin: center bottom; }
-.pet[data-phase=listening] .pet-head { transform: rotate(-6deg); }
-.pet[data-phase=notice] .pet-head { transform: translateY(-3px) rotate(-8deg); }
-.pet[data-phase=feed_lean] .pet-head { transform: translate(4px,3px) rotate(6deg); }
-.pet[data-phase=listening] .pet-gaze, .pet[data-phase=notice] .pet-gaze { transform: translateX(-2px); }
-
-@media (prefers-reduced-motion: no-preference) {
-  .pet[data-still=false] .pet-head { transition: transform .26s ease-in-out; }
-  .pet[data-still=false] .pet-eyes { animation: pet-blink 5.3s infinite; }
-  .pet[data-still=false][data-phase=listening] .pet-eyes { animation-duration: 6.4s; }
-  .pet[data-still=false]:is([data-phase=idle],[data-phase=molting]) .pet-body { animation: pet-breathe 3.7s ease-in-out infinite; }
-  .pet[data-still=false][data-phase=idle] .pet-tail { animation: pet-sway 4.2s ease-in-out infinite alternate; }
-  .pet[data-still=false][data-phase=walking] .pet-body { animation: pet-glide .45s ease-in-out infinite alternate; }
-  .pet[data-still=false][data-phase=walking] .pet-shadow { animation: pet-glide .45s ease-in-out infinite alternate-reverse; }
-  .pet[data-still=false]:is([data-phase=walking],[data-phase=feed_happy]) .pet-tail { animation: pet-sway .28s ease-in-out infinite alternate; }
-  .pet[data-still=false][data-phase=reply_nod] .pet-head { animation: pet-nod .59s ease-in-out 2; }
-  .pet[data-still=false][data-phase=feed_chew] .pet-head { animation: pet-nod .28s ease-in-out infinite; }
-  .pet[data-still=false][data-phase=feed_chew] .pet-mouth { animation: pet-breathe .22s infinite alternate; }
-  .pet[data-still=false][data-phase=settling] .pet-body { animation: pet-settle .36s ease-out; }
-}
-@keyframes pet-blink { 0%, 89%, 95%, 100% { transform: scaleY(1); } 92% { transform: scaleY(.1); } }
-@keyframes pet-breathe { 50% { transform: scale(1.02,1.06); } }
-@keyframes pet-sway { to { transform: rotate(10deg); } }
-@keyframes pet-glide { to { transform: scale(1.08,.96) skewX(-5deg); } }
-@keyframes pet-nod { 50% { transform: translateY(2px) rotate(8deg); } }
-@keyframes pet-settle { from { transform: scale(1.08,.94); } 65% { transform: scale(.99,1.03); } }

@@ -12,7 +12,7 @@ import { SCENE_META } from '../lib/scenes';
 import { rainAudio } from '../lib/rainAudio';
 import { canAdjustLamp, previewHints } from '../lib/greenhousePreview';
 import { AppleCanopy } from './AppleCanopy';
-import { StoryCompanion, homeDecor, room, roomArea } from './StoryCompanion';
+import { StoryCompanion, homeDecor, homeSpot, room, roomArea } from './StoryCompanion';
 import { GreenhouseBackdrop } from './GreenhouseBackdrop';
 import { FRUIT_ORDER, MOLT_THRESHOLD } from '../lib/molt';
 import {
@@ -29,7 +29,7 @@ import { useYardWalk } from './useYardWalk';
 import type { YardSpotId } from '../lib/yardPath';
 import type { ExporterTab } from './ShareCardExporter';
 import { DewLeafIcon, GardenCropArt, ShopItemArt, playHarvestChime } from './GardenArt';
-import { FruitIcon, SnakeCharacter, type SnakePosture } from './SnakeIllustration';
+import { FruitIcon } from './EmotionApple';
 
 export interface ActiveReplyState {
   entryId: string;
@@ -127,9 +127,9 @@ function GreenhouseIcon() {
 }
 
 const greenhouseSpots = {
-  rug: { label: '地毯', hotspot: 'bottom-[15%] left-[29%] h-[15%] w-[43%]', anchor: 'bottom-[18%] left-[50%]' },
-  chair: { label: '藤椅', hotspot: 'top-[52%] left-[15%] h-[19%] w-[22%]', anchor: 'bottom-[34%] left-[27%]' },
-  shelf: { label: '花架', hotspot: 'top-[56%] left-[56%] h-[12%] w-[36%]', anchor: 'bottom-[39%] left-[70%]' },
+  rug: { label: '地毯', hotspot: 'bottom-[15%] left-[29%] h-[15%] w-[43%]', anchor: { x: 50, y: 79, width: 39 } },
+  chair: { label: '藤椅', hotspot: 'top-[52%] left-[15%] h-[19%] w-[22%]', anchor: { x: 29.5, y: 65.6, width: 23, sleep: true } },
+  shelf: { label: '花架', hotspot: 'top-[56%] left-[56%] h-[12%] w-[36%]', anchor: { x: 71, y: 60.8, width: 21 } },
 };
 
 function ClothBookIcon() {
@@ -268,9 +268,6 @@ export function WorldStage({
     isWalking: walk.phase === 'walking', isSettling: walk.phase === 'settling',
     hasMoltNotice: !!latestMoltNotice, activeChain: chain?.kind ?? 'none', chainStepIndex: chain?.step ?? 0,
   });
-  const characterMotion = {
-    motionPhase: pet.phase, reducedMotion: !pet.allowDecorativeMotion, bubbleText: pet.bubbleText,
-  };
   const pendingPicks = useRef(new Set<string>());
   const activeScene = useRef(scene);
   const canFeed = useRef(false);
@@ -337,13 +334,14 @@ export function WorldStage({
 
   const displayedFruit = latestEntry?.fruitType ?? latestReply?.fruitType ?? activeSnakeFruit;
 
-  const posture: SnakePosture = latestMoltNotice
-    ? 'molting'
-    : isRecording || isResponding || isComposing
-      ? 'listening'
-      : latestReply
-        ? 'catching'
-        : 'idle';
+  const companion = {
+    phase: pet.phase,
+    still: !pet.allowDecorativeMotion,
+    name: snakeName,
+    fruit: showReply ? displayedFruit : undefined,
+    molt: activeStageIndex > 1 ? activeSnakeFruit : undefined,
+  };
+  const canRest = !blocked && !latestReply && !latestMoltNotice;
 
   const yardDurables = SHOP_ITEMS.filter(
     (item) => item.anchor?.scene === 'yard' && placedDurables.includes(item.id),
@@ -420,10 +418,10 @@ export function WorldStage({
   };
 
   const dockExpanded = isComposing || isRecording;
-  const isSnakeOnLoft = scene === 'attic' && loftSpot === 'loft' && posture === 'idle';
-  const isSnakeOnTerrace = scene === 'attic' && loftSpot === 'terrace' && posture === 'idle';
+  const isSnakeOnLoft = scene === 'attic' && loftSpot === 'loft' && canRest;
+  const isSnakeOnTerrace = scene === 'attic' && loftSpot === 'terrace' && canRest;
   const isWarmDuskMood = scene !== 'yard' && (isRecording || isResponding || Boolean(latestReply));
-  const activeGreenhouseSpot = posture === 'idle' && !isScenePreview ? greenhouseSpot : 'rug';
+  const activeGreenhouseSpot = canRest && !isScenePreview ? greenhouseSpot : 'rug';
 
   return (
     <div className="flex w-full flex-col gap-2.5">
@@ -462,13 +460,14 @@ export function WorldStage({
                 className="paper-tag-btn absolute bg-elevated/95 bottom-[4%] right-2 z-20 min-h-9 px-2 text-xs">
                 {dim ? '柔暗夜灯' : '明亮暖灯'}
               </button>
+              {/* Keep the pots tappable above the transparent edges of the resting sprite. */}
               {GREENHOUSE_SLOT_ANCHORS.map(anchor => {
                 const slot = garden.slots.find(s => s.slotId === anchor.id);
                 if (!slot) return null;
                 const stage = getSlotGrowthStage(slot, gardenNowMs);
                 const name = GARDEN_CROPS[slot.cropType][slot.rarity === 'rare' ? 'rareName' : 'name'];
                 return <button key={anchor.id} aria-label={`${name} · ${stage === 'ripe' ? '可采收' : '生长中'}`}
-                  className="absolute z-[15] min-w-7 -translate-x-1/2 -translate-y-full rounded focus-visible:ring-2 focus-visible:ring-amber-100"
+                  className="absolute z-[21] min-w-7 -translate-x-1/2 -translate-y-full rounded focus-visible:ring-2 focus-visible:ring-amber-100"
                   style={{ left: `${anchor.xPct}%`, top: `${anchor.yPct}%`, width: `${anchor.sizePct}%` }}
                   onClick={() => {
                     if (isScenePreview || !greenhouseUnlocked) return showHint(previewHints.pot, anchor.xPct, anchor.yPct - 12);
@@ -600,8 +599,7 @@ export function WorldStage({
                 <div className="pointer-events-none absolute z-20 -translate-x-1/2 origin-bottom transition-opacity duration-150 motion-reduce:transition-none"
                   style={{left: walk.position.xPct+'%', bottom: (walk.position.bottomPct-1)+'%',
                     opacity: walk.phase === 'walking' ? 0 : 1, scale: String(walk.position.scale)}}>
-                  <StoryCompanion phase={pet.phase} still={!pet.allowDecorativeMotion} name={snakeName}
-                    fruit={showReply ? displayedFruit : undefined} molt={activeStageIndex > 1 ? activeSnakeFruit : undefined}
+                  <StoryCompanion {...companion}
                     onTap={()=>{ if(!dragPanRef.current.moved) onTapSnake(); }}/>
                 </div>
               </div>
@@ -808,9 +806,8 @@ export function WorldStage({
               <button type="button" style={roomArea('arcade')} onClick={onOpenArcade}
                 className="absolute z-10 rounded-2xl focus-visible:ring-2 focus-visible:ring-focus"
                 aria-label="走近下沉壁龛里的复古街机玩 Nokia 6230 贪吃蛇" />
-              <StoryCompanion phase={pet.phase} still={!pet.allowDecorativeMotion} name={snakeName}
-                spot={isSnakeOnLoft?'loft':isSnakeOnTerrace?'terrace':'rug'}
-                fruit={showReply ? displayedFruit : undefined} molt={activeStageIndex > 1 ? activeSnakeFruit : undefined}
+              <StoryCompanion {...companion}
+                spot={homeSpot(isSnakeOnLoft?'loft':isSnakeOnTerrace?'terrace':'rug')}
                 onTap={()=>{setLoftSpot('rug');onTapSnake();}}/>
             </>
           )}
@@ -839,51 +836,12 @@ export function WorldStage({
           })}
 
           {scene === 'greenhouse' && (
-            <div className={`pointer-events-none absolute z-20 flex w-full -translate-x-1/2 justify-center transition-[left,bottom] duration-300 ease-out ${greenhouseSpots[activeGreenhouseSpot].anchor}`}>
-              <div className="relative flex w-full justify-center">
-                {/* Hand-painted transparent emotion fruit resting naturally beside the coil */}
-                <AnimatePresence>
-                  {latestReply && !latestReply.isCrisis && (
-                    <motion.div
-                      key={`drop-${latestReply.entryId}-${displayedFruit}`}
-                      initial={pet.allowDecorativeMotion ? { y: -22, opacity: 0, scale: 0.72 } : false}
-                      animate={{ y: 0, opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 0.8 }}
-                      transition={{ type: 'spring', stiffness: 260, damping: 20 }}
-                      className="pointer-events-none absolute bottom-[6%] left-[60%] z-30 h-9 w-9 sm:h-10 sm:w-10"
-                      aria-hidden="true"
-                    >
-                      <div
-                        className="absolute bottom-[4%] left-1/2 h-[22%] w-[72%] -translate-x-1/2 rounded-full mix-blend-multiply"
-                        style={{
-                          background:
-                            'radial-gradient(ellipse at center, rgba(110, 93, 79, 0.15) 0%, transparent 74%)',
-                        }}
-                      />
-                      <FruitIcon fruitType={displayedFruit} className="relative z-10 h-full w-full" />
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-
-                <div className="flex w-full justify-center [&>button]:pointer-events-auto">
-                  <SnakeCharacter
-                    fruitType={activeSnakeFruit}
-                    posture={posture} {...characterMotion}
-                    name={snakeName}
-                    sizeClassName={
-                      activeGreenhouseSpot !== 'rug'
-                        ? 'w-[17%] min-w-[48px] max-w-[68px]'
-                        : 'w-[32%] min-w-[82px] max-w-[144px]'
-                    }
-                    onClick={() => {
-                      setGreenhouseSpot('rug');
-                      if (isScenePreview) showHint(previewHints.rug, 50, 73);
-                      else onTapSnake();
-                    }}
-                  />
-                </div>
-              </div>
-            </div>
+            <StoryCompanion {...companion} spot={greenhouseSpots[activeGreenhouseSpot].anchor}
+              onTap={() => {
+                setGreenhouseSpot('rug');
+                if (isScenePreview) showHint(previewHints.rug, 50, 66);
+                else onTapSnake();
+              }} />
           )}
 
           {/* Show transient listening/responding cue ONLY during active listening — zero idle pill clutter */}

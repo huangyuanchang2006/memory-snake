@@ -7,7 +7,7 @@ import type { JournalEntry, MoltStage } from '../types/domain';
 import { FRUIT_META } from '../game/palettes';
 import { formatLocalDateTime } from '../lib/export';
 import { resolveSharePublicUrl, summarizeStageKeepsake } from '../lib/share';
-import { FruitIcon } from './SnakeIllustration';
+import { FruitIcon } from './EmotionApple';
 
 export type ExporterTab = 'free_card' | 'premium_scroll' | 'postcards';
 type ScrollVariant = 'private' | 'deprivatized';
