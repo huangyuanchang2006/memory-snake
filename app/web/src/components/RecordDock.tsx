@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import { useStoryMotion } from './useStoryMotion';
 import { requestAudioTranscription } from '../lib/api';
 import { SpeechTranscript, appendDictation } from '../lib/speechTranscript';
 import {
@@ -86,7 +87,7 @@ export function RecordDock({ isScenePreview, onReturn, onUnlock, journalId, ...p
   const [dictated, setDictated] = useState(false);
   if (isScenePreview) return (
     <aside className="parchment-note flex flex-wrap items-center justify-between gap-2 p-3 text-xs">
-      <p>这里是温室橱窗，回到小蛇身边就能继续倾诉。</p>
+      <p>温室预览</p>
       <button className="paper-tag-btn min-h-9 px-3" onClick={onReturn}>返回继续记录</button>
       <button className="paper-tag-btn min-h-9 px-3" onClick={onUnlock}>¥9.90 · 解锁温室</button>
     </aside>
@@ -375,7 +376,7 @@ function ActiveRecordDock({
         session.finishRequested = true;
         stopElapsedTimer();
         setVoiceState('transcribing');
-        setStatusMessage('转写完成后，你可以先改字或继续说。');
+        setStatusMessage('转写后可编辑');
         try {
           recorder.stop();
         } catch {
@@ -400,7 +401,7 @@ function ActiveRecordDock({
       }
       // Some engines supply only a final result after stop(). Bound that wait.
       setVoiceState('transcribing');
-      setStatusMessage('正在等浏览器返回最后一句。');
+      setStatusMessage('正在识别最后一句…');
       flushTimer.current = window.setTimeout(() => reviewTake(session, session.transcript.text), 1800);
       try { rec.stop(); } catch { reviewTake(session, session.transcript.text); }
     }
@@ -643,6 +644,7 @@ function ActiveRecordDock({
     await submitThought(trimmed, dictated ? 'voice' : 'text');
   };
 
+  const { panelTransition } = useStoryMotion(silentMode);
   const showTextSheet = isVoiceActive || composerOpen || voiceState === 'fallback_help';
   const listening = voiceState === 'recording_cloud' || voiceState === 'listening_browser';
   const shownText = isVoiceActive ? appendDictation(textDraft, liveTranscript) : textDraft;
@@ -658,12 +660,13 @@ function ActiveRecordDock({
       <AnimatePresence>
         {showTextSheet && (
           <motion.div
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 8 }}
-            transition={{ duration: 0.18 }}
-            className="parchment-note mb-2.5 p-3.5"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0, pointerEvents: 'none' }}
+            transition={panelTransition}
+            className="flow-root overflow-clip"
           >
+          <div className="parchment-note mb-2.5 p-3.5">
             {voiceState === 'fallback_help' && diagnosis && (
               <div className="mb-2.5 rounded-2xl border border-[#B98B5B]/60 bg-surface px-3 py-2">
                 <div className="flex items-center justify-between gap-2">
@@ -699,9 +702,9 @@ function ActiveRecordDock({
                 <div role="status" className="flex items-center gap-2 text-xs font-medium text-ink">
                   <span className="h-2 w-2 rounded-full bg-[#B9604D]" aria-hidden
                     style={{opacity: voiceState === 'recording_cloud' ? 0.55 + volumeLevel * 0.45 : 1}} />
-                  <span>{voiceState === 'transcribing' ? '正在轻声转写…' :
+                  <span>{voiceState === 'transcribing' ? '正在转写…' :
                     voiceState === 'requesting_mic' ? '正在等待麦克风权限…' :
-                    voiceState === 'recording_cloud' ? '正在录音（云端转写）' : '正在聆听（实时字幕）'}</span>
+                    voiceState === 'recording_cloud' ? '正在录音（云端转写）' : '正在听写（浏览器）'}</span>
                   {listening && <span className="font-mono text-muted">{formatRecordingElapsed(elapsedSec)}</span>}
                 </div>
               )}
@@ -738,18 +741,18 @@ function ActiveRecordDock({
                 }
               }}
               placeholder={voiceState === 'listening_browser' ? '说话时，文字会出现在这里…' :
-                isVoiceActive ? '转写后的文字会出现在这里…' : '不用组织得很完整，想到什么就写什么…'}
+                isVoiceActive ? '转写后的文字会出现在这里…' : '今天…'}
               className="mt-1 w-full resize-none rounded-2xl border border-soft bg-elevated/85 px-3 py-2 text-base leading-snug text-ink outline-none placeholder:text-[#7F7162] focus:border-focus sm:text-sm"
             />
             <div className="mt-1.5 flex min-h-10 items-center justify-between gap-2">
               <span className="text-[11px] leading-relaxed text-muted" role="status">
                 {overLimit ? '文字超过 2000 字，请删减后发送。' :
-                  isVoiceActive ? statusMessage || '暂停后可以改字，也可以继续说。' :
+                  isVoiceActive ? statusMessage || '暂停后可编辑' :
                   dictated ? '已暂停 · 可以改字或继续说' :
                   silentMode ? '已开启静默陪伴' : (
                     <>
                       <span className="hidden sm:inline">Enter 发送 · Shift+Enter 换行</span>
-                      <span className="sm:hidden">也可以点话筒继续输入</span>
+                      <span className="sm:hidden">点话筒继续说</span>
                     </>
                   )}
               </span>
@@ -760,10 +763,11 @@ function ActiveRecordDock({
                   onClick={() => void handleSubmitText()}
                   className="paper-tag-btn min-h-11 shrink-0 border-soft bg-warm px-4 py-1.5 text-xs font-medium text-ink transition hover:bg-warm/85 disabled:border-soft disabled:bg-surface disabled:text-ink"
                 >
-                  {isSubmitting ? '小蛇在听…' : '送给小蛇'}
+                  {isSubmitting ? '发送中…' : '送给小蛇'}
                 </button>
               )}
             </div>
+          </div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -792,7 +796,7 @@ function ActiveRecordDock({
             </svg>
             <span>{silentMode ? '静默开' : '纯静默'}</span>
           </span>
-          <span className="text-[9px] opacity-80">{silentMode ? '仅动作陪伴' : '文字轻回应'}</span>
+          <span className="text-[9px] opacity-80">{silentMode ? '仅动作' : '文字回应'}</span>
         </button>
 
         {/* Center: Primary Hand-Crafted Pebble / Stamp Voice Button */}
@@ -829,7 +833,7 @@ function ActiveRecordDock({
               : voiceState === 'requesting_mic'
                 ? '取消等待'
                 : isSubmitting
-                  ? '小蛇在听…'
+                  ? '发送中…'
                   : voiceState === 'recording_cloud' || voiceState === 'listening_browser'
                     ? '暂停语音'
                     : textOnly ? '体验仅限文字' : dictated ? '继续说' : '点一下说一句'}

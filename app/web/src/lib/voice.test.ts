@@ -23,7 +23,7 @@ describe('voice input helpers', () => {
   it('treats network/permission errors as fatal with actionable guidance and keeps no-speech non-fatal', () => {
     const net = diagnoseSpeechRecognitionError('network');
     expect(net.fatal).toBe(true);
-    expect(net.detail).toContain('SenseVoiceSmall');
+    expect(net.detail).toMatch(/检查网络.*重试.*打字/);
 
     const noSpeech = diagnoseSpeechRecognitionError('no-speech');
     expect(noSpeech.fatal).toBe(false);

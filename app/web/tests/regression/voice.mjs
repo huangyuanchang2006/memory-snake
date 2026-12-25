@@ -226,13 +226,13 @@ try {
     await start();
     await text('正在录音（云端转写）');
     await pause();
-    await text('正在轻声转写…');
+    await text('正在转写…');
     await waitUpload(0);
     await write();
     const composer = page.getByRole('textbox', { name: '对小蛇说一句' });
     await composer.fill('切换后的文字测试');
     await release(0, '已取消的语音');
-    await find('正在轻声转写…').waitFor({ state: 'hidden' });
+    await find('正在转写…').waitFor({ state: 'hidden' });
     assert.equal(await composer.inputValue(), '切换后的文字测试');
     assert.equal((await state()).transcriptions[0].aborted, true);
     await assertEmpty();
@@ -251,7 +251,7 @@ try {
     await pause();
     await waitUpload(1);
     await release(0, '旧请求迟到');
-    await text('正在轻声转写…');
+    await text('正在转写…');
     assert.equal((await state()).transcriptions[0].aborted, true);
     await assertEmpty();
     await release(1, '当前的语音记录');
@@ -279,7 +279,7 @@ try {
   });
   await scenario('browser-auto-restart-retains-speech', { aiMode: 'fallback' }, async ({ page, start, pause, text, count, draft, assertEmpty, sendVoice, screenshot }) => {
     await start();
-    await text('正在聆听（实时字幕）');
+    await text('正在听写（浏览器）');
     await count('recognizers', 1);
     await page.evaluate(() => { window.__voiceTest.recognizers[0].emit('语音甲'); window.__voiceTest.recognizers[0].end(); });
     await draft('语音甲');
@@ -367,7 +367,7 @@ try {
     await start();
     await count('recognizers', 1);
     await pause();
-    await text('正在轻声转写…');
+    await text('正在转写…');
     assert(await page.evaluate(() => window.__voiceTest.recognizers[0].stopped));
     await assertEmpty();
     await emit(0, '停下来才有文字');
@@ -383,7 +383,7 @@ try {
     await release(0, { status: 502, body: { error: 'ASR_FAILED', message: '语音转写暂时不可用，请改用文字输入。' } });
     await text('云端语音转写未能完成');
     await page.getByRole('button', { name: '改用浏览器语音识别', exact: true }).click();
-    await text('正在聆听（实时字幕）');
+    await text('正在听写（浏览器）');
     await count('recognizers', 1);
     await emit(0, '今天有点类', false);
     await page.evaluate(() => window.__voiceTest.recognizers[0].onerror({ error: 'network' }));
@@ -460,7 +460,7 @@ try {
     await pause();
     await waitUpload(0);
     await cancel();
-    await find('正在轻声转写…').waitFor({ state: 'hidden' });
+    await find('正在转写…').waitFor({ state: 'hidden' });
     await release(0, '退出后迟到的语音');
     assert.equal((await state()).transcriptions[0].aborted, true);
     await assertEmpty();
@@ -477,7 +477,7 @@ try {
     await otherTab.getByRole('button', { name: '确认清空' }).click();
     await page.waitForFunction(({ key, id }) => JSON.parse(localStorage.getItem(key)).stages[0].id !== id, { key, id: stage.id });
     await release(0, '清空之前的语音');
-    await find('正在轻声转写…').waitFor({ state: 'hidden' });
+    await find('正在转写…').waitFor({ state: 'hidden' });
     await assertEmpty();
   });
 } finally {
