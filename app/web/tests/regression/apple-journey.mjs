@@ -44,7 +44,9 @@ for(const [width,height] of film?[[390,844]]:[[360,800],[390,844],[1366,900]]){
  assert.equal(await count(),6);assert.equal(world.garden.appleTree.apples.at(-1).fruitType,world.entries[0].fruitType);
  await shot('response');await pause(2700);await click('收起回应');await pause(900);await shot('home');
  const timing=await p.evaluate(()=>({loaded:performance.getEntriesByType('navigation')[0].loadEventEnd,resources:performance.getEntriesByType('resource').filter(r=>r.name.includes('/art/')).map(r=>[new URL(r.name).pathname,r.transferSize]),fcp:performance.getEntriesByName('first-contentful-paint')[0]?.startTime}));
- await tab('小院');await shot('tree');await pause(1800);
+ await tab('小院');
+ await p.getByRole('group',{name:/^苹果树，/}).locator('img').evaluateAll(imgs=>Promise.all(imgs.map(i=>i.decode())));
+ await shot('tree');await pause(1800);
  for(let i=0;i<5;i++){
    await click(/^采收/);await pause(1300);
    assert.equal((await state()).garden.dewLeaves,i+1);
@@ -55,11 +57,13 @@ for(const [width,height] of film?[[390,844]]:[[360,800],[390,844],[1366,900]]){
  assert.equal((await state()).shop.consumables.baked_apple_chips,1);
  await click(/^递给/);await pause(2700);assert.equal((await state()).shop.consumables.baked_apple_chips??0,0);
  await tab('洞屋');
- await click(/打开极简呼吸/);await pause(1000);await click('1 分钟');
- await p.waitForTimeout(5500);await shot('rest');await click('暂停');await click('到这里就好');
+ await click(/打开极简呼吸/);await pause(1000);await click('盒子呼吸 · 4-4-4-4');await pause(1000);await click('1 分钟');
+ await p.waitForTimeout(5800);await shot('rest');await click('暂停');await click('到这里就好');
  await p.getByText(/屋顶的树上熟了/).waitFor();await shot('rest-end');
  assert.equal(await count(),2);assert.equal((await state()).entries.length,1);
  const restArt=()=>p.locator('dialog canvas').evaluate(el=>el.toDataURL());
+ // Compare idle to idle. The end gesture runs for 1050 ms, even without a save.
+ await p.waitForTimeout(1150);
  const beforeSave=await restArt();
  await pause(1600);await button('把这次练习存入日记').evaluate(el=>{el.click();el.click()});
  await p.getByText('已存入日记').waitFor();await pause(900);

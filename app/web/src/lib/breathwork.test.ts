@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatPracticeClock, quantizeFullness, phaseTones,
   BOX_PIXEL_CENTER,
   BOX_PIXEL_CORNER_INDICES,
   BOX_PIXEL_GRID,
@@ -120,18 +121,17 @@ describe('getBreathworkSnapshot', () => {
 
 describe('buildBreathworkCalmEntry', () => {
   it.each<BreathworkModeId>(['box', 'relax_478', 'mindful'])('builds a short optional %s calm entry', (modeId) => {
-    const entry = buildBreathworkCalmEntry(modeId, 76, '青团');
+    const entry = buildBreathworkCalmEntry(modeId, 76);
     expect(entry.fruitType).toBe('calm_dew');
     expect(entry.rawText).toContain(BREATHWORK_MODES[modeId].title);
     expect(entry.cleanedText).toContain('约 1 分 16 秒');
-    expect(entry.reply).toContain('青团');
-    expect(entry.reply.length).toBeLessThanOrEqual(40);
+    expect(entry.reply).toBe('');
   });
 
   it('formats whole minutes and short sessions without empty units', () => {
-    expect(buildBreathworkCalmEntry('mindful', 60, '').cleanedText).toContain('（约 1 分）');
-    expect(buildBreathworkCalmEntry('box', 10.4, '').cleanedText).toContain('（约 10 秒）');
-    expect(buildBreathworkCalmEntry('relax_478', 76, '').cleanedText)
+    expect(buildBreathworkCalmEntry('mindful', 60).cleanedText).toContain('（约 1 分）');
+    expect(buildBreathworkCalmEntry('box', 10.4).cleanedText).toContain('（约 10 秒）');
+    expect(buildBreathworkCalmEntry('relax_478', 76).cleanedText)
       .toBe('完成了一段 4-7-8 放松呼吸（约 1 分 16 秒）。');
   });
 });
@@ -214,12 +214,26 @@ describe('Quiet Moments practice clock', () => {
     expect(getPracticeSnapshot('box', { rounds: 3 }, 47999)).toMatchObject({ phase: 'hold_out', remaining: 1 });
   });
   it('does not label short visits as completed or invent an emotional outcome', () => {
-    const entry = buildBreathworkCalmEntry('box', 7.6, '豆豆', true, true);
+    const entry = buildBreathworkCalmEntry('box', 7.6, true, true);
     expect(entry.cleanedText).toBe(entry.rawText);
     expect(entry.rawText).not.toContain('完成');
     expect(entry.rawText).toContain('按自己的节奏');
     expect(entry.rawText).toContain('8 秒');
-    expect(entry.rawText).not.toContain('豆豆');
+    expect(entry.reply).toBe('');
     expect(entry.fruitType).toBe('calm_dew');
   });
+});
+
+it('formats remaining time and limits the lotus to six sizes', () => {
+  expect(formatPracticeClock(64)).toBe('01:04');
+  expect(formatPracticeClock(0)).toBe('00:00');
+  expect(Array.from({ length: 6 }, (_, i) => quantizeFullness(i / 5))).toEqual([0, .2, .4, .6, .8, 1]);
+  expect(quantizeFullness(1.1)).toBe(1);
+  expect(quantizeFullness(-1)).toBe(0);
+});
+
+it('rises on inhale, falls on exhale and leaves natural breathing unpaced', () => {
+  expect(phaseTones.inhale[1]).toBeGreaterThan(phaseTones.inhale[0]);
+  expect(phaseTones.exhale[1]).toBeLessThan(phaseTones.exhale[0]);
+  expect(phaseTones.mindful).toEqual([]);
 });

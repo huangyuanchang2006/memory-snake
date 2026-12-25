@@ -25,7 +25,7 @@
   isolation: isolate;
 }
 .quiet-room[data-view="moon"] { --shade: 7, 16, 42; }
-.quiet-room[data-view="hearth"] { --shade: 45, 23, 30; }
+
 .quiet-room button {
   display: inline-flex;
   align-items: center;
@@ -69,9 +69,14 @@
 }
 .quiet-round, .quiet-pause {
   color: var(--quiet-cream);
+  border: 1px solid #fff7e424;
   border-radius: 99px;
   background: rgba(var(--shade), .51);
   backdrop-filter: blur(10px);
+}
+.quiet-room[data-view="moon"] :is(.quiet-round, .quiet-pause) {
+  background: rgba(34, 55, 96, .58);
+  border-color: #dbe8ff36;
 }
 .quiet-room[data-step="active"][data-guided="true"] .quiet-shade {
   background: linear-gradient(0deg, rgba(var(--shade), .86), rgba(var(--shade), .66) 17%, transparent 36%);
@@ -258,24 +263,44 @@
   font-variant-numeric: tabular-nums;
   letter-spacing: .02em;
 }
-.quiet-breath {
-  position: absolute;
-  left: 50%;
-  bottom: 0;
-  width: 160px;
-  height: 3px;
-  border-radius: 4px;
-  background-color: #fff7df40;
-  transform: translateX(-50%);
+.quiet-guide {
+  isolation: isolate;
+  padding-bottom: 34px;
 }
-.quiet-breath::after {
+.quiet-guide::before {
   content: '';
-  display: block;
-  height: 100%;
-  transform: scaleX(var(--fill, .2));
-  border-radius: 4px;
-  background: #fff4d2;
+  position: absolute;
+  inset: -32px -35px -12px;
+  z-index: -1;
+  background: radial-gradient(ellipse, #fff4ce16 30%, #fff4ce26 55%, transparent 72%);
+  transform: scale(calc(.8 + .2 * var(--fill, .5)));
 }
+.quiet-rhythm {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  gap: 4px;
+  font: 12px var(--font-sans);
+  letter-spacing: 0;
+}
+.quiet-rhythm > div {
+  white-space: nowrap;
+  padding-top: 8px;
+  background: linear-gradient(to right, #fff4d2 var(--progress, 0%), #fff7df40 0) top / 100% 3px no-repeat;
+  --progress: 0%;
+}
+.quiet-rhythm [data-complete="true"] { --progress: 100%; }
+.quiet-rhythm [aria-current] { --progress: calc(var(--phase-progress, 0) * 100%); }
+.quiet-actions[data-mindful="true"] .quiet-pause { opacity: .78; }
+.quiet-actions[data-mindful="true"] .quiet-pause:is(:hover, :focus-visible) { opacity: 1; }
+.quiet-room[data-view="moon"] .quiet-board {
+  background-color: #182744;
+  background-image:
+    linear-gradient(#c1d7ed0c 1px, transparent 1px),
+    linear-gradient(90deg, #c1d7ed0c 1px, transparent 1px);
+  box-shadow: 0 10px 32px #050e263d, inset 0 0 0 2px #a6c2dc24;
+}
+.quiet-room[data-view="moon"] .quiet-count { color: #f4eedc; }
 .quiet-sheet {
   position: absolute;
   inset: auto 10px max(10px, env(safe-area-inset-bottom));
@@ -304,7 +329,7 @@
 }
 .quiet-sheet .quiet-choice[aria-pressed="true"], .quiet-choice span { color: #316454; }
 .quiet-sheet p { font-size: 13px; color: #6a5944; margin-top: 10px; }
-.quiet-scenes { margin: 2px 0 14px; gap: 6px; }
+.quiet-scenes { grid-template-columns: repeat(2, 1fr); margin: 2px 0 14px; gap: 6px; }
 .quiet-scenes button { background: #f3eada; border-radius: 15px; font-size: 14px; }
 .quiet-scenes button[aria-pressed="true"] { background: #365f51; color: #fffaec; }
 @media (max-width: 500px) {
@@ -325,7 +350,7 @@
   .quiet-room .quiet-scene { bottom: 26%; }
   .quiet-room[data-step="active"][data-guided="true"] .quiet-shade { background: linear-gradient(0deg, rgb(var(--shade)) 26%, transparent 54%); }
   .quiet-room .quiet-shade { background: linear-gradient(0deg, rgb(var(--shade)) 26%, transparent 54%); }
-  .quiet-room .quiet-scene:not([data-scene="hearth"]) canvas { width: min(55%, 62dvh); }
+  .quiet-room .quiet-scene canvas { width: min(55%, 62dvh); }
   .quiet-room .quiet-controls h2 { display: none; }
   .quiet-room .quiet-controls button { min-height: 44px; }
   .quiet-tools { top: 8px; }
@@ -336,4 +361,27 @@
   .quiet-box-cue { margin-block: 4px 0; }
   .quiet-controls small { font-size: 10px; }
   .quiet-guide { margin-bottom: 0; }
+}
+
+.quiet-controls, .quiet-sheet {
+  transition: opacity 200ms ease, translate 200ms ease;
+}
+.quiet-sheet[data-closing="true"] {
+  pointer-events: none;
+  opacity: 0;
+  translate: 0 5px;
+}
+@starting-style {
+  .quiet-controls, .quiet-sheet { opacity: 0; translate: 0 5px; }
+}
+.quiet-room[data-still="true"] *, .quiet-room[data-still="true"] *::before,
+.quiet-room[data-still="true"] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .breathwork-dialog, .breathwork-dialog *, .breathwork-dialog *::before, .breathwork-dialog *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

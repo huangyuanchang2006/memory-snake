@@ -36,7 +36,10 @@ async function setup(fixture = false, controlled = false) {
   await modal.waitFor();
   const picture = async name => {
     await p.evaluate(() => Promise.all([...document.querySelectorAll('dialog img')].map(i => i.decode())));
-    if (output) await p.screenshot({ path: resolve(output, name + '.png') });
+    if (output) {
+      await p.waitForTimeout(220);
+      await p.screenshot({ path: resolve(output, name + '.png') });
+    }
   };
   const art = (container = '.quiet-scene') => modal.locator(container + ' canvas').evaluate(canvas => canvas.toDataURL());
   const boxArt = () => art('.quiet-box');
@@ -85,9 +88,12 @@ try {
   await fit();
   assert.equal(await modal.getByText('伴雨声').count(), 0);
   await picture('settings');
-  await click('炉边暖意');
+  assert.equal(await modal.getByText('炉边暖意').count(), 0);
+  await click('荷叶小舟');
+  await click('日光地毯');
+  assert.equal(await modal.locator('.quiet-scene').getAttribute('data-scene'), 'afternoon');
   await click('收起选项');
-  await picture('hearth-entry');
+  await picture('afternoon-entry');
   await click('更多时长');
   await picture('minutes');
   await modal.getByRole('button', {name:/5 分钟/}).click();
@@ -107,10 +113,13 @@ try {
   await click('荷叶小舟');
   await click('收起选项');
   await picture('moon-entry');
+  assert.equal(await modal.locator('.quiet-scene').getAttribute('data-scene'), 'moon');
   await click('2 分钟');
   await p.waitForTimeout(4150);
   await visible('温柔屏息');
   await fit();
+  assert.deepEqual(await modal.locator('.quiet-rhythm > div').evaluateAll(items =>
+    items.map(item => Number(getComputedStyle(item).flexGrow))), [4, 7, 8]);
   await picture('hold');
   await click('改为自然呼吸');
   await visible('回到自然呼吸');
@@ -189,10 +198,21 @@ try {
     assert.equal(await track.count(), 0);
     assert.equal(await b.modal.getByRole('timer').count(), 0);
   };
+  await b.p.waitForFunction(() => document.querySelector('.quiet-scene canvas').getContext('2d')
+    .getImageData(0, 0, 456, 240).data.some(value => value > 0));
+  const idle = await b.art();
+  await b.click('轻触小蛇');
+  assert.notEqual(await b.art(), idle);
+  await advance(900);
+  assert.equal(await b.art(), idle);
   await b.click('场景、声音与动态');
-  await b.click('炉边暖意');
+  assert.equal(await b.modal.getByText('炉边暖意').count(), 0);
+  await b.click('荷叶小舟');
   await b.click('收起选项');
   await b.click(box);
+  await b.visible('一圈 16 秒');
+  assert.equal(await b.modal.locator('.quiet-board').evaluate(el => getComputedStyle(el).backgroundColor),
+    'rgb(24, 39, 68)');
   await b.click('1 分钟');
   await advance(100);
   await phase('轻吸气');
@@ -221,6 +241,7 @@ try {
   await b.visible('回到自然呼吸');
   await noTrack();
   await b.click('暂停');
+  await noTrack();
   await b.click('重新选择');
   await b.fitBox();
   await b.click('1 分钟');

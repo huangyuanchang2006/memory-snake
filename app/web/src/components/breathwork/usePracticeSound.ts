@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { phaseTones, type BreathworkPhase } from '../../lib/breathwork';
 import { rainAudio } from '../../lib/rainAudio';
 
 export function usePracticeSound(silent: boolean, unlocked: boolean, paused: boolean) {
@@ -7,7 +8,7 @@ export function usePracticeSound(silent: boolean, unlocked: boolean, paused: boo
   const rain = useSyncExternalStore(rainAudio.subscribe, rainAudio.getSnapshot, () => 'off' as const);
   const audio = useRef<AudioContext | null>(null);
   const [rainPaused, setRainPaused] = useState(false);
-  const tone = useRef<OscillatorNode | null>(null);
+  const tone = useRef<GainNode | null>(null);
 
   const stop = useCallback(() => {
     rainAudio.stop();
@@ -61,22 +62,31 @@ export function usePracticeSound(silent: boolean, unlocked: boolean, paused: boo
     if (rain === 'continuous') rainAudio.stop();
     else setUnavailable(!rainAudio.start());
   }
-  const play = useCallback(() => {
+  const play = useCallback((phase?: BreathworkPhase, finished = false) => {
     const context = audio.current;
     if (!chime || silent || context?.state !== 'running') return;
-    const now = context.currentTime;
-    const oscillator = context.createOscillator();
-    tone.current = oscillator;
-    const volume = context.createGain();
-    oscillator.type = 'sine';
-    oscillator.frequency.value = 523.25;
-    volume.gain.setValueAtTime(0, now);
-    volume.gain.linearRampToValueAtTime(0.034, now + 0.05);
-    volume.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
-    oscillator.connect(volume);
-    volume.connect(context.destination);
-    oscillator.start(now);
-    oscillator.stop(now + 0.5);
+    const notes = finished ? [392, 494] : phase ? phaseTones[phase] : [];
+    if (!notes.length) return;
+    const output = context.createGain();
+    output.connect(context.destination);
+    tone.current = output;
+    notes.forEach((frequency, index) => {
+      const start = context.currentTime + index * 0.32;
+      const oscillator = context.createOscillator();
+      const volume = context.createGain();
+      oscillator.type = 'sine';
+      oscillator.frequency.value = frequency;
+      volume.gain.setValueAtTime(0, start);
+      volume.gain.linearRampToValueAtTime(0.022, start + 0.08);
+      volume.gain.exponentialRampToValueAtTime(0.0001, start + 0.6);
+      volume.gain.linearRampToValueAtTime(0, start + 0.64);
+      oscillator.connect(volume).connect(output);
+      oscillator.start(start);
+      oscillator.stop(start + 0.65);
+      oscillator.onended = () => {
+        if (index === notes.length - 1) output.disconnect();
+      };
+    });
   }, [chime, silent]);
   const pauseSound = useCallback(() => {
     setRainPaused(rainAudio.getSnapshot() === 'continuous');

@@ -1,5 +1,5 @@
 export type BreathworkModeId = 'box' | 'relax_478' | 'mindful';
-type BreathworkPhase = 'inhale' | 'hold_in' | 'exhale' | 'hold_out' | 'mindful';
+export type BreathworkPhase = 'inhale' | 'hold_in' | 'exhale' | 'hold_out' | 'mindful';
 
 interface Phase {
   id: BreathworkPhase;
@@ -19,19 +19,19 @@ interface Mode {
 export const BREATHWORK_MODES: Record<BreathworkModeId, Mode> = {
   box: {
     title: '盒子呼吸 · 4-4-4-4',
-    subtitle: '稳住呼吸节奏，适合思绪纷乱时',
+    subtitle: '吸气、屏息、呼气、停顿，各 4 秒',
     presets: [3, 4, 6],
     defaultSetting: 4,
     phases: [
       { id: 'inhale', durationSec: 4, label: '轻吸气', cue: '慢慢吸气，让肩颈松下来' },
-      { id: 'hold_in', durationSec: 4, label: '轻屏息', cue: '轻轻停住，不费力' },
-      { id: 'exhale', durationSec: 4, label: '缓呼气', cue: '缓缓吐出，把紧绷放掉' },
-      { id: 'hold_out', durationSec: 4, label: '静停顿', cue: '在空白里安静待一会儿' },
+      { id: 'hold_in', durationSec: 4, label: '轻屏息', cue: '吸气后停一停' },
+      { id: 'exhale', durationSec: 4, label: '缓呼气', cue: '慢慢呼出' },
+      { id: 'hold_out', durationSec: 4, label: '静停顿', cue: '呼气后停一停' },
     ],
   },
   relax_478: {
     title: '4-7-8 放松呼吸',
-    subtitle: '拉长呼气节奏，适合睡前或感到紧绷时',
+    subtitle: '吸气 4 秒，屏息 7 秒，呼气 8 秒',
     presets: [3, 4, 6],
     defaultSetting: 4,
     phases: [
@@ -42,7 +42,7 @@ export const BREATHWORK_MODES: Record<BreathworkModeId, Mode> = {
   },
   mindful: {
     title: '极简正念静坐',
-    subtitle: '不追赶节拍，只安静陪自己待一会儿',
+    subtitle: '按自己的节奏呼吸',
     presets: [60, 120, 180, 300],
     defaultSetting: 60,
     phases: [{ id: 'mindful', durationSec: 60, label: '自然呼吸', cue: '留意气息进出，走神了就轻轻回来' }],
@@ -121,7 +121,7 @@ export function getPracticeSnapshot(mode: BreathworkModeId, length: PracticeLeng
   return {
     total, elapsed, guided, guideEnd, done: elapsed >= total,
     phase: part.phase, label: part.phaseLabel, seconds: part.phaseRemainingSec,
-    phaseIndex: part.phaseIndex, phaseElapsedMs: part.phaseElapsedMs, boxLapProgress: part.boxLapProgress,
+    phaseProgress: part.phaseProgress, phaseIndex: part.phaseIndex, phaseElapsedMs: part.phaseElapsedMs, boxLapProgress: part.boxLapProgress,
     remaining: Math.ceil((total - elapsed) / 1000),
     fullness: guided ? (part.orbScale - 0.64) / 0.36 : 0,
   };
@@ -149,14 +149,13 @@ export const BOX_PIXEL_LOOP: readonly (readonly [number, number])[] = (() => {
 })();
 
 export function getBoxPixelHeadIndex(boxLapProgress: number): number {
-  const wrapped = ((boxLapProgress % 1) + 1) % 1;
+  const wrapped = boxLapProgress - Math.floor(boxLapProgress);
   return Math.floor(wrapped * BOX_PIXEL_LOOP.length) % BOX_PIXEL_LOOP.length;
 }
 
 export function buildBreathworkCalmEntry(
   modeId: BreathworkModeId,
   actualDurationSec: number,
-  snakeName: string,
   endedEarly = false,
   returnedToNatural = false,
 ) {
@@ -166,7 +165,6 @@ export function buildBreathworkCalmEntry(
   const duration = [minutes ? `${minutes} 分` : '', remainder || !minutes ? `${remainder} 秒` : '']
     .filter(Boolean)
     .join(' ');
-  const name = snakeName.trim();
   const practice = returnedToNatural && modeId !== 'mindful'
     ? `${BREATHWORK_MODES[modeId].title}，然后按自己的节奏呼吸`
     : BREATHWORK_MODES[modeId].title;
@@ -175,8 +173,22 @@ export function buildBreathworkCalmEntry(
     rawText: `${summary}。`,
     cleanedText: `${summary}。`,
     fruitType: 'calm_dew' as const,
-    reply: name && name.length <= 16
-      ? `「${name}」安静地陪着你。`
-      : '这一刻，小蛇安静地陪着你。',
+    reply: '',
   };
 }
+
+export function formatPracticeClock(seconds: number) {
+  return [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
+}
+
+export function quantizeFullness(value: number) {
+  return Math.round(Math.max(0, Math.min(1, value)) * 5) / 5;
+}
+
+export const phaseTones: Record<BreathworkPhase, readonly number[]> = {
+  inhale: [392, 440],
+  hold_in: [440],
+  exhale: [392, 330],
+  hold_out: [330],
+  mindful: [],
+};

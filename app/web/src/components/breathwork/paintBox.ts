@@ -1,10 +1,11 @@
 import type { EmotionFruitType } from '../../types/domain';
 import {
   BOX_PIXEL_CENTER, BOX_PIXEL_CORNER_INDICES, BOX_PIXEL_GRID, BOX_PIXEL_LOOP,
-  getBoxPixelHeadIndex, type getPracticeSnapshot,
+  getBoxPixelHeadIndex, quantizeFullness, type getPracticeSnapshot,
 } from '../../lib/breathwork';
 
 const PIXEL_CELL = 7;
+const moonBody = ['#8ba5bb', '#98b3c6', '#a8c2cf', '#b4ccd5', '#c0d4de', '#cbdbe2'];
 export const PIXEL_CANVAS_SIZE = BOX_PIXEL_GRID * PIXEL_CELL;
 
 interface BoxPixelPalette {
@@ -68,14 +69,15 @@ export function paintBox(
   snap: ReturnType<typeof getPracticeSnapshot>,
   fruit: EmotionFruitType,
   still: boolean,
+  moon = false,
 ) {
   if (snap.boxLapProgress === null) return;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const pal = BOX_PIXEL_PALETTES[fruit];
-  const nowMs = still ? 0 : snap.elapsed;
+  const turning = !still && snap.elapsed > snap.phaseElapsedMs;
   const edge = still ? 0 : snap.phaseIndex;
-  const breath = still ? 0.45 : snap.fullness;
+  const breath = quantizeFullness(still ? 0.45 : snap.fullness);
   ctx.clearRect(0, 0, PIXEL_CANVAS_SIZE, PIXEL_CANVAS_SIZE);
 
   const fillCell = (gx: number, gy: number, color: string, inset = 0) => {
@@ -100,83 +102,48 @@ export function paintBox(
       const dy = gy - BOX_PIXEL_CENTER;
       const dist = Math.hypot(dx, dy);
       if (dist <= coreR) {
-        fillCell(gx, gy, pal.haloCore, 0);
+        fillCell(gx, gy, moon ? "#243657" : pal.haloCore, 0);
       } else if (dist <= midR) {
-        fillCell(gx, gy, pal.haloMid, 0);
+        fillCell(gx, gy, moon ? "#304566" : pal.haloMid, 0);
       } else if (dist <= outerR) {
         const petalWave = Math.cos(Math.atan2(dy, dx) * 4);
         const threshold = outerR - (1 - Math.abs(petalWave)) * 0.65;
         if (dist <= threshold) {
-          fillCell(gx, gy, pal.haloOuter, 0);
+          fillCell(gx, gy, moon ? "#273a5a" : pal.haloOuter, 0);
         }
       }
     }
   }
 
-  // 2. Delicate cardinal & diagonal lotus tips + symmetrical floating pixel motes
-  const twinkle = !still ? 0.55 + 0.45 * Math.sin(nowMs / 360) : 0.75;
-  if (breath > 0.2) {
-    const alpha = (0.15 + 0.3 * breath * twinkle).toFixed(2);
-    const col = `rgba(${pal.rippleRgb}, ${alpha})`;
-    const petalDist = Math.round(outerR + 0.4);
-    for (const [dx, dy] of [
-      [0, -1],
-      [1, 0],
-      [0, 1],
-      [-1, 0],
-    ] as const) {
-      fillCell(BOX_PIXEL_CENTER + dx * petalDist, BOX_PIXEL_CENTER + dy * petalDist, col, 1);
-    }
-    if (breath > 0.55) {
-      const diagDist = Math.round((outerR - 0.3) * 0.72);
-      for (const [dx, dy] of [
-        [1, -1],
-        [1, 1],
-        [-1, 1],
-        [-1, -1],
-      ] as const) {
-        fillCell(BOX_PIXEL_CENTER + dx * diagDist, BOX_PIXEL_CENTER + dy * diagDist, col, 2);
-      }
-    }
-  }
-
-  const moteLift = Math.round(breath * 2.2);
-  const moteAlpha = (
-    0.14 +
-    0.24 * breath * (!still ? 0.6 + 0.4 * Math.sin(nowMs / 480) : 0.7)
-  ).toFixed(2);
-  const moteCol = `rgba(${pal.rippleRgb}, ${moteAlpha})`;
-  fillCell(BOX_PIXEL_CENTER - 6, BOX_PIXEL_CENTER - 5 - moteLift, moteCol, 2);
-  fillCell(BOX_PIXEL_CENTER + 6, BOX_PIXEL_CENTER - 5 - moteLift, moteCol, 2);
-  fillCell(BOX_PIXEL_CENTER - 6, BOX_PIXEL_CENTER + 5 + moteLift, moteCol, 2);
-  fillCell(BOX_PIXEL_CENTER + 6, BOX_PIXEL_CENTER + 5 + moteLift, moteCol, 2);
-
-  // 3. Soft chamfered pixel track (no outer sharp corner vertex dots)
-  for (const [gx, gy] of BOX_PIXEL_LOOP) {
-    fillCell(gx, gy, 'rgba(61, 47, 38, 0.12)', 2);
-  }
-
-  // 4. Upcoming corner micro dew-fruit target & corner eating ripple
   const headIdx = getBoxPixelHeadIndex(still ? 0 : snap.boxLapProgress);
+  const edgeStart = BOX_PIXEL_CORNER_INDICES[edge];
+  const edgeEnd = BOX_PIXEL_CORNER_INDICES[edge + 1] ?? BOX_PIXEL_LOOP.length;
+  const track = moon
+    ? { inactive: '#526880', active: '#70869e', traveled: '#91a9bf' }
+    : { inactive: '#dcd1bd', active: '#cbbda6', traveled: '#b8a88e' };
+  BOX_PIXEL_LOOP.forEach(([gx, gy], index) => {
+    const active = index >= edgeStart && index < edgeEnd;
+    const color = !active ? track.inactive : index < headIdx ? track.traveled : track.active;
+    fillCell(gx, gy, color, active && index < headIdx ? 1.5 : 2);
+  });
+
   const nextCornerIdx = BOX_PIXEL_CORNER_INDICES[(edge + 1) % 4];
   const [fx, fy] = BOX_PIXEL_LOOP[nextCornerIdx];
-  const fruitPulse = !still && Math.sin(nowMs / 280) > 0 ? 0 : 1;
   fillCell(fx, fy, pal.fruitGlow, 0);
-  fillCell(fx, fy, pal.fruit, 1 + fruitPulse * 0.5);
+  fillCell(fx, fy, pal.fruit, 1);
   ctx.fillStyle = '#FAF5EB';
   ctx.fillRect(fx * PIXEL_CELL + 2, fy * PIXEL_CELL + 2, 1.5, 1.5);
 
-  const age = snap.phaseElapsedMs / 900;
-  if (!still && snap.elapsed > snap.phaseElapsedMs && age < 1) {
+  if (turning && snap.phaseElapsedMs < 480) {
     const [cx, cy] = BOX_PIXEL_LOOP[BOX_PIXEL_CORNER_INDICES[edge]];
-    const rad = 1 + age * 3.2;
-    const alpha = ((1 - age) * 0.42).toFixed(2);
-    const col = `rgba(${pal.rippleRgb}, ${alpha})`;
-    const rInt = Math.round(rad);
-    for (let dy = -rInt; dy <= rInt; dy += 1) {
-      for (let dx = -rInt; dx <= rInt; dx += 1) {
-        if (Math.abs(Math.hypot(dx, dy) - rad) < 0.55) {
-          fillCell(cx + dx, cy + dy, col, 1);
+    const step = Math.floor(snap.phaseElapsedMs / 160);
+    const radius = [1, 1.5, 2][step];
+    const alpha = [0.18, 0.11, 0.05][step];
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        const distance = Math.hypot(dx, dy);
+        if (distance <= 2.2 && Math.abs(distance - radius) < 0.45) {
+          fillCell(cx + dx, cy + dy, `rgba(${pal.rippleRgb}, ${alpha})`, 1);
         }
       }
     }
@@ -189,24 +156,25 @@ export function paintBox(
     const idx = (headIdx - s + loopLen) % loopLen;
     const [gx, gy] = BOX_PIXEL_LOOP[idx];
     if (s === 0) {
-      fillCell(gx, gy, pal.head, 0);
+      fillCell(gx, gy, moon ? '#7189a8' : pal.head, 0);
+      const eyeHeight = turning && snap.phaseElapsedMs < 260 ? 1 : 2;
       ctx.fillStyle = '#FAF5EB';
       if (edge === 0) {
-        ctx.fillRect(gx * PIXEL_CELL + 1, gy * PIXEL_CELL + 4, 2, 2);
-        ctx.fillRect(gx * PIXEL_CELL + 4, gy * PIXEL_CELL + 4, 2, 2);
+        ctx.fillRect(gx * PIXEL_CELL + 1, gy * PIXEL_CELL + 4, 2, eyeHeight);
+        ctx.fillRect(gx * PIXEL_CELL + 4, gy * PIXEL_CELL + 4, 2, eyeHeight);
       } else if (edge === 1) {
-        ctx.fillRect(gx * PIXEL_CELL + 1, gy * PIXEL_CELL + 1, 2, 2);
-        ctx.fillRect(gx * PIXEL_CELL + 1, gy * PIXEL_CELL + 4, 2, 2);
+        ctx.fillRect(gx * PIXEL_CELL + 1, gy * PIXEL_CELL + 1, 2, eyeHeight);
+        ctx.fillRect(gx * PIXEL_CELL + 1, gy * PIXEL_CELL + 4, 2, eyeHeight);
       } else if (edge === 2) {
-        ctx.fillRect(gx * PIXEL_CELL + 1, gy * PIXEL_CELL + 1, 2, 2);
-        ctx.fillRect(gx * PIXEL_CELL + 4, gy * PIXEL_CELL + 1, 2, 2);
+        ctx.fillRect(gx * PIXEL_CELL + 1, gy * PIXEL_CELL + 1, 2, eyeHeight);
+        ctx.fillRect(gx * PIXEL_CELL + 4, gy * PIXEL_CELL + 1, 2, eyeHeight);
       } else {
-        ctx.fillRect(gx * PIXEL_CELL + 4, gy * PIXEL_CELL + 1, 2, 2);
-        ctx.fillRect(gx * PIXEL_CELL + 4, gy * PIXEL_CELL + 4, 2, 2);
+        ctx.fillRect(gx * PIXEL_CELL + 4, gy * PIXEL_CELL + 1, 2, eyeHeight);
+        ctx.fillRect(gx * PIXEL_CELL + 4, gy * PIXEL_CELL + 4, 2, eyeHeight);
       }
     } else {
       const inset = s >= 5 ? 2 : s >= 3 ? 1 : 0.5;
-      fillCell(gx, gy, pal.body[s - 1], inset);
+      fillCell(gx, gy, (moon ? moonBody : pal.body)[s - 1], inset);
     }
   }
 }
