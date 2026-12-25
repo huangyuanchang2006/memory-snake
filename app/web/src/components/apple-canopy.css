@@ -1,0 +1,21 @@
+.orchard-apple img {
+  pointer-events: none;
+  max-width: none;
+  transform-origin: 50% 24%;
+  filter: drop-shadow(-1px 2px 1.5px rgb(53 32 12 / 38%));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .orchard-apple img {
+    transition: transform 220ms ease-out;
+  }
+  @media (hover: hover) {
+    .orchard-apple:hover img {
+      transform: rotate(4deg) scale(1.07);
+    }
+  }
+  .orchard-apple:active img {
+    transform: rotate(-5deg) scale(.94);
+    transition-duration: 80ms;
+  }
+}
