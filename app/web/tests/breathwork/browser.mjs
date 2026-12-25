@@ -9,12 +9,19 @@ if (output) await mkdir(output, { recursive: true });
 const base = process.env.QUIET_URL ?? 'http://127.0.0.1:5196';
 const browser = await chromium.launch({ channel: 'chrome' });
 const errors = [];
-async function setup(fixture = false) {
+const natural = '自然呼吸 · 正念静坐';
+const box = '盒子呼吸 · 4-4-4-4';
+const relax = '放松呼吸 · 4-7-8';
+async function setup(fixture = false, controlled = false) {
   const p = await browser.newPage({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } });
   const button = name => p.getByRole('button', { name, exact: true });
   const click = name => button(name).click();
   p.on('pageerror', e => { errors.push(e.message); console.error(e.message); });
   p.setDefaultTimeout(5500);
+  if (controlled) {
+    await p.clock.install({ time: new Date('2026-12-25T00:00:00Z') });
+    await p.clock.pauseAt(new Date('2026-12-25T00:01:00Z'));
+  }
   await p.routeWebSocket('**/*', () => {});
   await p.route('**/api/**', route => {
     if (!route.request().url().endsWith('/health')) errors.push('Unexpected API call');
@@ -31,7 +38,17 @@ async function setup(fixture = false) {
     await p.evaluate(() => Promise.all([...document.querySelectorAll('dialog img')].map(i => i.decode())));
     if (output) await p.screenshot({ path: resolve(output, name + '.png') });
   };
-  const art = () => modal.locator('canvas').evaluate(canvas => canvas.toDataURL());
+  const art = (container = '.quiet-scene') => modal.locator(container + ' canvas').evaluate(canvas => canvas.toDataURL());
+  const boxArt = () => art('.quiet-box');
+  const fitBox = async () => {
+    const canvas = modal.locator('.quiet-box canvas');
+    await canvas.waitFor({ state: 'visible' });
+    const { x, y, width, height } = await canvas.boundingBox();
+    const viewport = p.viewportSize();
+    assert.ok(width > 0 && Math.abs(width - height) < 1, 'Box track should be square');
+    assert.ok(x >= -1 && y >= -1 && x + width <= viewport.width + 1 && y + height <= viewport.height + 1,
+      'Box track should fit the viewport');
+  };
   const visible = async label => {
     await modal.getByText(label, { exact: true }).first().waitFor({ state:'visible' });
   };
@@ -40,22 +57,29 @@ async function setup(fixture = false) {
       const r = el.getBoundingClientRect();
       const center = document.elementFromPoint(r.x+r.width/2, r.y+r.height/2);
       return r.x < 0 || r.y < 0 || r.right > innerWidth+1 || r.bottom > innerHeight+1
-        || r.height < 43 || !el.contains(center);
+        || r.height < 43 || r.width < 43 || !el.contains(center);
     }).map(el => el.outerHTML));
     assert.deepEqual(hidden, []);
     assert.equal(await modal.evaluate(el => el.scrollWidth > el.clientWidth), false);
   };
-  return { p, modal, button, click, picture, fit, art, visible };
+  return { p, modal, button, click, picture, fit, fitBox, art, boxArt, visible };
 }
 
 try {
-  const { p, modal, button, click, picture, fit, art, visible } = await setup();
+  const { p, modal, button, click, picture, fit, fitBox, art, boxArt, visible } = await setup();
   const saved = () => p.evaluate(() => JSON.parse(localStorage.getItem('memory-snake-world-v1')).entries);
   assert.equal((await saved()).length, 0);
   for (const [width,height] of [[320,568],[360,800],[844,390],[390,844]]) {
     await p.setViewportSize({width,height});
+    for (const label of [natural, box, relax]) assert.ok(await button(label).isVisible(), label);
     await fit();
     await picture('entry-' + width);
+    await click(box);
+    await fit();
+    await fitBox();
+    await picture('box-preview-' + width);
+    await click(natural);
+    assert.equal(await modal.locator('.quiet-box').count(), 0);
   }
   await click('场景、声音与动态');
   await fit();
@@ -70,9 +94,8 @@ try {
   await click('暂停');
   await visible(/已暂停 · (05:00|04:59)/);
   await click('重新选择');
-  await click('自然呼吸 · 正念静坐');
   await picture('modes');
-  await click('放松呼吸 · 4-7-8');
+  await click(relax);
   await click('按轮数练习');
   await picture('rounds');
   await modal.getByRole('button', {name:/6 轮/}).click();
@@ -122,14 +145,13 @@ try {
   await click('场景、声音与动态');
   await modal.getByRole('button', {name:/减少动态/}).click();
   await click('收起选项');
-  await click('自然呼吸 · 正念静坐');
-  await click('方盒呼吸 · 4-4-4-4');
+  await click(box);
   await click('1 分钟');
   await visible('轻吸气');
-  const still = await art();
+  const still = await boxArt();
   await p.waitForTimeout(4210);
   await visible('轻屏息');
-  assert.equal(still === await art(), true);
+  assert.equal(still === await boxArt(), true);
   await picture('still');
   await click('关闭呼吸练习');
   assert.equal((await saved()).length, 0);
@@ -153,6 +175,82 @@ try {
   assert(!entries[0].rawText.includes('完成'));
   console.log('PASS user and OS reduced motion, direct exit, explicit optional save, duplicate suppression');
   await p.close();
+
+  // Keep the clock independent from wall time and from the user's actual world.
+  const b = await setup(true, true);
+  const advance = ms => b.p.clock.fastForward(ms);
+  const track = b.modal.locator('.quiet-box');
+  const phase = async label => {
+    await track.getByText(label, { exact: true }).waitFor({ state: 'visible' });
+    assert.equal(await b.modal.getByRole('timer').count(), 1);
+    assert.ok(await track.getByRole('timer').isVisible());
+  };
+  const noTrack = async () => {
+    assert.equal(await track.count(), 0);
+    assert.equal(await b.modal.getByRole('timer').count(), 0);
+  };
+  await b.click('场景、声音与动态');
+  await b.click('炉边暖意');
+  await b.click('收起选项');
+  await b.click(box);
+  await b.click('1 分钟');
+  await advance(100);
+  await phase('轻吸气');
+  for (const [width, height] of [[320,568],[844,390],[390,844]]) {
+    await b.p.setViewportSize({width, height});
+    await b.fit();
+    await b.fitBox();
+    await b.picture('box-active-' + width);
+  }
+  const start = await b.boxArt();
+  await advance(500);
+  assert.ok(start !== await b.boxArt(), 'Box pixels must move during practice');
+  await b.click('暂停');
+  await b.visible('已暂停 · 01:00');
+  const frozen = await b.boxArt();
+  await advance(5100);
+  assert.equal(frozen === await b.boxArt(), true, 'Box pixels must freeze while paused');
+  await b.visible('已暂停 · 01:00');
+  await b.click('继续');
+  await phase('轻吸气');
+  for (const label of ['轻屏息', '缓呼气', '静停顿', '轻吸气']) {
+    await advance(4000);
+    await phase(label);
+  }
+  await b.click('改为自然呼吸');
+  await b.visible('回到自然呼吸');
+  await noTrack();
+  await b.click('暂停');
+  await b.click('重新选择');
+  await b.fitBox();
+  await b.click('1 分钟');
+  await advance(100);
+  await phase('轻吸气');
+  await advance(47500);
+  await phase('静停顿');
+  await advance(500);
+  await b.visible('回到自然呼吸');
+  await noTrack();
+  await advance(12000);
+  await b.visible('再坐一会儿也好');
+  await noTrack();
+  await b.p.close();
+
+  const rounds = await setup(true, true);
+  await rounds.click(box);
+  await rounds.click('按轮数练习');
+  for (const name of [/3 轮.*00:48/, /4 轮.*01:04/, /6 轮.*01:36/]) {
+    assert.ok(await rounds.modal.getByRole('button', {name}).isVisible());
+  }
+  await rounds.modal.getByRole('button', { name: /3 轮/ }).click();
+  await rounds.visible('轻吸气');
+  await rounds.p.clock.fastForward(47500);
+  await rounds.visible('静停顿');
+  await rounds.p.clock.fastForward(600);
+  await rounds.visible('再坐一会儿也好');
+  assert.equal(await rounds.modal.locator('.quiet-box').count(), 0);
+  await rounds.p.close();
+  console.log('PASS box previews, animated loop, pause/resume, natural breathing, reselect, one minute and rounds');
 
   const f = await setup(true);
   const option = name => f.modal.getByRole('button', {name});

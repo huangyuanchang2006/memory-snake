@@ -15,8 +15,10 @@ await mkdir(dir, { recursive: true });
 
 async function capture(name) {
   const guided = name === 'guided';
-  const practice = name === 'practice' || guided;
-  const stills = guided ? 'guided-minute' : 'minute';
+  const box = name === 'box';
+  const practice = name === 'practice' || guided || box;
+  const prefix = guided || box ? name + '-' : '';
+  const stills = prefix + 'minute';
   const page = await browser.newPage({ viewport: size, isMobile: true, hasTouch: true });
   // Insulate the take from edits in other modules triggering a Vite reload.
   await page.routeWebSocket('**/*', () => {});
@@ -32,8 +34,10 @@ async function capture(name) {
       await click('场景、声音与动态');
       await click('荷叶小舟');
       await click('收起选项');
-      await click('自然呼吸 · 正念静坐');
       await click('放松呼吸 · 4-7-8');
+    } else if (box) {
+      await click('盒子呼吸 · 4-4-4-4');
+      await page.locator('dialog .quiet-box canvas').waitFor();
     }
   } else {
     await page.goto(base + '/tests/breathwork/study.html?scene=' + name + '&at=0');
@@ -82,7 +86,7 @@ async function capture(name) {
       assert(duration > 59400 && duration < 62000);
       console.log('real practice ms', Math.round(duration));
       assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('memory-snake-world-v1')).entries.length), 0);
-      await page.screenshot({path:resolve(dir, guided ? 'guided-end.png' : 'end.png')});
+      await page.screenshot({path:resolve(dir, prefix + 'end.png')});
     } else {
       await page.evaluate(() => {
         const start = performance.now();

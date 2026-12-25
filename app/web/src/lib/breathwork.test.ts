@@ -169,6 +169,20 @@ describe('box pixel track geometry', () => {
 });
 
 describe('Quiet Moments practice clock', () => {
+  it('keeps the box head, cue and countdown on the same clock across corners and exits', () => {
+    const at = (ms: number, freeAt?: number) => getPracticeSnapshot('box', { minutes: 1 }, ms, freeAt);
+    for (let edge = 0; edge < 12; edge++) {
+      const start = edge * 4000;
+      const part = at(start);
+      expect(part).toMatchObject({ phaseIndex: edge % 4, phaseElapsedMs: 0, seconds: 4 });
+      expect(getBoxPixelHeadIndex(part.boxLapProgress!)).toBe(BOX_PIXEL_CORNER_INDICES[edge % 4]);
+      expect(at(start + 3999)).toMatchObject({ phaseIndex: edge % 4, phaseElapsedMs: 3999, seconds: 1 });
+    }
+    expect(at(5200, 5200).boxLapProgress).toBeNull();
+    expect(at(48000).boxLapProgress).toBeNull();
+    expect(at(60000).boxLapProgress).toBeNull();
+    expect(getPracticeSnapshot('relax_478', { minutes: 1 }, 2000).boxLapProgress).toBeNull();
+  });
   it.each([
     ['box', 1, 48], ['box', 2, 112], ['box', 3, 176],
     ['relax_478', 1, 57], ['relax_478', 2, 114], ['relax_478', 3, 171],

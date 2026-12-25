@@ -30,14 +30,24 @@ interface Props {
   scene: Scene;
   fruit: EmotionFruitType;
   still: boolean;
+  backgroundOnly?: boolean;
 }
-export function QuietScene({ ref, scene, fruit, still }: Props) {
+export function QuietScene({ ref, scene, fruit, still, backgroundOnly = false }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const draw = useRef<SceneHandle['draw']>(() => {});
   const pixel = scene === 'hearth';
   useImperativeHandle(ref, () => ({ draw: (ms, total, idle) => draw.current(ms, total, idle) }), []);
   useLayoutEffect(() => {
     const c = canvas.current?.getContext('2d');
+    if (backgroundOnly) {
+      draw.current = () => {};
+      if (pixel && c) {
+        c.save();
+        paintHearth(c);
+        c.restore();
+      }
+      return;
+    }
     if (!c) return;
     const texture = pixel ? null : paper(c);
     const room = document.createElement('canvas');
@@ -70,12 +80,12 @@ export function QuietScene({ ref, scene, fruit, still }: Props) {
       }
     };
     draw.current(0, 60000);
-  }, [fruit, pixel, scene, still]);
+  }, [fruit, pixel, scene, still, backgroundOnly]);
 
   return (
     <div className="quiet-scene" data-scene={scene} aria-hidden="true">
       {!pixel && <img src={`${import.meta.env.BASE_URL}art/quiet/${scene}.webp`} alt="" draggable={false} />}
-      <canvas ref={canvas} width={pixel ? 152 : 680} height={pixel ? 292 : 380} />
+      {(pixel || !backgroundOnly) && <canvas ref={canvas} width={pixel ? 152 : 680} height={pixel ? 292 : 380} />}
     </div>
   );
 }

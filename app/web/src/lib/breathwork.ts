@@ -18,7 +18,7 @@ interface Mode {
 
 export const BREATHWORK_MODES: Record<BreathworkModeId, Mode> = {
   box: {
-    title: '方盒呼吸 · 4-4-4-4',
+    title: '盒子呼吸 · 4-4-4-4',
     subtitle: '稳住呼吸节奏，适合思绪纷乱时',
     presets: [3, 4, 6],
     defaultSetting: 4,
@@ -96,6 +96,7 @@ export function getBreathworkSnapshot(modeId: BreathworkModeId, settingValue: nu
     phase: phase.id,
     phaseLabel: phase.label,
     phaseCue: phase.cue,
+    phaseElapsedMs,
     phaseProgress,
     phaseRemainingSec: Math.ceil((phaseMs - phaseElapsedMs) / 1000),
     orbScale: getOrbScale(phase.id, phaseProgress, clampedElapsedMs),
@@ -120,6 +121,7 @@ export function getPracticeSnapshot(mode: BreathworkModeId, length: PracticeLeng
   return {
     total, elapsed, guided, guideEnd, done: elapsed >= total,
     phase: part.phase, label: part.phaseLabel, seconds: part.phaseRemainingSec,
+    phaseIndex: part.phaseIndex, phaseElapsedMs: part.phaseElapsedMs, boxLapProgress: part.boxLapProgress,
     remaining: Math.ceil((total - elapsed) / 1000),
     fullness: guided ? (part.orbScale - 0.64) / 0.36 : 0,
   };

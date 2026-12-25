@@ -6,6 +6,7 @@ import {
   type BreathworkModeId, type PracticeLength,
 } from '../lib/breathwork';
 import { QuietScene, SCENES, type Scene, type SceneHandle } from './breathwork/QuietScene';
+import { paintBox, PIXEL_CANVAS_SIZE } from './breathwork/paintBox';
 import { usePracticeSound } from './breathwork/usePracticeSound';
 import './breathwork.css';
 
@@ -19,11 +20,12 @@ interface BreathworkModalProps {
   onClose: () => void;
 }
 
-const modes = {
-  mindful: '自然呼吸 · 正念静坐',
-  box: '方盒呼吸 · 4-4-4-4',
-  relax_478: '放松呼吸 · 4-7-8',
-};
+const modes = [
+  { id: 'mindful', title: '自然呼吸', detail: '正念静坐' },
+  { id: 'box', title: '盒子呼吸', detail: '4-4-4-4' },
+  { id: 'relax_478', title: '放松呼吸', detail: '4-7-8' },
+] as const;
+const boxSteps = ['吸', '屏', '呼', '停'];
 const reduceQuery = '(prefers-reduced-motion: reduce)';
 function listenToMotion(change: () => void) {
   const media = window.matchMedia(reduceQuery);
@@ -33,13 +35,13 @@ function listenToMotion(change: () => void) {
 function clock(seconds: number) {
   return [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
 }
-type Panel = 'modes' | 'more' | 'settings' | null;
+type Panel = 'more' | 'settings' | null;
 type Stage = 'choose' | 'active' | 'paused' | 'end';
 const paths = {
   back: 'M15 5 8 12l7 7',
   tune: 'M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0m6 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
-  down: 'm6 9 6 6 6-6', close: 'm6 6 12 12M18 6 6 18', pause: 'M9 6v12m6-12v12',
-  check: 'm5 12 4 4 10-10', sound: 'M9 18V6l10-2v12M9 18a3 2 0 1 1-6 0 3 2 0 1 1 6 0m10-2a3 2 0 1 1-6 0 3 2 0 1 1 6 0',
+  close: 'm6 6 12 12M18 6 6 18', pause: 'M9 6v12m6-12v12',
+  sound: 'M9 18V6l10-2v12M9 18a3 2 0 1 1-6 0 3 2 0 1 1 6 0m10-2a3 2 0 1 1-6 0 3 2 0 1 1 6 0',
 };
 function Icon({ name }: { name: keyof typeof paths }) {
   return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -66,6 +68,7 @@ export default function BreathworkModal({
   const { play, pauseSound, finishSound } = sound;
   const dialog = useRef<HTMLDialogElement>(null);
   const art = useRef<SceneHandle>(null);
+  const boxCanvas = useRef<HTMLCanvasElement>(null);
   const cue = useRef<HTMLDivElement>(null);
   const startAt = useRef(0);
   const saved = useRef(false);
@@ -83,6 +86,7 @@ export default function BreathworkModal({
   }, [stage, elapsed, onPracticeEnd]);
   const waitingMs = useRef(0);
   const state = getPracticeSnapshot(mode, length, elapsed, freeAt);
+  const showBox = state.boxLapProgress !== null && stage !== 'end';
   const name = snakeName.trim() || '小蛇';
 
   useEffect(() => {
@@ -98,13 +102,15 @@ export default function BreathworkModal({
   }, [panel, stage]);
 
   useLayoutEffect(() => {
-    if (stage !== 'active') art.current?.draw(elapsed, state.total, waitingMs.current);
-  }, [elapsed, stage, scene, state.total, still, activeSnakeFruit]);
+    if (stage === 'active' && !still) return;
+    if (boxCanvas.current) paintBox(boxCanvas.current, state, activeSnakeFruit, still);
+    else art.current?.draw(elapsed, state.total, waitingMs.current);
+  }, [elapsed, stage, scene, mode, state.total, still, activeSnakeFruit, showBox]);
 
   // Let the creature look around even if the player never starts a timer.
   // Carry this offset into the first breath without restarting the pose.
   useEffect(() => {
-    if (stage !== 'choose' || still) return;
+    if (stage !== 'choose' || still || showBox) return;
     const since = performance.now() - waitingMs.current;
     const timer = window.setInterval(() => {
       if (document.hidden) return;
@@ -112,7 +118,7 @@ export default function BreathworkModal({
       art.current?.draw(0, 60000, waitingMs.current);
     }, 60);
     return () => window.clearInterval(timer);
-  }, [stage, still]);
+  }, [stage, still, showBox]);
 
   const pause = useCallback(() => {
     const now = getPracticeSnapshot(mode, length, performance.now() - startAt.current);
@@ -130,7 +136,8 @@ export default function BreathworkModal({
     function tick(now: number) {
       const next = getPracticeSnapshot(mode, length, now - startAt.current, freeAt);
       if (!still && (now - lastDraw >= 1000 / 30 - 1 || next.done)) {
-        art.current?.draw(next.elapsed, next.total, waitingMs.current);
+        if (boxCanvas.current) paintBox(boxCanvas.current, next, activeSnakeFruit, false);
+        else art.current?.draw(next.elapsed, next.total, waitingMs.current);
         cue.current?.style.setProperty('--fill', String(0.2 + 0.8 * next.fullness));
         lastDraw = now;
       }
@@ -155,7 +162,7 @@ export default function BreathworkModal({
       cancelAnimationFrame(frame);
       document.removeEventListener('visibilitychange', hide);
     };
-  }, [finishSound, freeAt, length, mode, pause, play, stage, still]);
+  }, [activeSnakeFruit, finishSound, freeAt, length, mode, pause, play, stage, still]);
 
   function begin(next: PracticeLength) {
     practice.current = eventId();
@@ -180,8 +187,8 @@ export default function BreathworkModal({
   return (
     <dialog ref={dialog} className="breathwork-dialog modal-surface" aria-label={`和${name}一起安静一会儿`}
       onCancel={event => { event.preventDefault(); leave(); }}>
-      <div className="quiet-room" data-view={scene} data-step={stage} data-still={still} data-guided={state.guided}>
-        <QuietScene ref={art} scene={scene} fruit={activeSnakeFruit} still={still} />
+      <div className="quiet-room" data-view={scene} data-step={stage} data-still={still} data-guided={state.guided} data-box={showBox}>
+        <QuietScene ref={art} scene={scene} fruit={activeSnakeFruit} still={still} backgroundOnly={showBox} />
         <div className="quiet-shade" />
         <header className="quiet-tools">
           <button className="quiet-round" type="button" aria-label="关闭呼吸练习" onClick={onClose}>
@@ -192,13 +199,35 @@ export default function BreathworkModal({
             <Icon name={sound.rain || sound.chime ? 'sound' : 'tune'} />
           </button>}
         </header>
+        {showBox && <div className="quiet-box" aria-hidden={panel ? true : undefined}>
+          <div className="quiet-board">
+            <canvas ref={boxCanvas} width={PIXEL_CANVAS_SIZE} height={PIXEL_CANVAS_SIZE} aria-hidden="true" />
+            <div className="quiet-count">
+              {stage === 'choose' ? <span>一圈 16 秒</span> : <>
+                <span aria-live="polite">{state.label}</span>
+                <span role="timer">{state.seconds} <small>秒</small></span>
+              </>}
+            </div>
+          </div>
+        </div>}
         {!panel && (
           <section className="quiet-controls">
+            {showBox && <ol className="quiet-steps" aria-label="盒子呼吸四拍节律">
+              {BREATHWORK_MODES.box.phases.map((phase, i) =>
+                <li key={phase.id} aria-current={stage !== 'choose' && state.phase === phase.id ? 'step' : undefined}>
+                  {boxSteps[i]} {phase.durationSec} 秒
+                </li>)}
+            </ol>}
             {stage === 'choose' && <>
-              <h2>{snakeName.trim() && [...name].length <= 6 ? `和${name}待一会儿` : '一起待一会儿'}</h2>
-              <button type="button" className="quiet-mode" data-autofocus="" onClick={() => setPanel('modes')}>
-                {modes[mode]} <Icon name="down" />
-              </button>
+              {!showBox && <h2>{snakeName.trim() && [...name].length <= 6 ? `和${name}待一会儿` : '一起待一会儿'}</h2>}
+              <div className="quiet-modes" role="group" aria-label="呼吸方式">
+                {modes.map(({ id, title, detail }) => (
+                  <button type="button" key={id} aria-pressed={mode === id} data-autofocus={mode === id ? '' : undefined}
+                    aria-label={`${title} · ${detail}`} onClick={() => setMode(id)}>
+                    {title}<span>{detail}</span>
+                  </button>
+                ))}
+              </div>
               <div className="quiet-start" role="group" aria-label="选择时长，直接开始">
                 {[1,2,3].map(minutes => <button key={minutes} type="button"
                   onClick={() => begin({ minutes })}>{minutes} 分钟</button>)}
@@ -208,7 +237,8 @@ export default function BreathworkModal({
               </button>
             </>}
             {stage === 'active' && <>
-              {state.guided ? <div className="quiet-guide">
+              {showBox ? <p className="quiet-box-cue">{BREATHWORK_MODES.box.phases[state.phaseIndex].cue}</p>
+                : state.guided ? <div className="quiet-guide">
                 <div aria-live="polite">{state.label}</div>
                 <span role="timer">{state.seconds} 秒</span>
                 {!still && <div ref={cue} className="quiet-breath" aria-hidden="true" />}
@@ -234,7 +264,7 @@ export default function BreathworkModal({
                 sound.resumeSound();
               }}>继续</button>
               <div className="quiet-pair">
-                <button type="button" onClick={() => { finishSound(); setStage('choose'); setElapsed(0); }}>重新选择</button>
+                <button type="button" onClick={() => { finishSound(); setStage('choose'); setElapsed(0); setFreeAt(null); }}>重新选择</button>
                 <button type="button" onClick={() => { finishSound(); setStage('end'); }}>到这里就好</button>
               </div>
             </>}
@@ -251,16 +281,9 @@ export default function BreathworkModal({
         {panel && (
           <section className="quiet-sheet" aria-label="练习选项">
             <header>
-              <h2>{panel === 'modes' ? '呼吸方式' : panel === 'more' ? modes[mode] : '此刻的角落'}</h2>
+              <h2>{panel === 'more' ? BREATHWORK_MODES[mode].title : '此刻的角落'}</h2>
               <button type="button" aria-label="收起选项" data-autofocus="" onClick={leave}><Icon name="close" /></button>
             </header>
-            {panel === 'modes' && <>
-              {(Object.keys(modes) as BreathworkModeId[]).map(id => <button type="button" key={id}
-                className="quiet-choice" aria-pressed={mode === id} onClick={() => { setMode(id); setPanel(null); }}>
-                {modes[id]}{mode === id && <Icon name="check" />}
-              </button>)}
-              <p>随时可以回到自然呼吸，或停下来。</p>
-            </>}
             {panel === 'more' && BREATHWORK_MODES[mode].presets.map(preset => {
               const option = mode === 'mindful' ? { minutes: preset / 60 } : { rounds: preset };
               return <button type="button" key={preset} className="quiet-choice" onClick={() => begin(option)}>
