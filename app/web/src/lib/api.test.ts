@@ -41,6 +41,19 @@ describe('companion response boundary', () => {
   const crisis = buildLocalCompanionResponse('我不想活了');
   afterEach(() => vi.restoreAllMocks());
 
+  it('drops narration from an older server without editing user text or the apple', async () => {
+    const text = '我稳稳地接住了球。';
+    const body = { ...normal, mode: 'siliconflow', cleanedText: text, fruitType: 'happy_apple',
+      reply: '小蛇轻轻点头，稳稳地接住你。' };
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(body));
+    await expect(requestCompanionResponse({ ...input, text })).resolves.toEqual({ ...body, reply: '' });
+  });
+
+  it('keeps silent mode even when a server returns an ordinary line', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ ...normal, reply: '我也喜欢晒太阳。' }));
+    await expect(requestCompanionResponse({ ...input, silentMode: true })).resolves.toEqual({ ...normal, reply: '' });
+  });
+
   it.each([
     normal, { ...normal, mode: 'siliconflow' }, { ...normal, reply: '' }, crisis,
   ])('accepts a complete $mode response', async (body) => {

@@ -8,6 +8,7 @@ import { FRUIT_META } from '../game/palettes';
 import { formatLocalDateTime } from '../lib/export';
 import { resolveSharePublicUrl, summarizeStageKeepsake } from '../lib/share';
 import { FruitIcon } from './EmotionApple';
+import { JournalReply } from './JournalReply';
 
 export type ExporterTab = 'free_card' | 'premium_scroll' | 'postcards';
 type ScrollVariant = 'private' | 'deprivatized';
@@ -16,11 +17,7 @@ type PostcardTemplate = 'journal' | 'swatch' | 'attic';
 const BRAND_SUBTITLE = '喂它一颗今日情绪，蜕下一段温柔时光';
 const art = `${import.meta.env.BASE_URL}art/`;
 
-const GENTLE_CAPTIONS = [
-  '把这几天的心情，轻轻夹进纪念册里。',
-  '慢慢蜕皮，不催促自己。',
-  '每一种情绪，都长成了好看的颜色。',
-];
+const CAPTION_PRESETS = ['从山丘寄来', '苹果树下见', '写给明年的我'];
 
 interface ShareCardExporterProps {
   stage: MoltStage;
@@ -177,7 +174,10 @@ export function ShareCardExporter({
               第 {stage.index} 阶段 · 轻分享卡与精装画卷
             </h2>
             <p className="text-[11px] text-muted">
-              分享版不含日记正文。画卷和明信片一起解锁，每阶段 ¥9.90。
+              {tab === 'premium_scroll' && scrollVariant === 'private'
+                ? '私藏版含日记正文和小蛇的回应。'
+                : '分享版不含日记正文。'}
+              {!stage.premiumScrollUnlocked && '画卷和明信片一起解锁，每阶段 ¥9.90。'}
             </p>
           </div>
           <button
@@ -287,19 +287,20 @@ export function ShareCardExporter({
           {/* Optional custom gentle line (never forces text, never exposes diary) */}
           {(tab === 'free_card' || tab === 'postcards' || scrollVariant === 'deprivatized') && (
             <div className="mb-3.5">
-              <label className="block text-[11px] text-muted">
-                可选短句会印在图片上。分享前请检查名字、日期和情绪。
+              <label htmlFor="share-caption" className="block text-[11px] text-muted">
+                短句会印在图片上。分享前请检查名字、日期和情绪。
               </label>
               <input
+                id="share-caption"
                 type="text"
                 maxLength={42}
                 value={caption}
                 onChange={(e) => setCaption(e.target.value)}
-                placeholder="可留空，或写一句想留给这段时光的话…"
+                placeholder="写一句话（可留空）"
                 className="mt-1 w-full rounded-2xl border border-soft bg-elevated px-3 py-1.5 text-xs text-ink outline-none focus:border-focus"
               />
               <div className="mt-1.5 flex flex-wrap gap-1.5">
-                {GENTLE_CAPTIONS.map((preset) => (
+                {CAPTION_PRESETS.map((preset) => (
                   <button
                     key={preset}
                     type="button"
@@ -445,11 +446,7 @@ export function ShareCardExporter({
                               </span>
                             </div>
                             <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-ink [overflow-wrap:anywhere]">{entry.cleanedText}</p>
-                            {entry.reply && (
-                              <p className="font-storybook mt-1 text-[11px] text-[#6C5846]">
-                                小蛇：{entry.reply}
-                              </p>
-                            )}
+                            <JournalReply reply={entry.reply} className="font-storybook mt-1 text-[11px] text-[#6C5846]" />
                           </div>
                         ))
                       )}
@@ -468,9 +465,9 @@ export function ShareCardExporter({
                           </span>
                         ))}
                       </div>
-                      <p className="font-storybook mt-3 text-xs leading-relaxed text-ink">
-                        {caption.trim() || '这一段时光被妥帖装订在纪念册里，随时可以回头看看。'}
-                      </p>
+                      {caption.trim() && <p className="font-storybook mt-3 text-xs leading-relaxed text-ink">
+                        {caption.trim()}
+                      </p>}
                     </div>
                   )}
                 </div>
@@ -496,9 +493,9 @@ export function ShareCardExporter({
                           {dominantMeta.name}
                         </span>
                       </div>
-                      <p className="font-storybook mt-1.5 text-xs leading-relaxed text-[#5C4E41]">
-                        {caption.trim() || '天窗透进暖光的时候，小蛇在洞屋里替你留着这一季的颜色。'}
-                      </p>
+                      {caption.trim() && <p className="font-storybook mt-1.5 text-xs leading-relaxed text-[#5C4E41]">
+                        {caption.trim()}
+                      </p>}
                     </div>
                   )}
                   {postcardTemplate === 'journal' && (
@@ -523,9 +520,9 @@ export function ShareCardExporter({
                           <FruitIcon fruitType={stage.dominantFruit} className="h-8 w-8" />
                         </div>
                       </div>
-                      <p className="mt-3 border-l-2 border-[#B68D65] pl-2.5 text-xs leading-relaxed text-ink">
-                        {caption.trim() || '不评判、不催促，只把真实度过的日子做成邮票。'}
-                      </p>
+                      {caption.trim() && <p className="mt-3 border-l-2 border-[#B68D65] pl-2.5 text-xs leading-relaxed text-ink">
+                        {caption.trim()}
+                      </p>}
                       <p className="mt-3 text-right font-mono text-[10px] text-muted">
                         {dateRange}
                       </p>
@@ -565,7 +562,7 @@ export function ShareCardExporter({
                   单阶段精装画卷 & 3 套定制明信片模板（¥9.90）
                 </p>
                 <p className="mt-1 text-[11px] text-muted">
-                  通过支付宝付款解锁本阶段高清无水印导出；你的原始记录与免费轻分享卡始终免费。
+                  解锁后可导出本阶段的高清无水印图片。
                 </p>
                 <button
                   type="button"

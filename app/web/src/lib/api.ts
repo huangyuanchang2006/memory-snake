@@ -1,5 +1,5 @@
-import { ordinaryDetail } from '../../../server/src/ai/ordinary';
-import type { CrisisResource, DlcSceneId, EmotionFruitType, HealthResponse, OrderRecord, RespondResponse } from '../types/domain';
+import { cleanOrdinaryReply, ordinaryResponse } from '../../../server/src/ai/ordinary';
+import type { CrisisResource, DlcSceneId, HealthResponse, OrderRecord, RespondResponse } from '../types/domain';
 import { isCompanionResponse } from './companionValidation';
 
 const FREE_CRISIS_RESOURCES: CrisisResource[] = [
@@ -22,28 +22,6 @@ const ENGLISH_CRISIS_PATTERNS = [
   /\b(?:don['’]?t\s+want\s+to\s+live|can['’]?t\s+go\s+on\s+living)\b/i,
 ];
 
-const FRUIT_PROFILES: Record<EmotionFruitType, { keywords: RegExp; reply: string }> = {
-  calm_dew: {
-    keywords: /平静|放空|释然|惬意|安心|安静|放松|\b(?:calm|peaceful|relaxed|relieved|at ease)\b/giu,
-    reply: '这片刻就这样轻轻地留在这里。',
-  },
-  evening_wind: {
-    keywords: /累|疲惫|委屈|难过|伤心|失落|孤单|想哭|\b(?:tired|exhausted|sad|lonely|hurt|downhearted)\b/giu,
-    reply: '听起来，这一刻有些沉重。',
-  },
-  amber_pinecone: {
-    keywords: /焦虑|紧张|担心|不安|压力|烦躁|心烦|思绪很乱|脑子很乱|\b(?:anxious|worried|overwhelmed|stressed|stress|nervous|restless)\b/giu,
-    reply: '这些纷乱的感受，我听见了。',
-  },
-  happy_apple: {
-    keywords: /开心|高兴|快乐|轻快|小确幸|惊喜|幸福|\b(?:happy|joyful|excited|delighted|proud|thrilled)\b/giu,
-    reply: '听见你话里那一点欢喜了。',
-  },
-};
-
-const FRUIT_TYPES = Object.keys(FRUIT_PROFILES) as EmotionFruitType[];
-
-// shortcut: mirrors app/server fallback & crisis guard for static GitHub Pages preview; unify when a live backend is deployed
 export function buildLocalCompanionResponse(text: string, silentMode?: boolean): RespondResponse {
   const cleanedText = text.trim();
   if (!cleanedText || cleanedText.length > 2000) {
@@ -67,23 +45,10 @@ export function buildLocalCompanionResponse(text: string, silentMode?: boolean):
     };
   }
 
-  let fruitType: EmotionFruitType = 'calm_dew';
-  let highestScore = 0;
-  for (const candidate of FRUIT_TYPES) {
-    const score = new Set(normalized.toLowerCase().match(FRUIT_PROFILES[candidate].keywords)).size;
-    if (score > highestScore) {
-      fruitType = candidate;
-      highestScore = score;
-    }
-  }
-
-  const detail = ordinaryDetail(normalized, highestScore > 0, fruitType);
-  if (detail) fruitType = detail[1];
   return {
     isCrisis: false,
     cleanedText,
-    fruitType,
-    reply: silentMode ? '' : detail?.[2] ?? FRUIT_PROFILES[fruitType].reply,
+    ...ordinaryResponse(normalized, silentMode),
     mode: 'fallback',
   };
 }
@@ -132,7 +97,9 @@ export async function requestCompanionResponse(payload: {
   if (!isCompanionResponse(data)) {
     throw new Error('收到的回应不完整，本次未记录，请重试。');
   }
-  return data;
+  // An older server can still return a narrated action. Keep the record and fruit.
+  if (data.isCrisis) return data;
+  return { ...data, reply: payload.silentMode ? '' : cleanOrdinaryReply(data.reply) };
 }
 
 export type TranscribeResult =
@@ -168,7 +135,7 @@ export async function requestAudioTranscription(
     return {
       ok: false,
       unconfigured: true,
-      message: '当前为纯静态演示版，未连接云端语音转写；可改用浏览器语音或文字输入。',
+      message: '暂时连不上云端转写，请重试或打字。',
     };
   }
 

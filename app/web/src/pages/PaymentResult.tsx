@@ -62,19 +62,19 @@ export function PaymentResult({
       <main className="parchment-note w-full max-w-[440px] p-6">
         <p className="text-[11px] tracking-wider text-[#6C6156]">SNACKSNAKE · 情绪贪吃蛇</p>
         <h1 className="font-storybook mt-1 text-lg font-semibold text-[#2F2923]">
-          支付宝订单状态确认
+          支付宝订单
         </h1>
 
         {!outTradeNo ? (
           <div className="mt-4 rounded-xl border border-[#3D2F26]/20 bg-[#F3EDE2]/80 p-4 text-xs leading-relaxed text-[#5C4E41]">
-            <p className="font-medium text-[#2F2923]">当前未携带订单号参数</p>
+            <p className="font-medium text-[#2F2923]">缺少订单号，无法查询付款结果</p>
             <p className="mt-1.5">
-              本页面仅用于接收支付宝网页支付回跳，并通过服务端主动查单（`alipay.trade.query`）核实交易状态。未指定订单时不会自动发放任何权益。
+              如已付款，请保留支付宝交易号，在付款时使用的浏览器中打开原订单页面。
             </p>
           </div>
         ) : loading ? (
           <div className="mt-4 rounded-xl border border-[#3D2F26]/20 bg-[#F3EDE2]/80 p-4 text-xs text-[#5C4E41]">
-            正在向服务端核验订单 <span className="font-mono">{outTradeNo}</span> 的真实支付结果…
+            正在核验订单 <span className="font-mono">{outTradeNo}</span>…
           </div>
         ) : errorMsg || payment?.kind === 'unconfirmed' ? (
           <div
@@ -82,7 +82,8 @@ export function PaymentResult({
             role="alert"
           >
             <p className="font-medium">暂未确认支付结果</p>
-            <p className="mt-1">{errorMsg || '订单信息与支付结果暂时无法核对，请保留订单号，稍后重试。'}</p>
+            <p className="mt-1">{errorMsg || '请保留订单号，稍后重新查询。'}</p>
+            <p className="mt-1 break-all font-mono">{outTradeNo}</p>
             <button
               type="button"
               onClick={retry}
@@ -139,7 +140,7 @@ export function PaymentResult({
             </dl>
             {stageId && (
               <p className="mt-2.5 text-[11px]">
-                回到洞屋打开「蜕皮纪念册」，即可导出本阶段高清双版本水彩长卷与 3 套定制明信片。
+                在「蜕皮纪念册」可导出本阶段的私藏版、分享版画卷和 3 套明信片。
               </p>
             )}
           </div>
@@ -149,12 +150,12 @@ export function PaymentResult({
           </p>
         ) : (
           <div className="mt-4 rounded-xl border border-[#B68D65]/60 bg-[#F7ECDA] p-4 text-xs text-[#5A4635]">
-            <p className="font-medium text-[#2F2923]">订单尚未完成付款（{result?.tradeStatus || 'WAIT_BUYER_PAY'}）</p>
+            <p className="font-medium text-[#2F2923]">等待付款</p>
             <p className="mt-1">
               商户订单号：<span className="font-mono">{outTradeNo}</span>
             </p>
             <p className="mt-1 text-[11px]">
-              如果你刚刚在支付宝完成付款，请稍等片刻点击下方按钮重新向服务端查单确认。
+              如已付款，请稍后刷新，无需重复付款。
             </p>
             <button
               type="button"
@@ -167,9 +168,6 @@ export function PaymentResult({
         )}
 
         <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-[#3D2F26]/14 pt-4">
-          <p className="w-full text-[10px] text-[#6C6156]">
-            前台回跳仅作通知，最终结果以服务端查单/验签为准。
-          </p>
           {!loading && !errorMsg && purchasedScene && sceneMeta && (
             <button
               type="button"

@@ -1,7 +1,7 @@
-import { ordinaryDetail } from './ordinary.js';
+import { cleanOrdinaryReply, fruitTypes, ordinaryResponse, type EmotionFruitType } from './ordinary.js';
 import { checkCrisis, type CrisisResource } from '../safety/crisisGuard.js';
 
-export type EmotionFruitType = 'happy_apple' | 'calm_dew' | 'evening_wind' | 'amber_pinecone';
+export type { EmotionFruitType } from './ordinary.js';
 export type RespondInput = { text: string; source: 'voice' | 'text'; silentMode?: boolean };
 export type RespondResult = {
   isCrisis: boolean;
@@ -12,48 +12,14 @@ export type RespondResult = {
   mode: 'crisis_guard' | 'siliconflow' | 'fallback';
 };
 
-const fruitProfiles: Record<EmotionFruitType, { keywords: RegExp; reply: string }> = {
-  calm_dew: {
-    keywords: /平静|放空|释然|惬意|安心|安静|放松|\b(?:calm|peaceful|relaxed|relieved|at ease)\b/giu,
-    reply: '这片刻就这样轻轻地留在这里。',
-  },
-  evening_wind: {
-    keywords: /累|疲惫|委屈|难过|伤心|失落|孤单|想哭|\b(?:tired|exhausted|sad|lonely|hurt|downhearted)\b/giu,
-    reply: '听起来，这一刻有些沉重。',
-  },
-  amber_pinecone: {
-    keywords: /焦虑|紧张|担心|不安|压力|烦躁|心烦|思绪很乱|脑子很乱|\b(?:anxious|worried|overwhelmed|stressed|stress|nervous|restless)\b/giu,
-    reply: '这些纷乱的感受，我听见了。',
-  },
-  happy_apple: {
-    keywords: /开心|高兴|快乐|轻快|小确幸|惊喜|幸福|\b(?:happy|joyful|excited|delighted|proud|thrilled)\b/giu,
-    reply: '听见你话里那一点欢喜了。',
-  },
-};
-
-const fruitTypes = Object.keys(fruitProfiles) as EmotionFruitType[];
 const defaultBaseUrl = 'https://api.siliconflow.cn/v1';
 
 export function buildFallbackResponse(text: string, silentMode?: boolean): RespondResult {
   const cleanedText = text.trim();
-  const normalized = cleanedText.normalize('NFKC');
-  let fruitType: EmotionFruitType = 'calm_dew';
-  let highestScore = 0;
-  for (const candidate of fruitTypes) {
-    const score = new Set(normalized.toLowerCase().match(fruitProfiles[candidate].keywords)).size;
-    if (score > highestScore) {
-      fruitType = candidate;
-      highestScore = score;
-    }
-  }
-
-  const detail = ordinaryDetail(normalized, highestScore > 0, fruitType);
-  if (detail) fruitType = detail[1];
   return {
     isCrisis: false,
     cleanedText,
-    fruitType,
-    reply: silentMode ? '' : detail?.[2] ?? fruitProfiles[fruitType].reply,
+    ...ordinaryResponse(cleanedText.normalize('NFKC'), silentMode),
     mode: 'fallback',
   };
 }
@@ -83,7 +49,7 @@ export function parseModelJsonPayload(
   return {
     cleanedText: cleaned || originalText.trim(),
     fruitType,
-    reply: silentMode ? '' : Array.from(reply).slice(0, 40).join(''),
+    reply: silentMode ? '' : cleanOrdinaryReply(reply),
   };
 }
 
@@ -108,7 +74,11 @@ export async function generateCompanionResponse(
     'fruitType 只能是 happy_apple（开心、轻快）、calm_dew（平静、放空或中性）、evening_wind（疲惫、委屈、难过）、amber_pinecone（焦虑、思绪杂乱）之一。',
     input.silentMode
       ? 'reply 必须是空字符串。'
-      : 'reply 只写一句至多 40 字的温和克制回应，回应具体细节，不猜测未表达的感受，不强行积极。不评判，不给建议，不说教，不追问，不做诊断或医疗承诺。',
+      : [
+          'reply 像朋友闲聊，挑原话里一个具体细节，最多一句、40 字以内。对方说「赶上最后一班车」，可以回「还好赶上了末班车！」',
+          '没有合适的细节就返回空字符串。画面已有小蛇的动作，禁止旁白、动作描写、复述情绪、套话安慰、接住情绪的比喻和自我辩解。',
+          '不猜测、不强行积极、不评判、不给建议、不说教、不追问、不做诊断或医疗承诺。',
+        ].join(''),
     '只输出严格 JSON 对象，字段为 cleanedText、fruitType、reply。不要输出 Markdown 或其他内容。',
   ].join('\n');
 

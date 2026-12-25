@@ -11,6 +11,7 @@ import {
   formatLocalDateTime,
 } from '../lib/export';
 import { FruitIcon } from './EmotionApple';
+import { JournalReply } from './JournalReply';
 import type { ExporterTab } from './ShareCardExporter';
 
 interface KeepsakeAlbumProps {
@@ -55,14 +56,14 @@ export function KeepsakeAlbum({
     const md = exportEntriesToMarkdown({ snakeName, stages, entries });
     const stamp = new Date().toISOString().slice(0, 10);
     downloadTextFile(`snacksnake-${stamp}.md`, md, 'text/markdown;charset=utf-8');
-    setExportNotice('已导出 Markdown 备份（永久免费）。');
+    setExportNotice('已导出 Markdown 备份，含原始记录。');
   };
 
   const handleExportJson = () => {
     const json = exportEntriesToJson({ snakeName, stages, entries });
     const stamp = new Date().toISOString().slice(0, 10);
     downloadTextFile(`snacksnake-${stamp}.json`, json, 'application/json;charset=utf-8');
-    setExportNotice('已导出标准 JSON 备份（含原始记录，永久免费）。');
+    setExportNotice('已导出 JSON 备份，含原始记录。');
   };
 
   const renderEntryCard = (entry: JournalEntry) => {
@@ -181,12 +182,10 @@ export function KeepsakeAlbum({
           </p>
         )}
 
-        {/* Snake's restrained reply */}
-        {typeof entry.reply === 'string' && entry.reply && (
-          <p className="font-storybook mt-2 border-l-2 border-[#B68D65]/80 pl-2.5 text-[12.5px] leading-relaxed text-[#5C4F43]">
-            小蛇：{entry.reply}
-          </p>
-        )}
+        <JournalReply
+          reply={entry.reply}
+          className="font-storybook mt-2 border-l-2 border-[#B68D65]/80 pl-2.5 text-[12.5px] leading-relaxed text-[#5C4F43]"
+        />
 
         {/* Quiet Row Actions */}
         <div className="mt-2 flex items-center justify-end gap-3 text-[11px] text-muted">
@@ -242,7 +241,7 @@ export function KeepsakeAlbum({
               {snakeName ? `${snakeName} 的蜕皮纪念册` : '蜕皮纪念册'}
             </h2>
             <p className="text-[11px] text-muted">
-              共 {entries.length} 条记录 · 原始文字永久归你所有，免费查看、导出与删除
+              共 {entries.length} 条记录 · 原文可免费查看、导出和删除
             </p>
           </div>
 
@@ -288,7 +287,7 @@ export function KeepsakeAlbum({
               />
               <p className="font-storybook text-sm font-medium text-ink">纪念册还空着</p>
               <p className="mt-1 text-xs text-muted">
-                回到洞屋或小院对小蛇说一句话，每累计 {MOLT_THRESHOLD} 条记录就会留下一张新的蜕皮标本。
+                每记满 {MOLT_THRESHOLD} 条，这里就会多一张蜕皮标本。
               </p>
             </div>
           ) : tab === 'stages' ? (
@@ -327,8 +326,8 @@ export function KeepsakeAlbum({
                             </h3>
                             <span className="text-[11px] text-muted">
                               {stage.completedAt
-                                ? '已夹页归档'
-                                : `再记 ${Math.max(0, MOLT_THRESHOLD - stageEntries.length)} 条蜕皮`}
+                                ? '已归档'
+                                : `${stageEntries.length} / ${MOLT_THRESHOLD} 条`}
                             </span>
                           </div>
                           <p className="mt-0.5 text-[11px] text-muted">
@@ -482,7 +481,7 @@ export function KeepsakeAlbum({
               ))}
           </div>
           <p className="mt-2 text-[10px] text-muted">
-            隐私与非医疗声明：记录默认仅保存在你的本机浏览器中；本应用不做任何医疗诊断或疗效承诺。
+            日记保存在此浏览器。换设备或清理浏览器数据前，请先导出备份。
           </p>
         </div>
       </motion.div>

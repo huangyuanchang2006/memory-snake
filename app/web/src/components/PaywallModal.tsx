@@ -54,11 +54,11 @@ export function PaywallModal({
       if (form) {
         form.submit();
       } else {
-        setErrorMsg('未收到有效的支付宝跳转表单，请检查服务端日志。');
+        setErrorMsg('无法打开支付宝，请稍后重试。');
         setSubmitting(false);
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : '发起支付宝收银台失败，请稍后重试。');
+      setErrorMsg(err instanceof Error ? err.message : '无法打开支付宝，请稍后重试。');
       setSubmitting(false);
     }
   };
@@ -155,7 +155,7 @@ export function PaywallModal({
               onClick={() => onPreviewKeepsake(stage, 'premium_scroll')}
               className="mt-2.5 rounded-lg border border-[#B68D65] bg-elevated px-3 py-1.5 text-[11px] font-medium text-ink hover:bg-surface disabled:opacity-55"
             >
-              先看完整大图试阅
+              预览完整画卷
             </button>
 
             <div className="mt-3 grid grid-cols-2 divide-x divide-[#8C6545]/25 rounded-2xl border border-[#B68D65]/50 bg-surface text-[11px] leading-relaxed text-ink">
@@ -163,8 +163,8 @@ export function PaywallModal({
                 <h4 className="font-storybook font-semibold text-ink">永久免费</h4>
                 <ul className="mt-1.5 list-disc space-y-1 pl-3">
                   <li>日常记录与陪伴</li>
-                  <li>原始记录查删与 MD / JSON 导出</li>
-                  <li>去私密轻分享卡</li>
+                  <li>原文查看、删除和 Markdown / JSON 导出</li>
+                  <li>不含正文的轻分享卡</li>
                   <li>像素贪吃蛇</li>
                 </ul>
               </section>
@@ -186,13 +186,13 @@ export function PaywallModal({
                     支
                   </span>
                   <div>
-                    <p className="text-xs font-semibold text-ink">支付宝网页支付（Alipay）</p>
+                    <p className="text-xs font-semibold text-ink">支付宝网页支付</p>
                     <p className="text-[10px] text-muted">
                       {payMode === 'sandbox'
-                        ? '当前为支付宝官方沙箱收银台（alipay.trade.page.pay）'
+                        ? '支付宝沙箱 · 模拟支付'
                         : payMode === 'production'
-                          ? '支付宝官方网页收银台（支持 PC 与手机浏览器）'
-                          : '当前为静态演示环境，需启动本机服务端唤起支付宝收银台'}
+                          ? '支持电脑和手机浏览器'
+                          : '当前可预览画卷和明信片'}
                     </p>
                   </div>
                 </div>
@@ -218,7 +218,7 @@ export function PaywallModal({
               </button>
 
               <p className="mt-2 text-[10px] leading-relaxed text-muted">
-                付款后请回到当前浏览器，核验订单并保存本阶段权益。日记仅存本机，建议另存备份。
+                付款后请回到此浏览器，完成订单核验并保存解锁信息。
               </p>
             </div>
           </section>
@@ -228,7 +228,7 @@ export function PaywallModal({
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h3 className="font-storybook text-xs font-semibold text-ink">
-                  SnackSnake 陪伴月卡（敬请期待）
+                  SnackSnake 陪伴月卡（筹备中）
                 </h3>
                 <p className="mt-0.5 text-[11px] text-muted">
                   计划 ¥19/月 · 仅登记意向，不扣费
@@ -240,18 +240,13 @@ export function PaywallModal({
                 onClick={onRegisterMonthlyInterest}
                 className="shrink-0 rounded-2xl border border-soft bg-elevated px-3 py-1.5 text-[11px] font-medium text-ink hover:bg-warm hover:text-ink disabled:border-[#4F7E7B] disabled:bg-[#E7F0EE] disabled:text-[#2A4D50]"
               >
-                {monthlyPassInterested ? '已登记上线提醒 ✓' : '预约上线 / 意向登记'}
+                {monthlyPassInterested ? '已登记意向 ✓' : '登记意向'}
               </button>
             </div>
             <p className="mt-2 text-[11px] leading-relaxed text-muted">
-              规划权益：洞屋季节氛围与摆件、游戏机限定外壳/卡带、更高语音转写额度、包含当期精装回忆画卷。
+              计划包含季节布置、街机外壳和卡带、更多语音转写额度及当期精装回忆画卷。
             </p>
           </section>
-
-          {/* Permanent Free Data Sovereignty Pledge */}
-          <p className="text-center text-[10px] leading-relaxed text-muted">
-            永久免费承诺：日常倾诉陪伴、原始文字/原声查看与删除、标准 Markdown / JSON 导出及基础去私密轻分享卡永久免费。
-          </p>
         </div>
 
         {/* Hidden form mount for Alipay pageExec POST submission */}

@@ -87,8 +87,11 @@ async function check(width, skin, reduced) {
     await pose('reply_nod');
     await p.getByRole('button', { name: '收起回应' }).waitFor();
     await pose('reply_nod');
-    assert.equal(await pet.locator('svg').count(), 1);
-    await p.waitForTimeout(300);
+    const apple = pet.locator('[data-fruit="calm_dew"]');
+    await apple.waitFor();
+    assert(await apple.evaluate(node => node.clientWidth > 0 && node.clientHeight > 0));
+    assert.doesNotMatch(await p.locator('main').innerText(), /接住|靠过来|尾尖染上|这一刻化作/);
+    await p.waitForTimeout(210);
     await shot('nod');
     await pose('molting');
     await pet.locator('[data-molt="evening_wind"]').waitFor();

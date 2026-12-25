@@ -27,10 +27,10 @@ export function ScenePaywallModal({ payMode, onClose }: ScenePaywallModalProps) 
       if (!host) return;
       host.innerHTML = formHtml;
       const form = host.querySelector('form');
-      if (!form) throw new Error('未收到有效的支付宝跳转表单，请稍后重试。');
+      if (!form) throw new Error('无法打开支付宝，请稍后重试。');
       form.submit();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : '发起支付宝收银台失败，请稍后重试。');
+      setErrorMsg(err instanceof Error ? err.message : '无法打开支付宝，请稍后重试。');
       setSubmitting(false);
     }
   };
@@ -84,7 +84,7 @@ export function ScenePaywallModal({ payMode, onClose }: ScenePaywallModalProps) 
             {submitting ? '正在前往支付宝收银台…' : isAlipayReady ? `支付宝支付 ¥${priceYuan} · 解锁场景` : '支付宝暂不可用'}
           </button>
           <p className="text-center text-[10px] leading-relaxed text-muted">
-            洞屋、小院、日常记录与陪伴、原始记录查删与标准导出、基础轻分享卡、呼吸练习、复古街机和危机求助永久免费。
+            洞屋、小院、日记、基础分享卡、呼吸练习、街机和危机求助永久免费。可免费查看、删除或导出原文。
           </p>
         </div>
         <div ref={formHostRef} className="hidden" aria-hidden="true" />
