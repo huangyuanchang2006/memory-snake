@@ -63,6 +63,7 @@ type VoiceModeState =
 
 interface VoiceSession {
   controller: AbortController;
+  engine: 'cloud' | 'browser';
   finishRequested: boolean;
   transcript: SpeechTranscript;
 }
@@ -113,6 +114,7 @@ function ActiveRecordDock({
   const [liveTranscript, setLiveTranscript] = useState('');
   const [volumeLevel, setVolumeLevel] = useState(0);
   const [diagnosis, setDiagnosis] = useState<SpeechErrorDiagnosis | null>(null);
+  const [failedEngine, setFailedEngine] = useState<'cloud' | 'browser' | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   const sessionRef = useRef<VoiceSession | null>(null);
@@ -125,7 +127,7 @@ function ActiveRecordDock({
   const timerRef = useRef<number | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const flushTimer = useRef<number | null>(null);
-  const cloudForDraft = useRef(false);
+  const voiceEngineForDraft = useRef<'cloud' | 'browser' | null>(null);
   const submittingRef = useRef(false);
   const draftRef = useRef(textDraft);
   const draftRevisionRef = useRef(0);
@@ -283,6 +285,7 @@ function ActiveRecordDock({
     stopVoiceSession();
     setLiveTranscript('');
     setDiagnosis(null);
+    setFailedEngine(null);
     setStatusMessage(null);
     setVoiceState('idle');
   }, [stopVoiceSession]);
@@ -312,11 +315,13 @@ function ActiveRecordDock({
   }, [cancelVoiceSession]);
 
   const showVoiceFailure = useCallback((error: SpeechErrorDiagnosis) => {
+    const engine = sessionRef.current?.engine ?? null;
     const heard = sessionRef.current?.transcript.text;
     if (heard) acceptSegment(heard);
     stopVoiceSession();
     setLiveTranscript('');
     setDiagnosis(error);
+    setFailedEngine(engine);
     setStatusMessage(null);
     setVoiceState('fallback_help');
   }, [acceptSegment, stopVoiceSession]);
@@ -337,7 +342,7 @@ function ActiveRecordDock({
     if (ok) {
       if (draftRevisionRef.current === revision) {
         changeDraft('');
-        cloudForDraft.current = false;
+        voiceEngineForDraft.current = null;
         setDictated(false);
       }
       return;
@@ -501,7 +506,10 @@ function ActiveRecordDock({
       mediaStreamRef.current = stream;
       const chunks: Blob[] = [];
       const mimeType = pickSupportedAudioMimeType((m) => MediaRecorder.isTypeSupported(m));
-      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      const recorder = new MediaRecorder(
+        stream,
+        mimeType ? { mimeType, audioBitsPerSecond: 24000 } : { audioBitsPerSecond: 24000 },
+      );
       mediaRecorderRef.current = recorder;
 
       recorder.ondataavailable = (event) => {
@@ -572,18 +580,28 @@ function ActiveRecordDock({
   const canRecordCloud = aiMode === 'siliconflow' && typeof navigator !== 'undefined' &&
     typeof navigator.mediaDevices?.getUserMedia === 'function' && typeof MediaRecorder !== 'undefined';
 
-  const startVoiceFlow = useCallback((cloud = false) => {
+  const startVoiceFlow = useCallback((mode?: 'cloud' | 'browser') => {
     if (textOnly || isSubmitting || submittingRef.current || voiceDisabled || sessionRef.current) return;
-    const session: VoiceSession = { controller: new AbortController(), finishRequested: false, transcript: new SpeechTranscript() };
+    const hasBrowserSpeech = Boolean(getBrowserSpeechRecognition());
+    // A deliberate switch after an error should last for this draft only.
+    if (mode === 'cloud' && canRecordCloud) voiceEngineForDraft.current = 'cloud';
+    else if (mode === 'browser' && hasBrowserSpeech) voiceEngineForDraft.current = 'browser';
+    const engine: 'cloud' | 'browser' =
+      canRecordCloud && voiceEngineForDraft.current !== 'browser' ? 'cloud' : 'browser';
+    const session: VoiceSession = {
+      controller: new AbortController(),
+      engine,
+      finishRequested: false,
+      transcript: new SpeechTranscript(),
+    };
     sessionRef.current = session;
     textareaRef.current?.blur();
     onComposerOpenChange(false);
     setDiagnosis(null);
+    setFailedEngine(null);
     setLiveTranscript('');
     setElapsedSec(0);
-    // A deliberate switch after a browser error should last for this draft only.
-    if (cloud && canRecordCloud) cloudForDraft.current = true;
-    if (canRecordCloud && (cloudForDraft.current || !getBrowserSpeechRecognition())) {
+    if (engine === 'cloud') {
       void startCloudRecorderSession(session);
       return;
     }
@@ -600,7 +618,7 @@ function ActiveRecordDock({
 
   const cancelTake = () => {
     cancelVoiceSession();
-    if (!draftRef.current) cloudForDraft.current = false;
+    if (!draftRef.current) voiceEngineForDraft.current = null;
     onComposerOpenChange(Boolean(draftRef.current));
   };
 
@@ -660,8 +678,13 @@ function ActiveRecordDock({
                   </button>
                 </div>
                 <p className="mt-1 text-[11px] leading-relaxed text-muted">{diagnosis.detail}</p>
-                {canRecordCloud && getBrowserSpeechRecognition() && (
-                  <button type="button" onClick={() => startVoiceFlow(true)} className="mt-1 min-h-9 text-xs font-medium text-ink underline">
+                {failedEngine === 'cloud' && getBrowserSpeechRecognition() && (
+                  <button type="button" onClick={() => startVoiceFlow('browser')} className="mt-1 min-h-9 text-xs font-medium text-ink underline">
+                    改用浏览器语音识别
+                  </button>
+                )}
+                {failedEngine === 'browser' && canRecordCloud && (
+                  <button type="button" onClick={() => startVoiceFlow('cloud')} className="mt-1 min-h-9 text-xs font-medium text-ink underline">
                     改用云端录音，暂停后转写
                   </button>
                 )}
@@ -700,7 +723,7 @@ function ActiveRecordDock({
                 if (sessionRef.current) return;
                 changeDraft(e.target.value);
                 if (!e.target.value) {
-                  cloudForDraft.current = false;
+                  voiceEngineForDraft.current = null;
                   setDictated(false);
                 }
               }}

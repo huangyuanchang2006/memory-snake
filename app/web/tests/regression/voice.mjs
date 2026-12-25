@@ -45,9 +45,12 @@ async function scenario(name, options, run) {
       transcriptionGates.push(gate);
       const request = route.request();
       transcriptionRequests.push({ method: request.method(), type: request.headers()['content-type'], size: request.postDataBuffer()?.length });
-      const rawText = await gate.promise;
+      const outcome = await gate.promise;
       // Genuine fetch abort may have discarded the underlying request, even with a response ready.
-      return route.fulfill({ json: { rawText } }).catch(() => {});
+      if (typeof outcome === 'object' && outcome !== null) {
+        return route.fulfill({ status: outcome.status, json: outcome.body }).catch(() => {});
+      }
+      return route.fulfill({ json: { rawText: outcome } }).catch(() => {});
     }
     if (url.pathname === '/api/respond') {
       const body = route.request().postDataJSON();
@@ -293,7 +296,7 @@ try {
     await pause();
     await sendVoice('语音甲语音乙');
   });
-  await scenario('live-edit-resume-once', { aiMode: 'siliconflow', viewport: { width: 360, height: 800 } }, async ({
+  await scenario('live-edit-resume-once', { aiMode: 'fallback', viewport: { width: 360, height: 800 } }, async ({
     page, start, pause, resume, count, state, composer, send, draft, emit, assertEmpty, assertSaved, screenshot,
   }) => {
     await start();
@@ -370,31 +373,39 @@ try {
     await emit(0, '停下来才有文字');
     await sendVoice('停下来才有文字');
   });
-  await scenario('preserve-speech-on-browser-failure', { aiMode: 'siliconflow' }, async ({
+  await scenario('cloud-browser-fallback-switch', { aiMode: 'siliconflow' }, async ({
     page, start, pause, resume, count, text, emit, draft, composer, state, release, sendVoice, assertEmpty,
   }) => {
     await start();
+    await text('正在录音（云端转写）');
+    await count('recognizers', 0);
+    await pause();
+    await release(0, { status: 502, body: { error: 'ASR_FAILED', message: '语音转写暂时不可用，请改用文字输入。' } });
+    await text('云端语音转写未能完成');
+    await page.getByRole('button', { name: '改用浏览器语音识别', exact: true }).click();
+    await text('正在聆听（实时字幕）');
     await count('recognizers', 1);
     await emit(0, '今天有点类', false);
     await page.evaluate(() => window.__voiceTest.recognizers[0].onerror({ error: 'network' }));
     await draft('今天有点类', true);
     await composer.fill('今天有点累，');
-    assert.deepEqual((await state()).streams, []);
     await assertEmpty();
     await page.getByRole('button', { name: /改用云端录音/ }).click();
     await text('正在录音（云端转写）');
     await pause();
-    await release(0, '想休息');
+    await release(1, '想休息');
     await draft('今天有点累，想休息', true);
     await assertEmpty();
     await resume();
     await text('正在录音（云端转写）');
     await pause();
-    await release(1, '一会儿');
+    await release(2, '一会儿');
     await sendVoice('今天有点累，想休息一会儿');
     await page.getByRole('button', { name: '收起回应' }).click();
     await start();
-    await count('recognizers', 2);
+    await text('正在录音（云端转写）');
+    await count('recognizers', 1);
+    assert.equal((await state()).streams.length, 4);
   });
   await scenario('first-visit-text-to-voice', { aiMode: 'fallback', firstVisit: true }, async ({
     page, pause, composer, draft, count, emit, assertEmpty, sendVoice,
@@ -434,9 +445,10 @@ try {
     await composer.fill('今天吃到了一块芝士蛋糕');
     await sendVoice('今天吃到了一块芝士蛋糕');
   });
-  await scenario('cloud-happy-path', cloud, async ({ start, pause, text, state, release, sendVoice }) => {
+  await scenario('cloud-happy-path', { aiMode: 'siliconflow' }, async ({ start, pause, count, text, state, release, sendVoice }) => {
     await start();
     await text('正在录音（云端转写）');
+    await count('recognizers', 0);
     await pause();
     await release(0, '  有效语音样例  ');
     await sendVoice('有效语音样例');
