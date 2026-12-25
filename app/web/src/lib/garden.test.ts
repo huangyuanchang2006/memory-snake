@@ -117,6 +117,7 @@ describe('garden natural growth and harvest engine', () => {
     const rareRes = harvestGardenSlot(rareState, readySlot.slotId, t0 + 9000, () => 0.5);
     expect(rareRes.harvested?.rarity).toBe('rare');
     expect(rareRes.harvested?.reward).toBe(GARDEN_RARE_REWARD);
+    expect(rareRes.harvested?.reaction).toMatch(/^\S+ · \+3 鳞光$/);
     expect(rareRes.nextGarden.dewLeaves).toBe(GARDEN_NORMAL_REWARD + GARDEN_RARE_REWARD);
   });
 
@@ -134,7 +135,7 @@ describe('garden natural growth and harvest engine', () => {
 
     const fed = feedSnakeSnack(buySnack.nextShop, 'baked_apple_chips');
     expect(fed.ok).toBe(true);
-    expect(fed.reaction).toBeTruthy();
+    expect(fed.reaction).toBe('烤苹果片 · 剩余 0 份');
     expect(fed.nextShop.consumables.baked_apple_chips).toBeUndefined();
 
     const buyDurable = buyShopItem(buySnack.nextGarden, fed.nextShop, 'warm_lantern');

@@ -192,7 +192,7 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
         });
         return true;
       } catch (err) {
-        setErrorBanner(err instanceof Error ? err.message : '暂时联系不上小蛇，请稍后再试。');
+        setErrorBanner(err instanceof Error ? err.message : '发送失败，请稍后重试。');
         return false;
       } finally {
         submissionPending.current = false;
@@ -339,7 +339,7 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
               )}
             </div>
             <p className="text-[9px] leading-snug min-[390px]:text-[9.5px] text-[#7D6C5D]">
-              喂它一颗今日情绪，蜕下一段温柔时光
+              喂它一颗今日情绪，<span className="whitespace-nowrap">蜕下一段温柔时光</span>
             </p>
           </div>
 
@@ -365,9 +365,10 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
               type="button"
               onClick={() => setDemoMenuOpen((open) => !open)}
               aria-expanded={demoMenuOpen}
+              aria-label="体验工具"
               className="paper-tag-btn inline-flex min-h-[30px] items-center gap-0.5 whitespace-nowrap bg-[#F8EFE0]/95 px-2 py-0.5 text-[10.5px] text-[#5C4E41] transition hover:border-focus hover:text-ink sm:gap-1 sm:px-2.5 sm:text-[11px]"
             >
-              <span>体验工具</span>
+              <span><span className="max-[350px]:hidden">体验</span>工具</span>
               <span className="text-[9px]">{demoMenuOpen ? '▲' : '▼'}</span>
             </button>
 
@@ -377,10 +378,9 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
                 role="menu"
               >
                 <p className="border-b border-soft pb-1.5 text-[10px] text-muted">
-                  当前引擎：
                   {demo ? '本机合成体验' : health
                     ? health.aiMode === 'siliconflow'
-                      ? '云端模型 · 不可用时回退'
+                      ? '云端模型 · 不可用时回退到规则回应'
                       : '规则回应 · 浏览器语音'
                     : '连接状态待确认'}
                 </p>
@@ -396,7 +396,7 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
                     <span className="block text-[10px] text-muted">
                       {isResponding || isRecording || composerOpen
                         ? '请先结束输入或等待回应'
-                        : '【合成示例】退出或刷新即丢弃体验更改'}
+                        : '【合成示例】退出或刷新后不保留更改'}
                     </span>
                   </button>
                   {demo && store.activeStageEntryCount > 0 && (
@@ -495,7 +495,7 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
         </div>
 
         <footer className="shrink-0 pb-0.5 text-center text-[10px] text-muted">
-          日记存本机，可免费导出 · 文字发往服务端，语音可能在线转写
+          {demo ? '示例文字由本机处理' : '日记存本机，可免费导出 · 文字发往服务器，语音可能在线转写'}
         </footer>
       </div>
 
@@ -536,7 +536,7 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
 
       {/* First-Time Onboarding Modal */}
       <AnimatePresence>
-        {!store.onboardingDone && (
+        {!store.onboardingDone && !latestReply?.isCrisis && (
           <OnboardingModal
             initialName={store.snakeName}
             error={store.storageError || errorBanner}

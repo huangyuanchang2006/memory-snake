@@ -96,7 +96,6 @@ export interface ShopItemDefinition {
   requiresScene?: DlcSceneId;
   price: number;
   description: string;
-  feedReaction?: string;
   anchor?: ShopItemAnchor;
   /** Optional single-point transparent WebP override (falls back to hand-drawn SVG when unset). */
   assetPath?: string;
@@ -168,7 +167,6 @@ export const SHOP_ITEMS: readonly ShopItemDefinition[] = [
   {
     id: 'rain_osmanthus_cake', name: '雨夜桂花糕', kind: 'consumable', price: 16,
     requiresScene: 'greenhouse', description: '软糯的小方糕，糕面撒着金桂。',
-    feedReaction: '小蛇咬下一角桂花糕，鼻尖还沾着一朵小金花。',
     caveCarry: { eligible: true, role: 'snack', tag: 'floral_cake' },
   },
   {
@@ -188,8 +186,7 @@ export const SHOP_ITEMS: readonly ShopItemDefinition[] = [
     name: '烤苹果片',
     kind: 'consumable',
     price: 5,
-    description: '微暖带一点果香，递给小蛇嚼着解解闷。',
-    feedReaction: '小蛇把烤苹果片卷在身侧慢慢咬了一口，尾巴尖轻晃了一下。',
+    description: '薄薄的苹果片，边缘烤得微微卷起。',
     caveCarry: { eligible: true, role: 'snack', tag: 'warm_fruit' },
   },
   {
@@ -197,8 +194,7 @@ export const SHOP_ITEMS: readonly ShopItemDefinition[] = [
     name: '蜂蜜松仁',
     kind: 'consumable',
     price: 10,
-    description: '林间松子裹着一点山花蜜，安静的甜味。',
-    feedReaction: '小蛇凑近嗅了嗅蜂蜜松仁，眯起豆豆眼把甜味收进心里。',
+    description: '松仁裹了一层山花蜜。',
     caveCarry: { eligible: true, role: 'snack', tag: 'sweet_nut' },
   },
   {
@@ -206,8 +202,7 @@ export const SHOP_ITEMS: readonly ShopItemDefinition[] = [
     name: '洋甘菊温茶',
     kind: 'consumable',
     price: 15,
-    description: '一小盏不烫口的草本温茶，陪着发一会儿呆。',
-    feedReaction: '小蛇围着温热的茶盏盘成一圈，整间屋子都静了下来。',
+    description: '一盏淡金色的茶，带着洋甘菊的清香。',
     caveCarry: { eligible: true, role: 'snack', tag: 'calm_brew' },
   },
   {
@@ -215,7 +210,7 @@ export const SHOP_ITEMS: readonly ShopItemDefinition[] = [
     name: '暖光小提灯',
     kind: 'durable',
     price: 40,
-    description: '一盏低亮度的暖黄手提灯，可摆在洞屋石台旁。',
+    description: '一盏透着暖黄光的小灯。',
     anchor: { scene: 'attic', xPct: 76.5, yPct: 49.5, label: '洞屋石台旁' },
     caveCarry: { eligible: true, role: 'gear', tag: 'light' },
   },
@@ -224,7 +219,7 @@ export const SHOP_ITEMS: readonly ShopItemDefinition[] = [
     name: '编织小背篓',
     kind: 'durable',
     price: 60,
-    description: '细藤手编的小背篓，可摆在小院圆门石阶边。',
+    description: '细藤手编，篓口绕了一圈藤条。',
     anchor: { scene: 'yard', xPct: 41.2, yPct: 55.0, label: '小院门边石阶' },
     caveCarry: { eligible: true, role: 'gear', tag: 'carry' },
   },
@@ -233,7 +228,7 @@ export const SHOP_ITEMS: readonly ShopItemDefinition[] = [
     name: '粗陶小多肉',
     kind: 'durable',
     price: 80,
-    description: '一只耐旱的陶盆小多肉，可摆在洞屋地毯角。',
+    description: '粗陶盆里长着一簇厚厚的绿叶。',
     anchor: { scene: 'attic', xPct: 16.5, yPct: 68.5, label: '洞屋地毯角' },
     caveCarry: { eligible: false, role: 'gear', tag: 'decor' },
   },
@@ -440,10 +435,7 @@ export function harvestGardenSlot(
 
   const reward = (target.rarity === 'rare' ? GARDEN_RARE_REWARD : GARDEN_NORMAL_REWARD) * (isGreenhouseSlot(slotId) ? 2 : 1);
   const meta = GARDEN_CROPS[target.cropType];
-  const reaction =
-    target.rarity === 'rare'
-      ? `采到一颗难得的${meta.rareName}，小蛇凑过来轻蹭了一下你的指尖（+${reward} 鳞光）。`
-      : `收下一颗${meta.name}（+${reward} 鳞光）。`;
+  const reaction = `${target.rarity === 'rare' ? meta.rareName : meta.name} · +${reward} 鳞光`;
 
   const nextSlots = garden.slots.map((slot, idx) =>
     idx === index
@@ -488,7 +480,7 @@ export function harvestWorldItem(garden: GardenState, id: string, now: number, o
     nextGarden: { ...settled, appleTree: tree, dewLeaves: settled.dewLeaves + reward,
       totalHarvested: settled.totalHarvested + 1 },
     harvested: { slotId: id, cropType: 'apple', fruitType: picked.fruitType, rarity: 'normal', reward,
-      reaction: '小蛇收下了苹果，送你一枚鳞光。' },
+      reaction: `+${reward} 鳞光` },
   };
 }
 
@@ -571,7 +563,7 @@ export function feedSnakeSnack(
 
   return {
     ok: true,
-    reaction: item.feedReaction ?? `小蛇安静地收下了${item.name}。`,
+    reaction: `${item.name} · 剩余 ${nextCount} 份`,
     nextShop: {
       ...shop,
       consumables: nextConsumables,

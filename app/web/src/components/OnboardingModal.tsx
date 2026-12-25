@@ -114,7 +114,7 @@ export function OnboardingModal({
               </button>
             </div>
             <p className="mt-1.5 text-xs leading-relaxed text-muted">
-              日记保存在本机，可查看、导出或删除。发送的文字会交给服务端生成回应，语音可能由浏览器或云端转写。
+              日记保存在此浏览器，可查看、导出或删除。发送的文字会交给服务器生成回应，语音可能由浏览器或云端转写。
             </p>
 
             <textarea
@@ -124,7 +124,7 @@ export function OnboardingModal({
               disabled={submitting}
               value={firstText}
               onChange={(e) => setFirstText(e.target.value)}
-              placeholder="哪怕只是「今天有点累」或「窗外风挺舒服」…"
+              placeholder="今天窗外的风很舒服。"
               className="mt-3 w-full resize-none rounded-2xl border border-soft bg-elevated px-3.5 py-2.5 text-sm text-ink outline-none focus:border-focus"
             />
 
@@ -143,7 +143,7 @@ export function OnboardingModal({
                 onClick={() => void handleSubmitText()}
                 className="rounded-2xl border border-soft bg-warm px-4 py-3 text-xs font-medium text-ink disabled:opacity-45"
               >
-                {submitting ? '小蛇在听…' : '说给它听'}
+                {submitting ? '发送中…' : '说给它听'}
               </button>
             </div>
           </div>

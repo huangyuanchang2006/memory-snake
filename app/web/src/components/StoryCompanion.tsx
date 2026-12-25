@@ -37,7 +37,7 @@ export function homeDecor(item:string) {
 
 // Each frame shares its floor line, with the sprite's contact just above the bottom edge.
 const frames: Record<SnakeMotionPhase,number> = {
-  idle:0, notice:2, listening:3, reply_nod:4, feed_lean:2, feed_chew:6,
+  idle:0, notice:2, listening:3, reply_nod:4, reply_release:1, feed_lean:2, feed_chew:6,
   feed_happy:7, settling:1, walking:0, molting:7,
 };
 interface Props {
@@ -78,7 +78,7 @@ export function StoryCompanion({phase, still, name, onTap, spot, fruit, molt}:Pr
         background:`linear-gradient(to right, ${FRUIT_META[molt].moltColor} 9%, transparent 39%)`,
       }}/>}
     </span>
-    {fruit && <span aria-hidden className="pointer-events-none absolute left-[87%] bottom-[7%] w-[23%] drop-shadow-sm">
+    {fruit && <span aria-hidden data-fruit={fruit} className="pointer-events-none absolute left-[87%] bottom-[7%] w-[23%]">
       <FruitIcon fruitType={fruit} className="h-full w-full"/>
     </span>}
   </button>;

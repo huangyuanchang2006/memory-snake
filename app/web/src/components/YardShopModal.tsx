@@ -66,21 +66,21 @@ export function YardShopModal({
     if (!res.ok) {
       setNotice(
         res.reason === 'already_owned'
-          ? `${item.name}已经收进小屋啦。`
-          : `还差 ${Math.max(1, item.price - dewLeaves)} 枚鳞光，改天再来看看吧。`,
+          ? `已拥有${item.name}。`
+          : `还差 ${Math.max(1, item.price - dewLeaves)} 枚鳞光。`,
       );
       return;
     }
     setNotice(
       item.kind === 'durable'
-        ? `已换回「${item.name}」，并轻轻摆在了${item.anchor?.label ?? '角落'}。`
-        : `已换回一份「${item.name}」，随时可以递给${displaySnake}。`,
+        ? `${item.name}已摆在${item.anchor?.label ?? '角落'}。`
+        : `${item.name} +1`,
     );
   });
 
   const handlePlace = (item: ShopItemDefinition, placed: boolean) => transact(async () => {
     if (!await onTogglePlaceDurable(item.id)) return setNotice('摆放未保存，请重试。');
-    setNotice(placed ? `已把「${item.name}」收起来。` : `已把「${item.name}」摆在${item.anchor?.label ?? '角落'}。`);
+    setNotice(placed ? `${item.name}已收起。` : `${item.name}已摆在${item.anchor?.label ?? '角落'}。`);
   });
 
   const handleFeed = (item: ShopItemDefinition) => transact(async () => {
@@ -88,7 +88,7 @@ export function YardShopModal({
     if (res.ok) {
       onClose();
     } else {
-      setNotice('这次没有递出零食，请检查库存后重试。');
+      setNotice('喂食失败，请核对剩余份数后重试。');
     }
   });
 
@@ -120,7 +120,7 @@ export function YardShopModal({
               </span>
             </div>
             <p className="mt-1 text-[11px] leading-relaxed text-muted">
-              每摘一颗苹果，{displaySnake}就送你一枚鳞光。可以换零嘴，也可以给家里添件小物。
+              每摘一颗苹果得一枚鳞光，可以换零嘴和小物。
             </p>
           </div>
           <button
@@ -145,7 +145,6 @@ export function YardShopModal({
           <section>
             <div className="mb-2 flex items-baseline justify-between">
               <h3 className="text-xs font-semibold text-ink">小蛇零嘴</h3>
-              <span className="text-[10.5px] text-[#7D6C5D]">喂食不记入日记、不影响蜕皮</span>
             </div>
             <div className="space-y-2">
               {consumables.map((item) => {
@@ -205,7 +204,7 @@ export function YardShopModal({
           <section>
             <div className="mb-2 flex items-baseline justify-between">
               <h3 className="text-xs font-semibold text-ink">永久小物</h3>
-              <span className="text-[10.5px] text-[#7D6C5D]">换一次永久拥有，随时摆出或收起</span>
+              <span className="text-[10.5px] text-[#7D6C5D]">随时摆出或收起</span>
             </div>
             <div className="space-y-2">
               {durables.map((item) => {

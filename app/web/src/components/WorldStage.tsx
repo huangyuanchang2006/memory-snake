@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import type {
   CrisisResource,
@@ -11,6 +11,7 @@ import { FRUIT_META } from '../game/palettes';
 import { SCENE_META } from '../lib/scenes';
 import { rainAudio } from '../lib/rainAudio';
 import { canAdjustLamp, previewHints } from '../lib/greenhousePreview';
+import { useStoryMotion } from './useStoryMotion';
 import { AppleCanopy } from './AppleCanopy';
 import { StoryCompanion, homeDecor, homeSpot, room, roomArea } from './StoryCompanion';
 import { GreenhouseBackdrop } from './GreenhouseBackdrop';
@@ -24,7 +25,7 @@ import {
   type ShopItemId,
   getSlotGrowthStage,
 } from '../lib/garden';
-import { PET_CHAINS, PHASE_MS, resolveSnakeMotionState, type PetChain } from '../lib/petMotion';
+import { beginReply, nextPose, PET_CHAINS, PHASE_MS, resolveSnakeMotionState, type PetSequence } from '../lib/petMotion';
 import { useYardWalk } from './useYardWalk';
 import type { YardSpotId } from '../lib/yardPath';
 import type { ExporterTab } from './ShareCardExporter';
@@ -74,21 +75,6 @@ interface WorldStageProps {
   companionToast: string | null;
   onHarvestCrop: (slotId: string) => Promise<HarvestResult | null>;
   onOpenShop: () => void;
-}
-
-const motionQuery = '(prefers-reduced-motion: reduce)';
-function prefersReducedMotion() {
-  return typeof window !== 'undefined' && !!window.matchMedia?.(motionQuery).matches;
-}
-function subscribeMotionPreference(notify: () => void) {
-  const query = window.matchMedia?.(motionQuery);
-  if (!query) return () => {};
-  if (query.addEventListener) {
-    query.addEventListener('change', notify);
-    return () => query.removeEventListener('change', notify);
-  }
-  query.addListener(notify);
-  return () => query.removeListener(notify);
 }
 
 function WoodDoorIcon() {
@@ -220,43 +206,42 @@ export function WorldStage({
     if (!started) showHint('当前设备暂时无法播放落雨声。', 34, 26);
   }
 
-  const reducedMotion = useSyncExternalStore(subscribeMotionPreference, prefersReducedMotion, () => true);
+  const { reducedMotion, still, panelTransition } = useStoryMotion(silentMode);
   const crisis = !!latestReply?.isCrisis;
   const blocked = crisis || isComposing || isRecording || isResponding;
-  const [chain, setChain] = useState<{ kind: PetChain; step: number } | null>(null);
+  const [chain, setChain] = useState<PetSequence | null>(null);
   const replyId = latestReply?.entryId;
   const [revealed, setRevealed] = useState<string>();
-  const previous = useRef({ feedNonce, replyId: undefined as string | undefined });
-  useEffect(() => {
-    // The request may settle before the composer closes. Only consume the reply
-    // once the snake can actually nod. Safety messages never use this timer.
-    if (blocked) {
-      setChain(null);
-      previous.current = { feedNonce, replyId: revealed };
-      return;
-    }
-    if (replyId && previous.current.replyId !== replyId) {
-      setChain({kind:'reply', step:silentMode || reducedMotion ? PET_CHAINS.reply.indexOf('reply_nod') : 0});
-    }
-    else if (previous.current.feedNonce !== feedNonce && chain?.kind !== 'reply') setChain({ kind: 'feed', step: 0 });
-    previous.current = {feedNonce, replyId};
-  }, [feedNonce, replyId, blocked, revealed, silentMode, reducedMotion, chain?.kind]);
-  useEffect(() => {
-    // Wait for the committed nod, even if a background tab throttles timers.
-    if (!replyId || blocked || chain?.kind !== 'reply' || PET_CHAINS.reply[chain.step] !== 'reply_nod') return;
-    const timer = window.setTimeout(() => setRevealed(replyId), silentMode || reducedMotion ? 160 : 230);
-    return () => window.clearTimeout(timer);
-  }, [replyId, blocked, chain, silentMode, reducedMotion]);
+  const previousFeed = useRef(feedNonce);
+  useLayoutEffect(() => {
+    // Commit the first pose before paint so a fast submit never flashes idle.
+    const fed = previousFeed.current !== feedNonce;
+    previousFeed.current = feedNonce;
+    if (blocked) setChain(null);
+    else if (replyId && replyId !== revealed) {
+      setChain(current => {
+        if (current?.kind === 'reply' && current.entryId === replyId && (current.still || !still)) return current;
+        return beginReply(replyId, still);
+      });
+    } else if (fed) setChain({ kind: 'feed', step: 0 });
+    else if (!replyId) setChain(current => current?.kind === 'reply' ? null : current);
+  }, [feedNonce, replyId, blocked, revealed, still]);
   const showReply = Boolean(replyId && revealed === replyId && !blocked);
+  const responseText = !silentMode && latestReply?.reply.trim();
   useEffect(() => {
     if (!chain) return;
-    const phases = PET_CHAINS[chain.kind];
-    const timer = window.setTimeout(() => {
-      setChain(chain.step + 1 < phases.length ? { ...chain, step: chain.step + 1 } : null);
-    }, PHASE_MS[phases[chain.step]]);
-    return () => window.clearTimeout(timer);
+    const phase = PET_CHAINS[chain.kind][chain.step];
+    // The reveal belongs to the committed nod, never to the network callback.
+    const reveal = chain.kind === 'reply' && phase === 'reply_nod'
+      ? window.setTimeout(() => setRevealed(chain.entryId), chain.still ? 160 : 230)
+      : undefined;
+    const advance = window.setTimeout(() => setChain(nextPose(chain)), PHASE_MS[phase]);
+    return () => {
+      window.clearTimeout(reveal);
+      window.clearTimeout(advance);
+    };
   }, [chain]);
-  const walk = useYardWalk(scene === 'yard', blocked || chain?.kind === 'reply', silentMode || reducedMotion);
+  const walk = useYardWalk(scene === 'yard', blocked || chain?.kind === 'reply', still);
   const yardSpot = walk.target;
   function moveTo(spot: YardSpotId) {
     if (blocked || chain?.kind === 'reply' || dragPanRef.current.moved) return;
@@ -270,11 +255,14 @@ export function WorldStage({
   });
   const pendingPicks = useRef(new Set<string>());
   const activeScene = useRef(scene);
+  const crisisRef = useRef(crisis);
+  crisisRef.current = crisis;
   const canFeed = useRef(false);
   useEffect(() => { canFeed.current = !blocked && chain?.kind !== 'reply'; }, [blocked, chain]);
   useEffect(() => {
     activeScene.current = scene;
     setFloatingPops([]);
+    setChain(current => current?.kind === 'feed' ? null : current);
   }, [scene]);
   const [floatingPops, setFloatingPops] = useState<
     Array<{ id: string; xPct: number; yPct: number; reward: number; isRare: boolean; fruitType?: EmotionFruitType }>
@@ -308,29 +296,47 @@ export function WorldStage({
     }
   }, [scene, isScenePreview, isRecording, isResponding, isComposing, latestReply]);
 
-  useEffect(() => {
-    if (scene !== 'yard') return;
+  useLayoutEffect(() => {
     const el = yardScrollerRef.current;
-    if (!el) return;
-    const frame = window.requestAnimationFrame(() => { el.scrollLeft = el.clientWidth * .43; });
-    return () => window.cancelAnimationFrame(frame);
+    if (scene !== 'yard' || !el) return;
+    // Preserve the framing of the 2× panorama as the editor changes stage width.
+    let width = el.clientWidth;
+    let pan = .43;
+    el.scrollLeft = width * pan;
+    const rememberPan = () => {
+      if (width && width === el.clientWidth) pan = el.scrollLeft / width;
+    };
+    const observer = new ResizeObserver(() => {
+      if (width === el.clientWidth) return;
+      width = el.clientWidth;
+      el.scrollLeft = width * pan;
+    });
+    el.addEventListener('scroll', rememberPan);
+    observer.observe(el);
+    return () => {
+      el.removeEventListener('scroll', rememberPan);
+      observer.disconnect();
+    };
   }, [scene]);
 
   useEffect(() => {
     if (!showReply && !crisis) return;
     const timer = window.setTimeout(() => {
-      replyCardRef.current?.scrollIntoView({ behavior: crisis || reducedMotion ? 'auto' : 'smooth', block: 'end' });
+      replyCardRef.current?.scrollIntoView({ behavior: crisis || still ? 'auto' : 'smooth', block: 'nearest' });
     }, crisis ? 0 : 60);
     return () => window.clearTimeout(timer);
-  }, [showReply, crisis, reducedMotion, replyId]);
+  }, [showReply, crisis, still, replyId]);
 
+  useLayoutEffect(() => {
+    setFruitPickerOpen(false);
+  }, [blocked, replyId, scene]);
   useEffect(() => {
-    if (fruitPickerOpen) {
-      window.setTimeout(() => {
-        fruitPickerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-      }, 40);
-    }
-  }, [fruitPickerOpen]);
+    if (!fruitPickerOpen) return;
+    const frame = window.requestAnimationFrame(() => {
+      fruitPickerRef.current?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'nearest' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [fruitPickerOpen, still]);
 
   const displayedFruit = latestEntry?.fruitType ?? latestReply?.fruitType ?? activeSnakeFruit;
 
@@ -338,7 +344,7 @@ export function WorldStage({
     phase: pet.phase,
     still: !pet.allowDecorativeMotion,
     name: snakeName,
-    fruit: showReply ? displayedFruit : undefined,
+    fruit: showReply && latestReply?.appleGrew ? displayedFruit : undefined,
     molt: activeStageIndex > 1 ? activeSnakeFruit : undefined,
   };
   const canRest = !blocked && !latestReply && !latestMoltNotice;
@@ -351,12 +357,12 @@ export function WorldStage({
   );
 
   const handleHarvestSlot = async (slotId: string, xPct: number, yPct: number) => {
-    if ((scene === 'yard' && dragPanRef.current.moved) || pendingPicks.current.has(slotId)) return;
+    if (crisisRef.current || (scene === 'yard' && dragPanRef.current.moved) || pendingPicks.current.has(slotId)) return;
     pendingPicks.current.add(slotId);
     let result;
     try { result = await onHarvestCrop(slotId); }
     finally { pendingPicks.current.delete(slotId); }
-    if (!result || activeScene.current !== scene) return;
+    if (!result || crisisRef.current || activeScene.current !== scene) return;
     if (result.cropType === 'apple' && canFeed.current) {
       setChain({kind:'feed', step:0});
     }
@@ -380,9 +386,18 @@ export function WorldStage({
         {pop.fruitType && pet.allowDecorativeMotion && (
           <motion.div
             initial={{left:pop.xPct+'%', top:pop.yPct+'%', scale:1, opacity:1}}
-            animate={{left:(walk.position.xPct+4)+'%', top:(100-walk.position.bottomPct-6)+'%', scale:.55, opacity:[1,1,0]}}
-            transition={{duration:.5, times:[0,.85,1], ease:'easeInOut'}}
-            className="absolute h-9 w-9 -translate-x-1/2 -translate-y-1/2" aria-hidden>
+            animate={{
+              left: (walk.position.xPct + 4) + '%',
+              top: (100 - walk.position.bottomPct - 6) + '%',
+              rotate: pop.xPct < walk.position.xPct ? 32 : -32,
+              scale: .55, opacity: [1, 1, 0],
+            }}
+            transition={{
+              duration: .5, ease: 'easeOut',
+              top: { duration: .5, ease: [.45, 0, .78, .54] },
+              opacity: { duration: .5, times: [0, .86, 1] },
+            }}
+            className="absolute h-8 w-8 -translate-x-1/2 -translate-y-1/2" aria-hidden>
             <FruitIcon fruitType={pop.fruitType} className="h-full w-full"/>
           </motion.div>
         )}
@@ -428,11 +443,13 @@ export function WorldStage({
       {/* Main 3:4 Hand-Drawn Diorama Stage — fills mobile cleanly without void & scales unclipped on short desktops */}
       <section
         style={{
+          // Keep the twelve 44px circular targets separate even with the editor open.
+          minWidth: scene === 'yard' ? 'min(100%, 290px)' : undefined,
           width: dockExpanded
             ? 'min(100%, max(250px, calc(min(540px, 100dvh - 365px) * 0.75)))'
             : 'min(100%, max(250px, calc(min(620px, 100dvh - 172px) * 0.75)))',
         }}
-        className="storybook-frame relative mx-auto aspect-[3/4] overflow-hidden transition-[width] duration-200 ease-out"
+        className="storybook-frame relative mx-auto aspect-[3/4] overflow-hidden transition-[width] duration-200 ease-out motion-reduce:transition-none"
         aria-label={SCENE_META[scene].name}
       >
         <div className="relative h-full w-full overflow-hidden bg-elevated">
@@ -446,7 +463,7 @@ export function WorldStage({
               <GreenhouseBackdrop dim={dim} />
               <button className="paper-tag-btn absolute bg-elevated/95 right-3 top-[16%] z-20 px-2 py-1 text-xs"
                 aria-pressed={rain !== 'off'} disabled={silentMode || crisis} onClick={toggleRain}>
-                {silentMode ? '静默中 · 雨声已关' : rain !== 'off' ? '关闭落雨声' : isScenePreview ? '试听落雨声（12s）' : '开启伴雨声'}
+                {silentMode ? '雨声已静音' : rain !== 'off' ? '关闭落雨声' : isScenePreview ? '试听落雨声（12s）' : '开启伴雨声'}
               </button>
               <button onClick={() => {
                 if (!canAdjustLamp(isScenePreview, trialUsed)) return showHint(previewHints.lamp, 86, 80);
@@ -470,8 +487,9 @@ export function WorldStage({
                   className="absolute z-[21] min-w-7 -translate-x-1/2 -translate-y-full rounded focus-visible:ring-2 focus-visible:ring-amber-100"
                   style={{ left: `${anchor.xPct}%`, top: `${anchor.yPct}%`, width: `${anchor.sizePct}%` }}
                   onClick={() => {
+                    if (crisis) return;
                     if (isScenePreview || !greenhouseUnlocked) return showHint(previewHints.pot, anchor.xPct, anchor.yPct - 12);
-                    if (stage !== 'ripe') return showHint(`${name}正在慢慢长大。`, anchor.xPct, anchor.yPct - 12);
+                    if (stage !== 'ripe') return showHint(`${name}还没成熟`, anchor.xPct, anchor.yPct - 12);
                     handleHarvestSlot(anchor.id, anchor.xPct, anchor.yPct);
                   }}>
                   <GardenCropArt cropType={slot.cropType} stage={stage} rarity={slot.rarity} />
@@ -627,7 +645,7 @@ export function WorldStage({
 
           {scene === 'yard' && !dockExpanded && !isResponding && !latestReply && !garden.totalHarvested && garden.appleTree.apples.length > 0 && (
             <span className="pointer-events-none absolute bottom-3.5 left-1/2 z-10 -translate-x-1/2 rounded-full bg-[#493315]/75 px-2 py-1.5 text-[11px] whitespace-nowrap text-[#FFFAEB]">
-              轻点苹果，喂给小蛇
+              轻点摘苹果
             </span>
           )}
 
@@ -671,7 +689,7 @@ export function WorldStage({
           {/* Subtle CSS warm-dusk / rain-lamp atmosphere overlay during listening or reply */}
           <div
             aria-hidden="true"
-            className={`pointer-events-none absolute inset-0 z-[5] transition-opacity duration-500 ${
+            className={`pointer-events-none absolute inset-0 z-[5] transition-opacity duration-500 motion-reduce:transition-none ${
               isWarmDuskMood ? 'opacity-100' : 'opacity-0'
             }`}
             style={{
@@ -844,23 +862,6 @@ export function WorldStage({
               }} />
           )}
 
-          {/* Show transient listening/responding cue ONLY during active listening — zero idle pill clutter */}
-          <AnimatePresence>
-            {(isRecording || isResponding) && (
-              <motion.div
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 6 }}
-                className={`pointer-events-none absolute inset-x-4 z-20 flex justify-center ${isScenePreview ? 'bottom-[5rem]' : 'bottom-2.5'}`}
-              >
-                <span className="rounded-full border border-soft bg-elevated/94 px-3 py-1 text-[11px] text-[#523B26] shadow-2xs">
-                  {isRecording
-                    ? `${snakeName || '小蛇'}正在安静听你说…`
-                    : `${snakeName || '小蛇'}轻轻靠过来接住这句话…`}
-                </span>
-              </motion.div>
-            )}
-          </AnimatePresence>
         </div>
       </section>
 
@@ -868,9 +869,9 @@ export function WorldStage({
       <AnimatePresence>
         {latestMoltNotice && !crisis && (!latestReply || showReply) && (
           <motion.div
-            initial={{ opacity: 0, y: -6 }}
+            initial={still ? false : { opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
+            exit={still || crisis ? undefined : { opacity: 0, y: -6 }}
             className="parchment-note p-3.5"
             role="status"
           >
@@ -883,11 +884,10 @@ export function WorldStage({
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-semibold text-ink">
-                  第 {latestMoltNotice.index} 阶段蜕皮完成 · 化作「
-                  {FRUIT_META[latestMoltNotice.dominantFruit].moltLabel}」色泽
+                  第 {latestMoltNotice.index} 阶段蜕皮完成 · {FRUIT_META[latestMoltNotice.dominantFruit].moltLabel}
                 </p>
                 <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
-                  尾尖染上了这段时光的颜色。翻开纪念册，可以看见旧皮和这五次记录。
+                  旧皮和这五条记录已存入纪念册。
                 </p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   <button
@@ -949,7 +949,7 @@ export function WorldStage({
           >
             <div className="flex items-start justify-between gap-2">
               <p className="text-xs font-semibold text-[#8F382E]">
-                请先照顾好此刻的自己 · 免费人工求助热线
+                免费人工求助热线
               </p>
               <button
                 type="button"
@@ -979,48 +979,54 @@ export function WorldStage({
         )}
       </AnimatePresence>
 
-      {/* Dedicated Parchment Reply & Fruit Override Note */}
-      <AnimatePresence>
+      {/* Reserve the correction row as the editor folds, so the nod stays grounded. */}
+      {!showReply && !crisis && !dockExpanded && (isResponding || replyId) && (
+        <motion.div aria-hidden="true"
+          initial={{ height: 0 }}
+          animate={{ height: !silentMode && (isResponding || responseText) ? 54 : 40 }}
+          transition={panelTransition}
+        />
+      )}
+
+      {/* Leave just the correction control when there is no spoken reply. */}
         {showReply && latestReply && !latestReply.isCrisis && (
           <motion.div
             ref={replyCardRef}
             key={latestReply.entryId}
-            initial={{ opacity: 0, y: 6 }}
+            initial={still ? false : { opacity: 0, y: 3 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 4 }}
-            transition={{ duration: 0.18 }}
-            className="parchment-note px-3.5 py-2.5"
+            transition={{ duration: still ? 0 : 0.2, ease: 'easeOut' }}
+            className={responseText ? 'parchment-note py-1.5 pl-3.5 pr-1' : undefined}
           >
-            <div className="flex items-start justify-between gap-2">
-              {!silentMode && latestReply.reply ? (
-                <p className="font-storybook pt-1 text-[14.5px] leading-relaxed text-ink">
-                  {latestReply.reply}
-                </p>
-              ) : (
-                <p className="pt-1 text-xs text-muted">纯静默模式 · 小蛇用动作安静接住了你</p>
-              )}
+            <div className="flex items-center justify-center gap-1">
+              <p role="status" className={responseText ? 'font-storybook min-w-0 flex-1 pr-1 text-[14.5px] leading-relaxed text-ink [overflow-wrap:anywhere]' : 'sr-only'}>
+                {responseText || '已存入日记。'}
+                {latestReply.appleGrew && <span className="sr-only">树上多了一颗{FRUIT_META[displayedFruit].name}。</span>}
+              </p>
+              <button
+                type="button"
+                onClick={() => setFruitPickerOpen(open => !open)}
+                aria-label={`${FRUIT_META[displayedFruit].name}，改选苹果`}
+                aria-expanded={fruitPickerOpen}
+                style={{ backgroundColor: FRUIT_META[displayedFruit].softColor }}
+                className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full border border-soft px-2.5 text-xs text-ink hover:border-focus"
+              >
+                {!latestReply.appleGrew && <FruitIcon fruitType={displayedFruit} className="h-5 w-5" />}
+                <span>{FRUIT_META[displayedFruit].name}</span>
+                <svg aria-hidden="true" className={`h-3 w-3 ${fruitPickerOpen ? 'rotate-180' : ''}`} viewBox="0 0 12 12" fill="none">
+                  <path d="M2.5 4.5 6 8l3.5-3.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
               <button
                 type="button"
                 onClick={() => {
                   setFruitPickerOpen(false);
                   onDismissReply();
                 }}
-                className="-mr-2 -mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs text-muted hover:bg-[#3D2F26]/8 hover:text-ink"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs text-muted hover:bg-[#3D2F26]/8 hover:text-ink"
                 aria-label="收起回应"
               >
                 ✕
-              </button>
-            </div>
-
-            <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-soft pt-2">
-              <button
-                type="button"
-                onClick={() => setFruitPickerOpen((open) => !open)}
-                style={{ backgroundColor: FRUIT_META[displayedFruit].softColor }}
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-soft bg-elevated px-2.5 py-1 text-[11px] text-ink hover:border-focus"
-              >
-                <FruitIcon fruitType={displayedFruit} className="h-4.5 w-4.5" />
-                <span>{latestReply.appleGrew ? '树上熟了一颗' : '这一刻化作'}{FRUIT_META[displayedFruit].name} · 轻点可改</span>
               </button>
             </div>
 
@@ -1042,6 +1048,7 @@ export function WorldStage({
                         onChangeReplyFruit(latestReply.entryId, fruit);
                         setFruitPickerOpen(false);
                       }}
+                      aria-label={meta.name}
                       aria-pressed={isSelected}
                       style={{ backgroundColor: meta.softColor, borderColor: isSelected ? meta.fruitColor : undefined }}
                       className={`flex min-h-[38px] items-center gap-2 rounded-full border px-2.5 py-1 text-left text-[11px] transition ${
@@ -1059,7 +1066,6 @@ export function WorldStage({
             )}
           </motion.div>
         )}
-      </AnimatePresence>
     </div>
   );
 }
