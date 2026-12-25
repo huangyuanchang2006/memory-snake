@@ -1,8 +1,131 @@
 # SnackSnake｜当前状态与交接
 
-更新：2026-12-21。本文件只记录实现证据、限制与下一步；需求以 [PRD](PRD.md) 为准，不重复抄写产品规格。
+更新：2026-12-25。本文件只记录实现证据、限制与下一步；需求以 [PRD](PRD.md) 为准，不重复抄写产品规格。
 
-## 当前接手入口 · 2026-12-21
+## 2026-12-25 · R05 午后苹果树与陪伴动作（本机）
+
+[14 秒实测](../assets/design/SnackSnake-Orchard/settled/afternoon.mp4) · [五颗](../assets/design/SnackSnake-Orchard/settled/orchard/390-initial.png) · [满树](../assets/design/SnackSnake-Orchard/settled/orchard/390-full.png) · [静默](../assets/design/SnackSnake-Orchard/settled/quiet.png) · [三轮美术与提示词](VISUAL-SPEC.md#62-可变果实层)。截图、视频与测试记录保存在本机，Cowart 的「SnackSnake R05 · 午后苹果树」另存有三轮原稿、同底图对照与采摘过程。
+
+- 全游戏遵循 [Show, Don't Tell](PRD.md#2-已确认的核心体验)。去掉等待和静默旁白，调整初见、录音、纪念册、呼吸、小铺、温室、分享、支付和体验工具文案。前后端共用普通回应规则，缺少具体内容时只做动作。历史旁白只在展示时过滤，原始记录、删除和导出保留。求助卡直接出现。
+- [五组陪伴回归](../assets/design/SnackSnake-Orchard/settled/companionship/stage.json)覆盖两套洞屋和皮肤。普通短句出现在点头开始后约 249～256 毫秒。输入框收起时为改选行留位，各组从抬头到待机的舞台顶边位置不变。另查无文字、静默、减少动态、再次输入、改选和求助流程。
+- 外景保留原底画，树上用第三轮短枝、叶簇和花果，离枝及小图标用第二轮果身。两套洞屋与温室内饰未改。[四档果位回归](../assets/design/SnackSnake-Orchard/settled/orchard/orchard.json)覆盖宽度 320、360、390 和 1366，检查 12 颗果实在展开和收起输入框时的 44 像素触点、中心及周边、拖动不误摘、采青果后其余位置稳定。
+- [类型检查、前端 394 项、后端 31 项及构建](../assets/design/SnackSnake-Orchard/settled/build.log)通过。工作区包含并行的语音与呼吸调整。隔离构建与本机默认构建的前端文件一致，主包 `index-BDLAf1_J.js` 约 582 kB，仍有体积提示。[三档完整流程](../assets/design/SnackSnake-Orchard/settled/apple-journey/journey.json)均走到五条蜕皮和画卷试阅。保存呼吸记录前后等结束动作收完再比较，三档待机画面逐像素一致。
+- Chrome 另通过[模拟语音 13 组](../assets/design/SnackSnake-Orchard/settled/voice/voice-results.json)、[日记 15 组](../assets/design/SnackSnake-Orchard/settled/journal/journal-results.json)、[温室 5 组](../assets/design/SnackSnake-Orchard/settled/greenhouse.log)、[双标签](../assets/design/SnackSnake-Orchard/settled/apple-storage/apple-storage.json)、[模拟查单](../assets/design/SnackSnake-Orchard/settled/payment/payment-results.json)、[导出](../assets/design/SnackSnake-Orchard/settled/delivery/delivery-results.json)、[盒子呼吸](../assets/design/SnackSnake-Orchard/settled/box-site.log)及[开发测试页的呼吸练习](../assets/design/SnackSnake-Orchard/settled/breathwork/)。使用合成记录、规则回应和模拟接口。尚未验证手机真机、真人转写、线上模型措辞或实付。本轮未发布，未修改 4318 固定版。
+
+## 2026-12-25 · 15:10 JST 盒子呼吸已恢复并上线
+
+- 12 月 22 日的 `5adf828` 保留了方盒计时，但把入口收进下拉菜单，移除了像素屏。本次从 `d2d54d0` 恢复原绘制逻辑，使用现有练习时钟。洞屋或小院左下角「呼吸」内可直接选择「盒子呼吸」。每圈 16 秒，可选 1、2、3 分钟或 3、4、6 轮。减少动态时只更新文字和倒数。
+- 用户授权后，[GitHub main 的 2bc1185](https://github.com/huangyuanchang2006/memory-snake/commit/2bc1185bf9d32cae60bd763e44bfdf88f83d091e) 在 `4556da0` 上仅追加呼吸相关的 9 个文件，和本地 `96d7d84` 的 `app/web` 一致。[Vercel 部署](https://vercel.com/huangyuanchang2006/snack-snake/9HS5o8izpUfiam1qPchwXjHvWwcU) 成功。[正式站](https://www.snack-snake.site/) 与回跳页均引用 `index-DMcu5jrX.js`，主脚本、呼吸脚本 `BreathworkModal-CkM3E2PL.js` 和两份样式与本机构建逐字节一致。健康接口正常。原有 4318 固定演示版未改动。
+- 前端 385 项、后端 29 项、类型检查、正式构建通过。[本机 Chrome 回归](../app/web/tests/breathwork/browser.mjs) 覆盖竖屏与横屏、四拍、暂停继续、重选、静默、减少动态、自然呼吸与按轮完成。使用[线上检查脚本](../app/web/tests/breathwork/box-site.mjs)在本机构建和正式站用独立浏览器存档各跑一次，实际走过四拍后主动结束，新增一颗苹果，未保存前零日记，主动连点保存只生成一条日记且苹果不重复。未调用写入接口、实付或使用真机。
+- 本机正式构建另用 1366×900 青梨皮肤与模拟时钟检查结算边界。练习 4 秒主动结束、6.2 秒直接关闭均保持 5 颗。5 秒主动结束增加到 6 颗，后续 5.5 秒练习逐次增加到 12 颗，满树后再练一次仍为 12 颗且不显示新增提示。全程不保存，日记为零。
+- 正式站截图（仅本机）　[入口](../assets/bug/20261225-box/live/entry.png) · [预览](../assets/bug/20261225-box/live/box.png) · [吸](../assets/bug/20261225-box/live/轻吸气.png) · [屏](../assets/bug/20261225-box/live/轻屏息.png) · [呼](../assets/bug/20261225-box/live/缓呼气.png) · [停](../assets/bug/20261225-box/live/静停顿.png) · [结束与成长](../assets/bug/20261225-box/live/finish.png)。
+
+## 2026-12-25 · 14:45 JST 正式站发布复核
+
+- 用户授权后，GitHub `main` 从 `5adf828` 快进至 [4556da0](https://github.com/huangyuanchang2006/memory-snake/commit/4556da097ffcd12aae3088d93bf2229108f41b3a)。远端回读一致，[Vercel 构建](https://vercel.com/huangyuanchang2006/snack-snake/ETgM1g1i172HzpDbsojTDU68aTyr) 状态成功。该版本与已验收的 `81c5dbb` 具有相同的 app 目录树。保留本地 `caf6ee5` 的实验、画布、笔记等，正式应用源码无差异。
+- [正式站](https://www.snack-snake.site/) 已切换为 `index-BJ5hT6fP.js`。主脚本、样式、A3/B3、梅子/青梨、温室、苹果树、呼吸和导出模块与本机正式构建逐字节相同。首次复核回跳路径遇到连接超时，重试后 `/payment/result`、对应主脚本及 [健康接口](https://www.snack-snake.site/api/health) 均为 200，配置为 `siliconflow / production / kv`。旧标签刷新前先另存未发草稿，勿清除浏览器存储。
+- 本次线上验证为 HTTP 只读请求。浏览器检查被中止，未完成线上交互、模型输出、真机听写或实付验证。路演前按[决赛验收清单](research/PAYATHON-PITCH-CHECKLIST-1225.md)复测。下文端口与构建描述是历史记录，若要用 4318 备用，需先确认已启动。
+
+## 2026-12-25 · 11:55 JST 含温室修复的固定演示版
+
+**现场首选 [4318 · 81c5dbb](http://127.0.0.1:4318/)**　[青梨](http://127.0.0.1:4318/?room=B3&skin=pear) · [审阅页](../assets/design/SnackSnake-Apple/index.html) · [路演事实](PAYATHON-FACTS.md) · [备用录屏](../assets/design/SnackSnake-Apple/final/demo/apple.mp4)。4317 留作温室修复前的备用，3001 随工作区重建。端口之间存档独立。现场用新的访客会话，文字演示停在试阅。4318 只监听本机，[规则回应、未配置支付](../assets/design/SnackSnake-Apple/final/freeze-1225/new-81c5dbb/health.json)。未推送、部署、改生产配置、实付或提交参赛材料。
+
+- 从 Git 单独导出 `81c5dbb:app`，复用已装依赖。[构建](../assets/design/SnackSnake-Apple/final/freeze-1225/current-81c5dbb/build.log)、[类型检查](../assets/design/SnackSnake-Apple/final/freeze-1225/current-81c5dbb/typecheck.log)、[前端 384 和后端 29 项](../assets/design/SnackSnake-Apple/final/freeze-1225/current-81c5dbb/tests.log) 通过。主包约 584 KB，仍有体积提示。4318 在测试前后的主脚本与[独立构建](../assets/design/SnackSnake-Apple/final/freeze-1225/current-81c5dbb/built.sha256)一致。3001 和 4318 的样式产物不同，去掉文件名中的构建标识后[三份 JS 内容一致](../assets/design/SnackSnake-Apple/final/freeze-1225/new-81c5dbb/compare.log)。两版均通过温室、三档流程和模拟交付，见 [3001](../assets/design/SnackSnake-Apple/final/freeze-1225/current-81c5dbb/result.log) 与 [4318](../assets/design/SnackSnake-Apple/final/freeze-1225/new-81c5dbb/result.log)。
+- 4318 [三档全流程](../assets/design/SnackSnake-Apple/final/freeze-1225/new-81c5dbb/journey/journey.json) 均到达画卷试阅，含呼吸暂停、结束和自选保存。[温室 5 组](../assets/design/SnackSnake-Apple/final/freeze-1225/new-81c5dbb/greenhouse.log)、[日记 15 组](../assets/design/SnackSnake-Apple/final/freeze-1225/new-81c5dbb/journal/journal-results.json)、[语音模拟 13 组](../assets/design/SnackSnake-Apple/final/freeze-1225/new-81c5dbb/voice/voice-results.json)、[拒绝麦克风后改用文字](../assets/design/SnackSnake-Apple/final/freeze-1225/new-81c5dbb/denied.json)、[双标签](../assets/design/SnackSnake-Apple/final/freeze-1225/new-81c5dbb/apple-storage/apple-storage.json)、[旧档升级与分别恢复](../assets/design/SnackSnake-Apple/final/freeze-1225/new-81c5dbb/upgrade.json)、[模拟查单 5 组](../assets/design/SnackSnake-Apple/final/freeze-1225/new-81c5dbb/payment/payment-results.json) 通过。两轮分别使用[默认](../assets/design/SnackSnake-Apple/final/freeze-1225/new-81c5dbb/delivery/delivery-results.json)与[雨夜](../assets/design/SnackSnake-Apple/final/freeze-1225/new-81c5dbb/rain/delivery-results.json)画框，下载文件齐全。[12 张 PNG](../assets/design/SnackSnake-Apple/final/freeze-1225/new-81c5dbb/qr.tsv) 的二维码均指向正式站，11:47 该站仍是旧前端。线上 AI 仅核对了健康配置。手机真机、实际模型回应、云端识别及真实交易均待核验。
+- 若本机服务停止，从项目根目录进入 `app/dist/frozen-81c5dbb/` 后执行下列命令。此目录和验收素材仅在本机，未随 Git 提交。
+
+```sh
+env -i PATH="$PATH" NODE_ENV=production node --input-type=module -e "import {createApp} from './server/dist/app.js'; createApp().listen(4318, '127.0.0.1')"
+```
+
+## 2026-12-25 · 温室角色修复 · 本机 3001
+
+- [开发版](http://127.0.0.1:3001/) 已构建本地提交 `81c5dbb`。温室预览和解锁后共用洞屋、小院的 `StoryCompanion`，移除旧 SVG 角色和动画。默认梅子，可用 [青梨](http://127.0.0.1:3001/?skin=pear) 核对。未更新 4317 固定演示版，未推送或发布。
+- [原画面](../assets/bug/20261225-greenhouse/before.png) · [修复后预览](../assets/bug/20261225-greenhouse/plum-390-preview.png) · [藤椅盘睡](../assets/bug/20261225-greenhouse/plum-390-chair.png) · [花架](../assets/bug/20261225-greenhouse/pear-360-shelf.png) · [倾听](../assets/bug/20261225-greenhouse/plum-390-listen.png) · [点头与尾尖阶段色](../assets/bug/20261225-greenhouse/plum-390-nod.png)。截图仅本机。
+- [温室回归](../app/web/tests/regression/greenhouse.mjs) 5 组通过，覆盖 320、360、390 宽度、两套皮肤、减少动态、预览限制、花盆可点及第五条记录蜕皮。[洞屋与小院回归](../assets/bug/20261225-greenhouse/companion/stage.json) 5 组、前端 384 项测试、前后端类型检查与构建通过。使用隔离 Chrome 和合成存档，未实付或真机验收。
+
+## 2026-12-25 · 11:52 JST 备用版复核（温室修复前）
+
+[本机固定演示版 6ae03d2](http://127.0.0.1:4317/) · [连续录屏备用](../assets/design/SnackSnake-Apple/final/demo/apple.mp4) · [路演事实](PAYATHON-FACTS.md) · [审阅页](../assets/design/SnackSnake-Apple/index.html)
+
+- **版本与现场风险**　11:46 正式站[两次 GET](../assets/design/SnackSnake-Apple/final/freeze-1225/health/evidence.json) 均为 200、`siliconflow / production / kv`，与昨晚的规则模式不同。11:47 [首页主脚本](../assets/design/SnackSnake-Apple/final/freeze-1225/versions.jsonl) 与本机旧版基线的 SHA-256 一致，仍用露叶。未调用线上模型、转写或支付。固定版按提交独立构建，`fallback / unconfigured / file`，仅在本机监听。3001 仍供开发，两端存档不互通。
+- **构建切换**　11:49 工作区重建时，3001 已打开的 360 宽页面在[进入呼吸时中断](../assets/design/SnackSnake-Apple/final/freeze-1225/apple-journey.log)。[原呼吸脚本地址](../assets/design/SnackSnake-Apple/final/freeze-1225/local-assets.log) 在重建后的 3001 返回 HTML，在 4317 返回 JavaScript。演示用 4317，重建或发布后请先备好未发草稿再刷新旧标签。此处验收仅覆盖 `6ae03d2`，不覆盖同期温室及其他工作区改动。
+- **固定版**　复用本机依赖，独立导出提交中的 `app/`。[构建](../assets/design/SnackSnake-Apple/final/freeze-1225/build.log)、[类型检查](../assets/design/SnackSnake-Apple/final/freeze-1225/typecheck.log)、[前端 384、后端 29 项](../assets/design/SnackSnake-Apple/final/freeze-1225/tests.log) 通过，仍有主包体积提示。[三档完整流程](../assets/design/SnackSnake-Apple/final/freeze-1225/frozen-journey/journey.json) 均完成首条记录、采收兑换、练习保存、五条蜕皮与试阅。未下单。服务停止后，在现有本机目录 `app/dist/frozen-6ae03d2/` 运行下方命令。该目录和证据均未纳入 Git。
+- **升级演练**　用与线上主脚本一致的本机旧版、合成日记和模拟权益完成[同源迁移及备份恢复](../assets/design/SnackSnake-Apple/final/freeze-1225/upgrade.json)。旧版写入、采收后余 6 个成熟位和 1 枚余额，新版重载后相同，再摘一次后余 5 颗和 2 枚。原文、库存、摆放、温室及画卷权益保留。升级前后分别用各自版本在隔离环境重开浏览器存储副本。不能用日记导出代替全量备份，也没有让旧版写回新档。[双标签两种锁](../assets/design/SnackSnake-Apple/final/freeze-1225/apple-storage/apple-storage.json) 均通过。
+- **语音与导出**　[13 组模拟语音](../assets/design/SnackSnake-Apple/final/freeze-1225/voice/voice-results.json)、[日记 15 组](../assets/design/SnackSnake-Apple/final/freeze-1225/journal/journal-results.json)、[陪伴 5 组](../assets/design/SnackSnake-Apple/final/freeze-1225/companionship/stage.json)、[模拟查单 5 组](../assets/design/SnackSnake-Apple/final/freeze-1225/payment/payment-results.json) 通过。Chrome [预先拒绝麦克风](../assets/design/SnackSnake-Apple/final/freeze-1225/denied.json) 后，320 和 390 两档保留输入，改用文字并发送后刷新，均只有 1 条日记和 6 颗苹果。未使用真人音频或手机。[默认](../assets/design/SnackSnake-Apple/final/freeze-1225/delivery/delivery-results.json)及[雨夜画框](../assets/design/SnackSnake-Apple/final/freeze-1225/rain/delivery-results.json)各下载 8 份文件。Core Image [解码全部 12 张 PNG](../assets/design/SnackSnake-Apple/final/freeze-1225/qr.tsv)，均指向正式站。雨夜版页脚对比度偏低，建议演示默认卡。
+
+```sh
+env -i PATH="$PATH" NODE_ENV=production node --input-type=module -e "import {createApp} from './server/dist/app.js'; createApp().listen(4317, '127.0.0.1')"
+```
+
+## 2026-12-25 · 本机候选版增量 · 语音听写
+
+[本机试玩](http://127.0.0.1:3001/) · [实时转写](../assets/design/SnackSnake-Apple/final/voice-draft/voice-interim-360.png) · [改字](../assets/design/SnackSnake-Apple/final/voice-draft/voice-paused-edit-360.png) · [续说后待发送](../assets/design/SnackSnake-Apple/final/voice-draft/voice-ready-360.png)
+
+- 话筒改为暂停，用户可以改字、续说或取消本段，明确确认后才发送。浏览器中间结果实时预览，只有最终结果的设备及云端录音在暂停后出字。仅内存草稿，页面刷新不会恢复未发内容。
+- [模拟识别与转写 13 组](../assets/design/SnackSnake-Apple/final/voice-draft/voice-results.json) 覆盖首访切语音、实时修订、暂停、编辑、续说、撤销、云端回退、跨页清空及重复发送。[日记 15 组](../assets/design/SnackSnake-Apple/final/voice-draft/journal-results.json) 与 [陪伴 5 组](../assets/design/SnackSnake-Apple/final/voice-draft/companion/stage.json) 同步复测。[类型检查](../assets/design/SnackSnake-Apple/final/voice-draft/typecheck.log)、[前端 384 和后端 29 项](../assets/design/SnackSnake-Apple/final/voice-draft/tests.log)、[生产构建](../assets/design/SnackSnake-Apple/final/voice-draft/build.log) 通过。尚未部署，未使用真人音频或核验真机识别准确度。下方 12 月 24 日录屏展示文字路径。
+
+## 当前接手入口 · 2026-12-24 苹果树本地候选版
+
+[直接试玩](http://127.0.0.1:3001/) · [B3 青梨](http://127.0.0.1:3001/?room=B3&skin=pear) · [新旧手机画面、原画与实际导出](../assets/design/SnackSnake-Apple/index.html) · [63.68 秒连续录屏](../assets/design/SnackSnake-Apple/final/demo/apple.mp4) · [路演事实清单](PAYATHON-FACTS.md)
+
+**发布判断**　正式应用已在本机跑通，适合本地演示和发布前真机验收。分支 `feat/payathon-apple-home-1224` 基于 `5adf828`，规则回应 `e4e791e`、产品实现 `946401f`、浏览器验证 `3d3e598`。未推送、部署、改生产配置、发起支付或提交参赛材料。未获用户审美批准。21:00 首轮节点已错过，22:59 首次提供本机候选地址，23:18 JST 完成最后一轮产品回归和录屏，随后复核审阅页。早期九株实验与动作样片保留备查。
+
+**线上与本机**　12 月 24 日 23:24 JST 在一次连接超时后以 IPv4 只读复查，[正式站](https://www.snack-snake.site/) 首页与 [健康接口](https://www.snack-snake.site/api/health) 均返回 200，`fallback / production / kv`。本机 3001 为 `fallback / sandbox / file`，已有本地沙箱配置可被读取。演示停在试阅，不去收银台。自动化的支付结果全部由隔离测试模拟。健康模式只表示配置，未证明真实模型、交易或到账。
+
+### 证据与已知限制
+
+| 模块 | 状态和证据 | 边界 |
+|---|---|---|
+| 记录与陪伴 | 本机自检通过。[5 组姿态与触控实测](../assets/design/SnackSnake-Apple/final/check/stage.json)，点头领先普通正文约 249–266 ms。中文输入法确认不发送，静默不改旧记录，安全支持优先。[日记 15 组](../assets/design/SnackSnake-Apple/final/check/journal-results.json) 与 [模拟语音 7 组](../assets/design/SnackSnake-Apple/final/check/voice-results.json) 通过 | 真实麦克风、浏览器识别和云端转写待真机。首屏命名可跳过 |
+| 休息与日记 | [呼吸回归](../assets/design/SnackSnake-Apple/final/breath-final.log) 通过，含暂停、退出、减少动态、静默和温室雨声。完成或主动结束且有效计时 ≥5 秒可促熟，保存日记自选。同次练习不重复增长，保存前后休息画面像素一致 | 5 秒为过滤误触的暂定值。直接关闭不结算。满树不提示新增。无保存不留日记、不计蜕皮 |
+| 苹果树与小铺 | [双标签页迁移、采收与消费](../assets/design/SnackSnake-Apple/final/check/apple-storage.json) 通过 Web Locks 及 IndexedDB 两条路径。旧余额 1:1，保留库存、摆放、温室与订单。12 个成熟果中心均能点中，每个区域 44×44 CSS 像素。新树自带 5 颗，可以换 1 份苹果片 | 自然成熟不代表个人情绪。旧床按成熟数量及最高未熟进度折算，不能保留九条独立时钟。第一次采摘有提示，新增苹果未逐颗标亮 |
+| 蜕皮与交付 | 第五条记录后尾尖、纪念册与街机显示阶段色。[查单回归 5 组](../assets/design/SnackSnake-Apple/final/check/payment-results.json) 与 [导出清单](../assets/design/SnackSnake-Apple/final/check/delivery-results.json) 通过，刷新复验权益，实际下载 JSON、Markdown、免费卡、两张画卷和三张明信片 | 去隐私版本去掉日记正文，仍可显示蛇名、日期和情绪分布。私藏版含文字。清空前先导出已购画卷，已清空的阶段内容不能恢复或移到新阶段 |
+| 视觉与性能 | [三档用户旅程](../assets/design/SnackSnake-Apple/final/check/journey.json) 覆盖 360×800、390×844 和 1366×900，均无页面异常。手机自动从打开到第一次回应约 3.97 / 3.67 秒，提交至可见均约 1.87 秒，含界面时序。本机首屏加载住宅和角色约 367 KB，未预载另一套和小院 | 含脚本输入及停顿，无法证明真人能在 30 秒内完成。主 JS 约 589 KB，gzip 约 193 KB，构建仍有体积提示。未测真实移动网络 |
+| 动作 | [倾听到点头](../assets/design/SnackSnake-Apple/final/demo/listen.png)、[采收抽帧](../assets/design/SnackSnake-Apple/final/demo/pick.png)、[全程抽帧](../assets/design/SnackSnake-Apple/final/demo/contact.png)。原速与慢放见审阅页。独立模型读图发现旧版跳过命名、采摘、保存练习及阶段色含义不清，已调整入口与提示并复测 | 室内外换位为短淡出，接果为轻量姿态。复杂爬行仍是独立样片，未做精准咬合。无真人审美、复访或付费意愿证据 |
+
+**工程验证**　[类型检查](../assets/design/SnackSnake-Apple/final/typecheck.log) · [前端 382、后端 29 项测试](../assets/design/SnackSnake-Apple/final/tests.log) · [生产构建](../assets/design/SnackSnake-Apple/final/build.log) · [独立导出应用源码再检查](../assets/design/SnackSnake-Apple/final/clean-build.log) · [审阅页 27 张图片、链接、倍速与循环](../assets/design/SnackSnake-Apple/final/review.log)。独立检查复用了本机已装依赖，未重新联网安装。存档异常时暂停写入并提供原串备份。第一次静默断言错误地检查首条记录，已改为验证前两条不变且第三条原文正确、回应为空。
+
+### 本机复现与发布
+
+1. 在 `app/` 执行 `npm run typecheck && npm test && npm run build`。若 3001 未运行，执行下列命令，仅监听本机。两个审阅地址共用存档，使用全新浏览器配置录制，勿清空个人数据。
+2. 在 `app/web`，使用 `tests/breathwork` 已安装的 Playwright 和 Chrome，设置 `SNACK_URL=http://127.0.0.1:3001` 并导出变量，依次执行 `node tests/regression/<名称>.mjs <新证据目录>`。名称为 journal、voice、payment、delivery、apple-storage、companionship、apple-journey。录屏另加 `--film` 并使用独立目录与 FFmpeg。呼吸测试含专用 HTML，须另起 Vite，设 `QUIET_URL` 后运行 `node tests/breathwork/browser.mjs <新证据目录>`。视觉材料在本机设计目录，Git 不携带审阅页和录屏。
+
+```sh
+env -i PATH="$PATH" NODE_ENV=production node --input-type=module -e "import {createApp} from './server/dist/app.js'; createApp().listen(3001, '127.0.0.1')"
+```
+
+3. **发布由项目方决定。** 建议先保留规则回应。要开启模型与云端转写，由项目方在 Vercel 的 Production 环境设置服务端 `AI_API_KEY`，按需确认 `AI_CHAT_MODEL`、`AI_ASR_MODEL`、`AI_BASE_URL`，重新部署后逐项验证健康模式、无隐私示例的实际响应 `mode`、麦克风与拒绝权限后的文字回退。无需向聊天提供密钥。
+4. 先用同源隔离测试档演练迁移、备份与回退。确认后由项目方按既有发布流程发布指定提交，Vercel 根目录 `app`，构建 `npm run build`，静态输出 `web/dist`，保留 API 函数与 `/payment/result` 回跳。正式站复核健康、原有日记、一次记录、苹果、练习。真实支付仅由项目方在普通个人模式用测试内容进行，核对 ¥9.90、SKU 和阶段、支付宝回跳、查单、刷新及实际 PNG。勿在七天合成体验中下单。不要把静态 Pages 当成生产后端。
+5. **回退**　出现坏档、重复扣款或权益不符先停止推广与新增交易，保留同源数据，关闭旧标签。优先保留新读写层回退问题界面，必要时提供只读维护页，修复后以隔离副本重放测试。禁止让整个旧版直接写入已迁移档，不能用日记 JSON 替代全量备份。详见 [ARCH 2.2](ARCH.md#22-存档迁移与回退)。
+
+## 历史实验 · 2026-12-24 九株庭院试玩（已由上方候选版替代）
+
+[视觉审阅页](../assets/design/SnackSnake-Finals/index.html) · [连续录屏 67.48 秒](../assets/design/SnackSnake-Finals/new-journey.mp4) · [录屏抽帧](../assets/design/SnackSnake-Finals/contact.png) · [A3 青梨](http://127.0.0.1:4276/?room=A3&skin=pear&demo=1) · [B3 梅子](http://127.0.0.1:4276/?room=B3&skin=plum&demo=1)
+
+- 21:17 JST 接手，约 21:00 的第一轮审阅已迟。原任务附件缺失，按交接中明确的本地目标推进。未改正式 web/server 源码，未提交、推送或发布。两套住宅与皮肤通过预览参数选择，非产品定案。试玩默认链接进入合成体验，退出后可用本机存档，原文查看、导出、删除沿用原应用。服务器仅监听回环地址，API 返回 404，文字走已有本地回退。无真实支付、转写、远程 AI 或真机验证。
+- **Integrated 仅指独立试玩构建**。复用现有 React 应用，在构建时替换洞屋舞台与热区、G7 全景、九株作物锚点、桥栏和角色。支持点蛇倾听及喂食。室内移动仍为换位，卧床未呈现独立入睡表演，长输入可能回待机；户外短距离折返可能突变，返程容易出画。作物沿用原 SVG，尚未完成绘本化。温室保留旧角色。完整转身和桥边互动仍有独立 Prototype，不能用它们替代实玩证据。
+- **验收**。Chrome 模拟 360×800 和 390×844，舞台约 334×445 和 364×485，四组住宅尺寸组合通过床、茶点、相册、街机、进出门、采收、桥面往返与点蛇输入。最终录屏 390×844，使用合成日记、预置苹果片和离线回应，断言原文、采收、库存、场景与记录数。旧版类型检查与单测前端 351、后端 29 通过，不计为实验代码单测。初测暴露街机定位词过时、支付返回页相对路径失败。仅在实验测试副本调整街机定位，构建改为根路径。复测 [日记 14](../assets/design/SnackSnake-Finals/retest/journal-results.json)、[模拟语音 7](../assets/design/SnackSnake-Finals/retest/voice-results.json)、[模拟支付 5](../assets/design/SnackSnake-Finals/retest/payment-results.json) 均通过。
+- **视觉判断**。两名模型分别无字首看倾听与改后进食，认出歪头、点头及接食回味。B3 366×488 样片 0.6 秒果片与柴堆重合，1.55–1.9 秒吞咬难分。无真人证据。六项自评和改进见审阅页，76/100，建议暂缓发布。先修休息换位、输入期间的持续倾听、回程视野与咬合，再做真机和真人观察。用户保留审美、定位和发布决定权。
+- **复现**。进入 `app/experiments/finals` 运行 `node build.mjs` 和 `node serve.mjs`。另一终端在同目录设 `OUT=../../../assets/design/SnackSnake-Finals`，运行 `node check.mjs "$OUT"`、`node regression.mjs "$OUT/retest"`、`SNACK_URL=http://127.0.0.1:4276 node ../baseline/capture.mjs "$OUT" new --film --offline`、`node review-check.mjs "$OUT"`。依赖本机 Chrome、Playwright、FFmpeg。审阅页、证据和 dist 仅本机，实验源码尚未提交。构建期按源码片段适配，正式合并前应改为明确组件接口。
+
+## 较早实验 · 2026-12-24
+
+**《桥边听你说》独立动作实验**　[离线单文件](../app/experiments/snake-motion/dist/SnackSnake.html) · [源码入口](../app/experiments/snake-motion/index.html) · [同步视频](../assets/design/SnackSnake-Motion-Lab/SnackSnake.mp4) · [十二格动作图](../assets/design/SnackSnake-Motion-Lab/contact.png) · [手机对照](../assets/design/SnackSnake-Motion-Lab/pair-360.png)。默认无声 14.4 秒，行进中点蛇可改写轻唤时机，也可再次轻唤。对照模式同帧播放，支持 0.25×、0.5×、原速、逐帧和拖动。没有麦克风或远程请求。
+
+- 本轮仅做室外单向行进、停下倾听、点头与继续上桥。角色用 Canvas 2D 程序绘制，双皮肤共享曲线与局部姿势，绘本笔触也由程序生成。实验目录内独立复制 G7 和 Full，仅取 Full 的菜畦区域。没有改动正式游戏、生产依赖或发布配置。角色定稿、最终工艺和接入均未确认。
+- 按用户要求并行制作及多代理对抗审查。独立看图后调整头颈、笔触和接触影，按计算结果限制颈根网格折叠并抬高过桥时的下巴。修复再次唤起倒退、时间轴获焦后不能逐帧、窄屏对照按钮遮挡风险。后续沿用 [视觉规范第 8 节](VISUAL-SPEC.md)。
+- [Chrome 本地检查](../assets/design/SnackSnake-Motion-Lab/QA/) 通过 1366×900、360×800、390×844、390×844 减少动态、320×480 离线单文件五种情况。[几何抽查](../assets/design/SnackSnake-Motion-Lab/geometry.json) 覆盖 33,844 个采样姿势，三花中心贴图坐标稳定，无网格翻面、退化、越界或近栏遮脸，桥栏局部遮腹。手机为浏览器模拟，尚无真机性能和用户体验结论。
+- 复测时在 `app/experiments/snake-motion/` 依次执行 `node pack.mjs`、`node geometry.mjs`、`node check.mjs`。后者可带绝对截图目录，`node proof.mjs <绝对输出目录> --film` 导出检查图和视频。浏览器检查复用项目已有的 Playwright 和本机 Chrome，视频编码用 FFmpeg。单文件及导出物仅在本机。
+- 下一步先看原速下歪头和点头是否自然，再看双皮肤慢放。双向转身、室内及喂食仍待另验。正式游戏沿用旧资源，未获新授权前不接入、不发布。
+
+## 上轮交接 · 2026-12-22
+
+- 已推送 [5adf828](https://github.com/huangyuanchang2006/memory-snake/commit/5adf8286d9667146acb9898750a228f491ca61ae) 到 `origin/main`。提交前从暂存区导出的副本通过类型检查、351 项前端和 29 项后端测试及生产构建。Vercel 和 [GitHub Pages](https://github.com/huangyuanchang2006/memory-snake/actions/runs/50835027118) 自动部署均成功。下文未推送的描述仅指当时的检查阶段。
+- 下一轮先单独讨论美术与动画。重新打开 [A3](../assets/design/SnackSnake-R04/Originals/A3.png)、[B3](../assets/design/SnackSnake-R04/Originals/B3.png)、[Full](../assets/design/SnackSnake-R04/Proofs/Full.png) 和 [模块规划页](../assets/design/SnackSnake-Plan/index.html)。运行版仍用旧场景及 SVG。两套室内都保留，排除 R03E1，角色与动画工艺待定。
+- 上述原稿、Cowart 新增内容和验收截图仅在本机。保留现有画布、笔记及文档移动，勿批量暂存。先讨论样片与验收标准，未获新授权前不改游戏、不生成正式素材、不发布。
+
+## 本地修复验收 · 2026-12-21
 
 - **记录与支付修复已在本地通过回归**　[截图和前后对照](../assets/bug/snacksnake-fixes-20261221/index.html) · [单测日志](../assets/bug/snacksnake-fixes-20261221/test.log) · [日记](../assets/bug/snacksnake-fixes-20261221/journal-results.json) · [语音](../assets/bug/snacksnake-fixes-20261221/voice-results.json) · [支付](../assets/bug/snacksnake-fixes-20261221/payment-results.json)。验收材料按项目规则保存在本机忽略目录。自动化脚本在 `app/web/tests/regression/`。
 - D1 合成体验与个人存档隔离。D2 单删、清空、多页并发和旧请求回写已复测，包括禁用 Web Locks。D3 结构损坏时停止覆盖，可导出原始存档。D4 转写中改用文字或另一页清空后，过期语音新增回应请求和日记均为 0。D5 无效回应保留草稿，旧记录缺少果实时可查看原文并改选。另验证浏览器识别重启保留两段、支持卡出现时不能重开雨声。
