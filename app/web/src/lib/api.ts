@@ -53,8 +53,11 @@ export function buildLocalCompanionResponse(text: string, silentMode?: boolean):
   };
 }
 
-export async function fetchHealth(): Promise<HealthResponse> {
-  const res = await fetch('/api/health');
+export async function fetchHealth(options?: { signal?: AbortSignal }): Promise<HealthResponse> {
+  const res = await fetch('/api/health', {
+    cache: 'no-store',
+    signal: options?.signal,
+  });
   if (!res.ok) {
     throw new Error(`Health check failed (${res.status})`);
   }
@@ -200,8 +203,18 @@ function isQueryOrder(value: unknown): value is OrderRecord {
       .every((field) => field === undefined || typeof field === 'string');
 }
 
-export async function queryAlipayOrder(outTradeNo: string): Promise<QueryOrderResponse> {
-  const res = await fetch(`/api/pay/query/${encodeURIComponent(outTradeNo)}`);
+export async function queryAlipayOrder(
+  outTradeNo: string,
+  options?: { signal?: AbortSignal },
+): Promise<QueryOrderResponse> {
+  const trimmed = outTradeNo.trim();
+  if (!trimmed) {
+    throw new Error('请输入有效的商户订单号。');
+  }
+  const res = await fetch(`/api/pay/query/${encodeURIComponent(trimmed)}`, {
+    cache: 'no-store',
+    signal: options?.signal,
+  });
   const body: unknown = await res.json().catch(() => null);
   if (!res.ok) {
     throw new Error(responseMessage(body, `查询订单状态失败（HTTP ${res.status}）`));

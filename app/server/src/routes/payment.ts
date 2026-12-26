@@ -8,6 +8,7 @@ import {
   queryAlipayRefund,
   queryAlipayTrade,
   refundAlipayTrade,
+  resolveRequestReturnUrl,
   verifyAlipayNotifySignature,
 } from '../pay/alipayClient.js';
 import { centsToYuan, defaultOrderStore, type OrderRecord, type OrderStoreLike, yuanToCents } from '../pay/orderStore.js';
@@ -60,7 +61,8 @@ export function createPaymentRouter(store: OrderStoreLike = defaultOrderStore) {
       res.status(400).json({ error: 'INVALID_SCENE', message: '无效的付费场景。' });
       return;
     }
-    if (getPayMode() === 'unconfigured') {
+    const cfg = loadAlipayConfig();
+    if (!cfg) {
       res.status(503).json({
         error: 'ALIPAY_UNCONFIGURED',
         message: '服务端尚未配置支付宝沙箱或正式密钥，无法唤起收银台。',
@@ -76,10 +78,24 @@ export function createPaymentRouter(store: OrderStoreLike = defaultOrderStore) {
             subject: `SnackSnake 情绪贪吃蛇｜第${safeStageIndex(stageIndex)}阶段精装水彩回忆画卷`,
           };
       const order = await store.createOrder({ ...product, totalAmount: productPrice });
+      const returnUrl = resolveRequestReturnUrl(cfg.returnUrl, {
+        origin: typeof req.headers.origin === 'string' ? req.headers.origin : undefined,
+        host: typeof req.headers.host === 'string' ? req.headers.host : undefined,
+        forwardedHost:
+          typeof req.headers['x-forwarded-host'] === 'string'
+            ? req.headers['x-forwarded-host']
+            : undefined,
+        forwardedProto:
+          typeof req.headers['x-forwarded-proto'] === 'string'
+            ? req.headers['x-forwarded-proto']
+            : undefined,
+        protocol: req.protocol,
+      });
       const formHtml = createPagePayFormHtml({
         outTradeNo: order.outTradeNo,
         totalAmount: order.totalAmount,
         subject: order.subject,
+        returnUrl,
       });
       res.json({
         outTradeNo: order.outTradeNo,
@@ -93,7 +109,12 @@ export function createPaymentRouter(store: OrderStoreLike = defaultOrderStore) {
   });
 
   router.get('/query/:outTradeNo', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     const outTradeNo = String(req.params.outTradeNo || '').trim();
+    if (!outTradeNo || outTradeNo.length > 64 || !/^[A-Za-z0-9_-]+$/.test(outTradeNo)) {
+      res.status(400).json({ error: 'INVALID_TRADE_NO', message: '订单号格式不正确，请核对后重试。' });
+      return;
+    }
     let order: OrderRecord | undefined;
     try {
       order = await store.getOrder(outTradeNo);
@@ -265,6 +286,7 @@ export function createPaymentRouter(store: OrderStoreLike = defaultOrderStore) {
   });
 
   router.get('/refund/:outTradeNo', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     const outTradeNo = String(req.params.outTradeNo || '').trim();
     const outRequestNo = String(req.query.outRequestNo || '').trim();
     if (!outTradeNo || !outRequestNo) {

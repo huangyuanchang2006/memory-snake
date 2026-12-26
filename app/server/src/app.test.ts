@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import express from 'express';
@@ -47,9 +47,17 @@ function requestApp(app: express.Express) {
           const chunks: Buffer[] = [];
           res.on('data', (chunk: Buffer) => chunks.push(chunk));
           res.on('error', reject);
-          res.on('end', () => resolve(new Response(Buffer.concat(chunks), {
-            status: res.statusCode,
-          })));
+          res.on('end', () => {
+            const responseHeaders = new Headers();
+            for (const [k, v] of Object.entries(res.headers)) {
+              if (typeof v === 'string') responseHeaders.set(k, v);
+              else if (Array.isArray(v)) responseHeaders.set(k, v.join(', '));
+            }
+            resolve(new Response(Buffer.concat(chunks), {
+              status: res.statusCode,
+              headers: responseHeaders,
+            }));
+          });
         });
         req.on('error', reject);
         req.end(body);
@@ -84,7 +92,13 @@ test('application mounts companion and payment routers with the existing HTTP co
   await t.test('health and offline companion response remain available', async () => {
     const health = await send('/api/health');
     assert.equal(health.status, 200);
+    assert.equal(health.headers.get('cache-control'), 'no-store');
     assert.equal((await health.json()).aiMode, 'fallback');
+
+    const badTradeNo = await send('/api/pay/query/' + encodeURIComponent('bad order!'));
+    assert.equal(badTradeNo.status, 400);
+    assert.equal(badTradeNo.headers.get('cache-control'), 'no-store');
+    assert.equal((await badTradeNo.json()).error, 'INVALID_TRADE_NO');
 
     const response = await post('/api/respond', { text: '今天很平静', silentMode: true });
     assert.equal(response.status, 200);
@@ -92,6 +106,24 @@ test('application mounts companion and payment routers with the existing HTTP co
     assert.equal(body.mode, 'fallback');
     assert.equal(body.fruitType, 'calm_dew');
     assert.equal(body.reply, '');
+  });
+
+  await t.test('payment/result SPA fallback preserves static assets and 404s missing assets', async () => {
+    if (!existsSync(join(process.cwd(), '../web/dist/index.html')) && !existsSync(join(process.cwd(), 'web/dist/index.html'))) {
+      return;
+    }
+    const resultPage = await send('/payment/result');
+    assert.equal(resultPage.status, 200);
+    assert.match(resultPage.headers.get('content-type') ?? '', /text\/html/);
+
+    const existingArt = await send('/payment/art/bg-attic-day.webp');
+    assert.equal(existingArt.status, 200);
+    assert.match(existingArt.headers.get('content-type') ?? '', /image\/webp/);
+
+    const missingAsset = await send('/payment/assets/__nonexistent_asset__.js');
+    assert.equal(missingAsset.status, 404);
+    const missingArt = await send('/payment/art/__nonexistent_art__.webp');
+    assert.equal(missingArt.status, 404);
   });
 
   await t.test('validation stays on the original companion and payment URLs', async () => {
@@ -363,5 +395,46 @@ test('payment verification and recovery respect the original product binding', a
     const closed = await query(fallbackNo);
     assert.equal(closed.order.status, 'CLOSED');
     assert.equal(closed.unlocked, false);
+  });
+
+  await t.test('create enforces FAST_INSTANT_TRADE_PAY and keeps return_url same-origin safely', async () => {
+    const extractReturnUrl = (formHtml: string) => {
+      const match = formHtml.match(/action="([^"]+)"/);
+      assert.ok(match, 'expected form action');
+      return new URL(match[1]).searchParams.get('return_url');
+    };
+
+    const siblingRes = await send('/create', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://www.snacksnake.example.test',
+      },
+      body: JSON.stringify({ sku: 'scene_dlc_greenhouse', sceneId: 'greenhouse' }),
+    });
+    assert.equal(siblingRes.status, 200);
+    const sibling = await siblingRes.json();
+    assert.match(sibling.formHtml, /method=alipay\.trade\.page\.pay/);
+    assert.match(sibling.formHtml, /FAST_INSTANT_TRADE_PAY/);
+    assert.equal(
+      extractReturnUrl(sibling.formHtml),
+      'https://www.snacksnake.example.test/payment/result',
+    );
+
+    const evilRes = await send('/create', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://attacker.example',
+      },
+      body: JSON.stringify({ sku: 'scene_dlc_greenhouse', sceneId: 'greenhouse' }),
+    });
+    assert.equal(evilRes.status, 200);
+    const evil = await evilRes.json();
+    assert.equal(
+      extractReturnUrl(evil.formHtml),
+      'https://snacksnake.example.test/payment/result',
+    );
+    assert.doesNotMatch(evil.formHtml, /attacker\.example/);
   });
 });

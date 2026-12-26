@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createOrderStore, getOrderStoreMode, KvOrderStore, OrderStore, resolveKvConfig, yuanToCents } from './orderStore.js';
-import { evaluateNotifyBusinessRules } from './alipayClient.js';
+import { evaluateNotifyBusinessRules, resolveRequestReturnUrl } from './alipayClient.js';
 
 test('OrderStore persists orders, marks paid idempotently, and guards cumulative refunds', () => {
   const tmpFile = path.join(os.tmpdir(), `snacksnake-orders-${Date.now()}.json`);
@@ -218,4 +218,67 @@ test('KvOrderStore propagates HTTP failures and Redis command errors', async () 
     url: kvUrl, token: kvToken, fetchImpl: async () => Response.json({ error: 'ERR denied' }),
   });
   await assert.rejects(redisFailure.getOrder('failed'), /Order KV GET failed: ERR denied/);
+});
+
+test('resolveRequestReturnUrl keeps return_url same-origin for trusted siblings and rejects untrusted origins', () => {
+  const prodEnv = {
+    PUBLIC_BASE_URL: 'https://www.snack-snake.site',
+    VERCEL: '1',
+    VERCEL_URL: 'snack-snake-preview.vercel.app',
+  };
+  const prodDefault = 'https://www.snack-snake.site/payment/result';
+
+  // Exact match and apex/www sibling over HTTPS keep localStorage same-origin.
+  assert.equal(
+    resolveRequestReturnUrl(prodDefault, { origin: 'https://www.snack-snake.site' }, prodEnv),
+    prodDefault,
+  );
+  assert.equal(
+    resolveRequestReturnUrl(prodDefault, { origin: 'https://snack-snake.site' }, prodEnv),
+    'https://snack-snake.site/payment/result',
+  );
+  assert.equal(
+    resolveRequestReturnUrl(prodDefault, { origin: 'https://snack-snake-preview.vercel.app' }, prodEnv),
+    'https://snack-snake-preview.vercel.app/payment/result',
+  );
+
+  // Reject protocol downgrade, attacker origins, and loopback in Vercel production.
+  assert.equal(
+    resolveRequestReturnUrl(prodDefault, { origin: 'http://snack-snake.site' }, prodEnv),
+    prodDefault,
+  );
+  assert.equal(
+    resolveRequestReturnUrl(prodDefault, { origin: 'https://evil.example' }, prodEnv),
+    prodDefault,
+  );
+  assert.equal(
+    resolveRequestReturnUrl(prodDefault, { origin: 'http://127.0.0.1:3001' }, prodEnv),
+    prodDefault,
+  );
+
+  // Local server without PUBLIC_BASE_URL adapts to loopback Origin or Host.
+  assert.equal(
+    resolveRequestReturnUrl(
+      'http://localhost:5173/payment/result',
+      { host: '127.0.0.1:4291', protocol: 'http' },
+      {},
+    ),
+    'http://127.0.0.1:4291/payment/result',
+  );
+  assert.equal(
+    resolveRequestReturnUrl(
+      'http://localhost:5173/payment/result',
+      { origin: 'http://127.0.0.1:3001', host: 'localhost:3001' },
+      { PUBLIC_BASE_URL: 'http://localhost:5173' },
+    ),
+    'http://127.0.0.1:3001/payment/result',
+  );
+  assert.equal(
+    resolveRequestReturnUrl(
+      'http://localhost:5173/payment/result',
+      { origin: 'https://evil.example', host: 'localhost:3001' },
+      { PUBLIC_BASE_URL: 'http://localhost:5173' },
+    ),
+    'http://localhost:5173/payment/result',
+  );
 });

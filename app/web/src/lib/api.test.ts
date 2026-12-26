@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildLocalCompanionResponse, queryAlipayOrder, requestAudioTranscription, requestCompanionResponse } from './api';
+import {
+  buildLocalCompanionResponse,
+  fetchHealth,
+  queryAlipayOrder,
+  requestAudioTranscription,
+  requestCompanionResponse,
+} from './api';
 
 describe('offline companion fallback (static Pages support)', () => {
   it('triggers free crisis hotlines before normal emotion matching', () => {
@@ -161,5 +167,28 @@ describe('payment query response boundary', () => {
       .mockResolvedValueOnce(Response.json(retry));
     await expect(queryAlipayOrder(outTradeNo)).resolves.toMatchObject(unbound);
     await expect(queryAlipayOrder(outTradeNo)).resolves.toMatchObject(retry);
+  });
+
+  it('uses no-store cache policy for health and order queries and rejects blank order numbers', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        Response.json({ ok: true, aiMode: 'fallback', payMode: 'sandbox' }),
+      )
+      .mockResolvedValueOnce(Response.json(paid));
+
+    const health = await fetchHealth();
+    expect(health.payMode).toBe('sandbox');
+    expect(fetchSpy).toHaveBeenNthCalledWith(1, '/api/health', expect.objectContaining({ cache: 'no-store' }));
+
+    await expect(queryAlipayOrder('   ')).rejects.toThrow('商户订单号');
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    await expect(queryAlipayOrder(`  ${outTradeNo}  `)).resolves.toMatchObject(paid);
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      2,
+      `/api/pay/query/${outTradeNo}`,
+      expect.objectContaining({ cache: 'no-store' }),
+    );
   });
 });

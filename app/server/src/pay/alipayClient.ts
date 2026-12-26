@@ -144,10 +144,132 @@ function createSdk(cfg: LoadedAlipayConfig): AlipaySdk {
   });
 }
 
+export interface ReturnUrlRequestContext {
+  origin?: string;
+  host?: string;
+  forwardedHost?: string;
+  forwardedProto?: string;
+  protocol?: string;
+}
+
+function parseHttpOrigin(raw?: string): URL | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === 'null') return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (!parsed.hostname || parsed.username || parsed.password) return null;
+    if (parsed.hostname.toLowerCase().includes('your-domain')) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function isLoopbackHostname(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  return lower === 'localhost' || lower === '127.0.0.1' || lower === '::1' || lower === '[::1]';
+}
+
+function stripWww(hostname: string): string {
+  const lower = hostname.toLowerCase();
+  return lower.startsWith('www.') ? lower.slice(4) : lower;
+}
+
+function isWwwSibling(candidate: URL, reference: URL): boolean {
+  const refRoot = stripWww(reference.hostname);
+  return (
+    candidate.protocol === reference.protocol &&
+    candidate.port === reference.port &&
+    !isLoopbackHostname(reference.hostname) &&
+    refRoot.includes('.') &&
+    stripWww(candidate.hostname) === refRoot
+  );
+}
+
+function firstHeaderToken(value?: string): string | undefined {
+  if (!value) return undefined;
+  const first = value.split(',')[0]?.trim();
+  return first || undefined;
+}
+
+export function resolveRequestReturnUrl(
+  defaultReturnUrl: string,
+  requestContext?: ReturnUrlRequestContext,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  if (!requestContext) return defaultReturnUrl;
+  const configuredUrl = parseHttpOrigin(env.PUBLIC_BASE_URL);
+  const isVercel = Boolean(env.VERCEL);
+  const vercelHostUrls = [
+    env.VERCEL_PROJECT_PRODUCTION_URL,
+    env.VERCEL_URL,
+    env.VERCEL_BRANCH_URL,
+  ]
+    .map((raw) => {
+      const cleaned = raw?.trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+      return cleaned ? parseHttpOrigin(`https://${cleaned}`) : null;
+    })
+    .filter((url): url is URL => url !== null);
+
+  const allowLoopback = !isVercel && (!configuredUrl || isLoopbackHostname(configuredUrl.hostname));
+
+  const isAllowed = (candidate: URL): boolean => {
+    if (configuredUrl) {
+      if (candidate.origin === configuredUrl.origin || isWwwSibling(candidate, configuredUrl)) {
+        return true;
+      }
+    }
+    for (const vercelUrl of vercelHostUrls) {
+      if (candidate.origin === vercelUrl.origin || isWwwSibling(candidate, vercelUrl)) {
+        return true;
+      }
+    }
+    if (allowLoopback && isLoopbackHostname(candidate.hostname)) {
+      return true;
+    }
+    return false;
+  };
+
+  const formatAllowed = (candidate: URL): string => {
+    if (configuredUrl && candidate.origin === configuredUrl.origin) {
+      return defaultReturnUrl;
+    }
+    return `${candidate.origin}/payment/result`;
+  };
+
+  const originUrl = parseHttpOrigin(requestContext.origin);
+  if (originUrl && isAllowed(originUrl)) {
+    return formatAllowed(originUrl);
+  }
+
+  // When PUBLIC_BASE_URL is unset, honor the trusted request host so Alipay returns to
+  // the exact origin holding the user's localStorage journal and pendingOrder.
+  if (!configuredUrl) {
+    const rawHost =
+      firstHeaderToken(requestContext.forwardedHost) ?? firstHeaderToken(requestContext.host);
+    const rawProto =
+      firstHeaderToken(requestContext.forwardedProto) ??
+      requestContext.protocol?.replace(/:$/, '').trim() ??
+      (isVercel ? 'https' : 'http');
+    const proto = rawProto === 'https' ? 'https' : 'http';
+    if (rawHost && !rawHost.includes('/') && !rawHost.includes('@')) {
+      const hostUrl = parseHttpOrigin(`${proto}://${rawHost}`);
+      if (hostUrl && isAllowed(hostUrl)) {
+        return formatAllowed(hostUrl);
+      }
+    }
+  }
+
+  return defaultReturnUrl;
+}
+
 export function createPagePayFormHtml(params: {
   outTradeNo: string;
   totalAmount: string;
   subject: string;
+  returnUrl?: string;
 }): string {
   const cfg = loadAlipayConfig();
   if (!cfg) {
@@ -156,7 +278,7 @@ export function createPagePayFormHtml(params: {
   const sdk = createSdk(cfg);
   const requestParams: Record<string, unknown> = {
     method: 'POST',
-    return_url: cfg.returnUrl,
+    return_url: params.returnUrl || cfg.returnUrl,
     bizContent: {
       out_trade_no: params.outTradeNo,
       product_code: 'FAST_INSTANT_TRADE_PAY',

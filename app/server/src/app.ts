@@ -19,6 +19,7 @@ export function createApp() {
   app.use(express.urlencoded({ extended: false }));
 
   app.get('/api/health', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     const { aiMode, payMode } = resolveRuntimeModes();
     res.json({ ok: true, aiMode, payMode, orderStoreMode: getOrderStoreMode() });
   });
@@ -33,7 +34,8 @@ export function createApp() {
     app.use(express.static(webDistDir));
     app.use('/payment', express.static(webDistDir));
     app.use((req, res, next) => {
-      if (req.method === 'GET' && !req.path.startsWith('/api/')) {
+      const isStaticAssetPath = /^\/(?:payment\/)?(?:assets|art)\//.test(req.path);
+      if (req.method === 'GET' && !req.path.startsWith('/api/') && !isStaticAssetPath) {
         res.sendFile(indexHtmlPath);
         return;
       }
