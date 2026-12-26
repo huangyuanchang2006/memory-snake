@@ -43,6 +43,9 @@ describe('PaymentResult neutral shell and order recovery UI', () => {
     installMockLocalStorage();
     const html = renderToStaticMarkup(<PaymentResult {...baseProps()} outTradeNo={null} />);
 
+    expect(html).toContain('订单回执');
+    expect(html).toContain('modal-surface');
+    expect(html).toContain('<footer');
     expect(html).toContain('缺少订单号');
     expect(html).not.toContain('已核验付款成功');
     expect(html).toContain('手动输入商户订单号核验');
@@ -52,6 +55,8 @@ describe('PaymentResult neutral shell and order recovery UI', () => {
     expect(html).toContain('min-h-[44px]');
     expect(html).toContain('返回洞屋');
     expect(html).not.toContain('核验本机最近订单');
+    // Borderless warm receipt structure: no nested rounded-2xl bordered cards inside <main>
+    expect(html).not.toContain('rounded-2xl border');
   });
 
   it('surfaces one-tap recent local pendingOrder card in non-demo mode and hides it in demo mode', () => {

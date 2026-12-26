@@ -56,8 +56,10 @@ describe('payment entry visibility, hierarchy, and touch ergonomics', () => {
     expect(lockedHtml).not.toContain('h-1 w-1');
     expect(lockedHtml).toContain('min-h-[44px]');
 
-    // Entry 4A: Molt completion card renders distinct primary unlock CTA, secondary preview, and free links
+    // Entry 4A: Molt completion card renders unified art (zero legacy card4), distinct primary unlock CTA, secondary preview, and free links
     expect(lockedHtml).toContain('阶段蜕皮完成');
+    expect(lockedHtml).toContain('art/apple-hill.webp');
+    expect(lockedHtml).not.toContain('card4-keepsake-scroll-art.webp');
     expect(lockedHtml).toContain('¥9.9 解锁');
     expect(lockedHtml).toContain('预览画卷');
     expect(lockedHtml).toContain('免费轻分享卡');
@@ -128,11 +130,32 @@ describe('payment entry visibility, hierarchy, and touch ergonomics', () => {
 
     expect(html).toContain('雨夜温室预览');
     expect(html).toContain('含 3 盆室内植物、双档风灯雨声与限定货架');
+    expect(html).toContain('3 盆双倍鳞光');
+    expect(html).toContain('呼吸伴雨声');
+    expect(html).toContain('限定小物与画框');
     expect(html).toContain('¥9.90 解锁温室');
     expect(html).toContain('返回继续记录');
     expect(html).toContain('bg-[#8F382E]');
     expect(html.match(/min-h-\[44px\]/g)?.length).toBeGreaterThanOrEqual(2);
     expect(html).not.toMatch(/<textarea|<input/);
+
+    const afterRainHtml = renderToStaticMarkup(
+      <RecordDock
+        isScenePreview
+        rainPreviewCompleted
+        onReturn={vi.fn()}
+        onUnlock={vi.fn()}
+        aiMode="fallback"
+        silentMode={false}
+        isSubmitting={false}
+        composerOpen={false}
+        onComposerOpenChange={vi.fn()}
+        onRecordingChange={vi.fn()}
+        onToggleSilentMode={vi.fn()}
+        onSubmitThought={vi.fn().mockResolvedValue(true)}
+      />,
+    );
+    expect(afterRainHtml).toContain('试听雨声已结束，买断可常驻伴雨与呼吸');
   });
 
   it('renders KeepsakeAlbum locked and unlocked cards with 3:4 portrait framing and 44px actions', () => {
@@ -153,6 +176,9 @@ describe('payment entry visibility, hierarchy, and touch ergonomics', () => {
     );
 
     expect(lockedHtml).toContain('aspect-[3/4]');
+    expect(lockedHtml).toContain('art/apple-hill.webp');
+    expect(lockedHtml).not.toContain('card4-keepsake-scroll-art.webp');
+    expect(lockedHtml).not.toContain('card3-molt-teal-swatch.webp');
     expect(lockedHtml).toContain('¥9.90');
     expect(lockedHtml).toContain('先预览版式');
     expect(lockedHtml).toContain('¥9.9 解锁');

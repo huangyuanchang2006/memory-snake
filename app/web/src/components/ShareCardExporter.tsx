@@ -23,8 +23,16 @@ import {
   buildShareExportMetadata,
   resolveSharePublicUrl,
   summarizeStageKeepsake,
+  type ShareCardRatio,
 } from '../lib/share';
 import { JournalReply } from './JournalReply';
+import {
+  BotanicalPaperMotif,
+  LockedVeilOverlay,
+  OrchardColorStrip,
+  SpecimenPostmark,
+  StampFrameMark,
+} from './KeepsakeVisuals';
 
 export type ExporterTab = 'free_card' | 'premium_scroll' | 'postcards';
 type ScrollVariant = 'private' | 'deprivatized';
@@ -384,10 +392,14 @@ export function ShareCardExporter({
 
   const [tab, setTab] = useState<ExporterTab>(initialTab);
   const [rainFrame, setRainFrame] = useState(false);
+  const [aspectRatio, setAspectRatio] = useState<ShareCardRatio>('3:4');
   const framed = tab === 'free_card' && greenhouseUnlocked && rainFrame;
   const [caption, setCaption] = useState('');
   const [scrollVariant, setScrollVariant] = useState<ScrollVariant>('deprivatized');
   const [postcardTemplate, setPostcardTemplate] = useState<PostcardTemplate>('attic');
+  const supportsStoryRatio =
+    tab === 'free_card' || (tab === 'postcards' && postcardTemplate === 'swatch');
+  const isStoryPoster = supportsStoryRatio && aspectRatio === '9:16';
   const [qr, setQr] = useState<{ url: string; dataUrl: string | null } | null>(null);
   const [exporting, setExporting] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -411,9 +423,9 @@ export function ShareCardExporter({
     if (typeof window === 'undefined') return;
     const sheetPath = `art/pet/${skin}.webp`;
     const corePaths = [
-      'art/card3-molt-teal-swatch.webp',
       'art/apple-hill.webp',
       `art/pet/${room}.webp`,
+      'art/quiet/afternoon.webp',
       ...(greenhouseUnlocked ? ['art/bg-greenhouse-rain.webp'] : []),
     ];
     for (const p of corePaths) {
@@ -466,12 +478,19 @@ export function ShareCardExporter({
     setNotice(null);
   };
 
+  const handleSelectAspectRatio = (nextRatio: ShareCardRatio) => {
+    if (nextRatio === aspectRatio) return;
+    previewPaneRef.current?.scrollTo(0, 0);
+    setAssetStates({});
+    setAspectRatio(nextRatio);
+  };
+
   // Clear stale notices/errors/previews when switching card configuration
   useEffect(() => {
     setNotice(null);
     setExportError(null);
     setExportedPreview(null);
-  }, [tab, scrollVariant, postcardTemplate, framed]);
+  }, [tab, scrollVariant, postcardTemplate, framed, aspectRatio]);
 
   useEffect(() => {
     if (exportedPreview) {
@@ -587,6 +606,7 @@ export function ShareCardExporter({
         tab,
         scrollVariant,
         postcardTemplate,
+        aspectRatio: isStoryPoster ? '9:16' : '3:4',
       });
 
       const preview: ExportedPngPreview = {
@@ -677,21 +697,23 @@ export function ShareCardExporter({
 
   const retryFor = (assetKey: string) => assetRetryNonces[assetKey] ?? 0;
 
-  const renderBrandFooter = () => (
-    <div className="mt-4 flex items-center justify-between gap-3 border-t border-soft pt-3">
+  const renderBrandFooter = (compact = false) => (
+    <div
+      className={`${compact ? 'mt-3 pt-2.5' : 'mt-4 pt-3'} flex items-center justify-between gap-3 border-t border-soft`}
+    >
       <div className="min-w-0">
-        <p className="font-storybook text-[13px] font-semibold tracking-wide text-ink">
+        <p className="font-storybook text-[12.5px] font-semibold tracking-wide text-ink">
           SnackSnake · 情绪贪吃蛇
         </p>
         <p className="mt-0.5 text-[10px] text-muted">{BRAND_SUBTITLE}</p>
-        <p className="mt-0.5 font-mono text-[9px] text-muted [overflow-wrap:anywhere]">{resolvedUrl}</p>
+        <p className="mt-0.5 font-mono text-[8.5px] text-muted [overflow-wrap:anywhere]">{resolvedUrl}</p>
         {isSyntheticDemo && <p className="mt-0.5 text-[9px] text-muted">【合成示例】</p>}
       </div>
       {currentQr?.dataUrl && (
         <img
           src={currentQr.dataUrl}
           alt="SnackSnake 网页二维码"
-          className="h-14 w-14 shrink-0 rounded-sm border border-soft bg-elevated [image-rendering:pixelated]"
+          className="h-14 w-14 shrink-0 rounded-md border border-soft bg-elevated p-0.5 [image-rendering:pixelated]"
         />
       )}
     </div>
@@ -819,7 +841,7 @@ export function ShareCardExporter({
         {/* Non-scrolling Sub-Switcher Strip (keeps layoutId pills decoupled from scroll container FLIP) */}
         <div
           inert={exporting}
-          className="shrink-0 border-b border-soft bg-surface/85 px-3 py-1.5 sm:px-5"
+          className="shrink-0 space-y-1.5 border-b border-soft bg-surface/85 px-3 py-1.5 sm:px-5"
         >
           {/* Sub-controls: Scroll Variant (single-row 2-col segmented bar, >=44px) */}
           {tab === 'premium_scroll' && (
@@ -952,47 +974,55 @@ export function ShareCardExporter({
               </motion.button>
             </div>
           )}
+
+          {/* Ratio Switcher (3:4 Classic Card vs 9:16 Vertical Social Poster) on Free Card & Swatch */}
+          {supportsStoryRatio && (
+            <div
+              role="group"
+              aria-label="画幅比例切换"
+              className="grid grid-cols-2 gap-1 rounded-2xl border border-soft bg-elevated/80 p-1"
+            >
+              {(
+                [
+                  { id: '3:4', label: '3:4 标本画幅' },
+                  { id: '9:16', label: '9:16 竖屏海报' },
+                ] as const
+              ).map((item) => {
+                const active = aspectRatio === item.id;
+                return (
+                  <motion.button
+                    key={item.id}
+                    type="button"
+                    whileTap={tap}
+                    aria-pressed={active}
+                    onClick={() => handleSelectAspectRatio(item.id)}
+                    className={`relative flex min-h-[44px] min-w-0 items-center justify-center rounded-xl px-2 text-xs font-medium whitespace-nowrap transition-colors ${
+                      active ? 'text-ink' : 'text-[#5C4E41] hover:text-ink'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="exporter-aspect-ratio-pill"
+                        transition={tabTransition}
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-xl border border-soft bg-warm/75 shadow-2xs"
+                      />
+                    )}
+                    <span className="relative z-10 whitespace-nowrap">{item.label}</span>
+                  </motion.button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
-        {/* Scrollable Caption + Live Card Preview + Generated PNG Save Panel */}
+        {/* Scrollable Live Card Preview + Optional Caption + Generated PNG Save Panel */}
         <motion.div
           ref={previewPaneRef}
           layoutScroll
           inert={exporting}
           className="flex-1 overflow-y-auto px-4 py-3.5 sm:px-5 sm:py-4"
         >
-
-          {/* Optional custom gentle line (never forces text, never exposes diary; 16px on mobile avoids iOS focus zoom) */}
-          {(tab === 'free_card' || tab === 'postcards' || scrollVariant === 'deprivatized') && (
-            <div className="mb-3.5">
-              <label htmlFor="share-caption" className="block text-[11px] text-muted">
-                短句会印在图片上。分享前请检查名字、日期和情绪。
-              </label>
-              <input
-                id="share-caption"
-                type="text"
-                maxLength={42}
-                value={caption}
-                onChange={(e) => setCaption(e.target.value)}
-                placeholder="写一句话（可留空）"
-                className="mt-1.5 min-h-[44px] w-full rounded-2xl border border-soft bg-elevated px-3.5 py-2 text-[16px] text-ink outline-none focus:border-focus sm:text-xs"
-              />
-              <div className="mt-2 grid grid-cols-3 gap-1.5">
-                {CAPTION_PRESETS.map((preset) => (
-                  <motion.button
-                    key={preset}
-                    type="button"
-                    whileTap={tap}
-                    onClick={() => setCaption(preset)}
-                    className="flex min-h-[44px] items-center justify-center rounded-2xl border border-soft bg-surface px-2 text-[11px] whitespace-nowrap text-[#5C4E41] transition hover:border-focus hover:text-ink"
-                  >
-                    {preset}
-                  </motion.button>
-                ))}
-              </div>
-            </div>
-          )}
-
           {/* Per-Image Recovery Banner (strictly outside exportRef so it never enters PNGs) */}
           <AnimatePresence>
             {failedAssets.length > 0 && (
@@ -1037,9 +1067,10 @@ export function ShareCardExporter({
           </AnimatePresence>
 
           {/* Exportable Visual Canvas */}
-          <div className="relative mx-auto max-w-[380px]">
+          <div className={`relative mx-auto ${isStoryPoster ? 'max-w-[336px]' : 'max-w-[380px]'}`}>
             <div
               ref={exportRef}
+              data-aspect-ratio={isStoryPoster ? '9:16' : '3:4'}
               style={
                 framed
                   ? {
@@ -1049,7 +1080,9 @@ export function ShareCardExporter({
                     }
                   : undefined
               }
-              className="relative overflow-hidden rounded-2xl border border-soft bg-elevated p-5 text-ink shadow-sm"
+              className={`relative overflow-hidden rounded-2xl border border-soft bg-[#FAF5EB] text-ink shadow-sm ${
+                isStoryPoster ? 'flex aspect-[9/16] flex-col justify-between p-5' : 'p-5'
+              }`}
             >
               {/* Rainy Greenhouse DLC outer mat artwork rendered via preloaded ExportAssetImage */}
               {framed && (
@@ -1075,9 +1108,18 @@ export function ShareCardExporter({
                 </>
               )}
 
+              {/* Subtle 12% diagonal specimen watermark across locked postcards */}
+              {isLocked && tab === 'postcards' && (
+                <LockedVeilOverlay mode="postcard" stageIndex={stage.index} />
+              )}
+
               {/* Unified inner parchment body (keeps crisp WCAG AA contrast even inside Rainy Frame) */}
               <div
-                className={framed ? 'relative z-10 rounded-2xl p-4' : 'relative z-10'}
+                className={
+                  framed
+                    ? `relative z-10 rounded-2xl p-4 ${isStoryPoster ? 'flex flex-1 flex-col justify-between' : ''}`
+                    : `relative z-10 ${isStoryPoster ? 'flex flex-1 flex-col justify-between' : ''}`
+                }
                 style={
                   framed
                     ? {
@@ -1087,48 +1129,50 @@ export function ShareCardExporter({
                     : undefined
                 }
               >
-                {isLocked && (
+                {isLocked && tab === 'postcards' && (
                   <div className="mb-2 flex justify-end">
-                    <span className="rotate-1 rounded-sm border border-[#B68D65] bg-surface px-2 py-0.5 text-[10px] text-muted">
+                    <span className="rounded-full border border-[#B68D65]/70 bg-elevated/95 px-2.5 py-0.5 text-[10px] font-medium text-[#5A4635]">
                       样张试阅 · 解锁导出 2x 无印原图
                     </span>
                   </div>
                 )}
 
                 {tab === 'free_card' && (
-                  <div>
+                  <div className={isStoryPoster ? 'flex flex-1 flex-col justify-between pt-4 pb-2' : ''}>
+                    {/* Top Safe-Zone Header */}
                     <div className="flex flex-wrap items-center justify-between gap-x-2 text-[10px] text-muted">
-                      <span className="font-mono">
-                        NO. {edition} · {stage.completedAt ? '蜕皮标本' : '生长手记'}
+                      <span className="font-mono tracking-wider">
+                        NO.{edition} · {stage.completedAt ? '蜕皮标本' : '生长手记'}
                       </span>
-                      <span>{dateRange}</span>
+                      <span className="font-mono">{dateRange}</span>
                     </div>
 
+                    {/* Hero Botanical Card-within-a-Card (zero legacy card3 texture) */}
                     <div
-                      className="relative mt-3 h-36 overflow-hidden rounded-2xl border border-soft p-3.5"
+                      className={`relative mt-3 overflow-hidden rounded-2xl border border-[#B68D65]/35 ${
+                        isStoryPoster ? 'flex flex-1 flex-col justify-between p-4' : 'p-4'
+                      }`}
                       style={{ backgroundColor: dominantMeta.softColor }}
                     >
-                      <ExportAssetImage
-                        assetPath={
-                          framed
-                            ? 'art/bg-greenhouse-rain.webp'
-                            : 'art/card3-molt-teal-swatch.webp'
-                        }
-                        label={framed ? '雨夜花房底纹' : '蜕皮水彩底纹'}
-                        className={`pointer-events-none absolute inset-0 h-full w-full object-cover ${
-                          framed ? 'opacity-30' : 'opacity-22'
-                        }`}
-                        fallbackTone={dominantMeta.softColor}
-                        fallbackAccent={dominantMeta.moltColor}
-                        retryNonce={retryFor(
-                          framed
-                            ? 'art/bg-greenhouse-rain.webp'
-                            : 'art/card3-molt-teal-swatch.webp',
-                        )}
-                        onStatusChange={handleAssetStatusChange}
-                      />
-                      <div className="relative z-10 flex h-full flex-col justify-between">
-                        <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-elevated/95 px-2.5 py-1 text-[11px] font-medium text-ink">
+                      {framed ? (
+                        <ExportAssetImage
+                          assetPath="art/bg-greenhouse-rain.webp"
+                          label="雨夜花房底纹"
+                          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-22"
+                          fallbackTone={dominantMeta.softColor}
+                          fallbackAccent={dominantMeta.moltColor}
+                          retryNonce={retryFor('art/bg-greenhouse-rain.webp')}
+                          onStatusChange={handleAssetStatusChange}
+                        />
+                      ) : (
+                        <BotanicalPaperMotif
+                          accent={dominantMeta.moltColor}
+                          patternId={`free-motif-${stage.id}-${aspectRatio}`}
+                        />
+                      )}
+
+                      <div className="relative z-10 flex items-start justify-between gap-2">
+                        <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-soft bg-elevated/95 px-2.5 py-1 text-[11px] font-medium text-ink shadow-2xs">
                           <span
                             aria-hidden="true"
                             className="h-3 w-3 rounded-full"
@@ -1136,49 +1180,109 @@ export function ShareCardExporter({
                           />
                           <span>{totalFruits ? dominantMeta.moltLabel : '等待第一种颜色'}</span>
                         </span>
-
-                        <ExportCompanionPortrait
-                          skin={skin}
-                          frame={framed ? 8 : 3}
-                          className="pointer-events-none absolute -top-1 right-0 aspect-[19/10] w-[46%]"
-                          retryNonce={retryFor(`art/pet/${skin}.webp#frame-${framed ? 8 : 3}`)}
-                          onStatusChange={handleAssetStatusChange}
+                        <SpecimenPostmark
+                          edition={edition}
+                          dateStamp={stage.completedAt || stage.startedAt}
+                          className={isStoryPoster ? 'h-14 w-14' : 'h-12 w-12'}
                         />
+                      </div>
 
-                        <div className="max-w-[72%]">
-                          <p className="font-storybook text-base font-semibold text-ink">
-                            {snakeName || '小蛇'} · 第 {stage.index} {stage.completedAt ? '次蜕皮' : '阶段'}
+                      <div
+                        className={`relative z-10 flex items-end justify-between gap-2 ${
+                          isStoryPoster ? 'my-4 flex-col items-center text-center' : 'mt-2'
+                        }`}
+                      >
+                        {isStoryPoster && (
+                          <div className="my-2 flex w-full justify-center">
+                            <ExportCompanionPortrait
+                              skin={skin}
+                              frame={framed ? 8 : 3}
+                              className="aspect-[19/10] w-[78%] drop-shadow-[0_4px_10px_rgba(61,47,38,0.16)]"
+                              retryNonce={retryFor(`art/pet/${skin}.webp#frame-${framed ? 8 : 3}`)}
+                              onStatusChange={handleAssetStatusChange}
+                            />
+                          </div>
+                        )}
+
+                        <div className={isStoryPoster ? 'w-full' : 'max-w-[60%]'}>
+                          <p
+                            className={`font-storybook font-semibold text-ink ${
+                              isStoryPoster ? 'text-lg' : 'text-base'
+                            }`}
+                          >
+                            {snakeName || '小蛇'} · 第 {stage.index}{' '}
+                            {stage.completedAt ? '次蜕皮' : '阶段'}
                           </p>
-                          <p className="text-[11px] text-[#4A3A2D]">
+                          <p className="mt-0.5 text-[11px] text-[#4A3A2D]">
                             {totalFruits ? `${dominantMeta.name} · ${dominantMeta.mood}` : '这一页暂时留白'}
                           </p>
                         </div>
-                      </div>
-                    </div>
 
-                    {/* Fruit constellation */}
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
-                      {activeFruitTypes.map((f) => (
-                        <span
-                          key={f}
-                          className="inline-flex items-center gap-1 rounded-full border border-soft bg-surface px-2.5 py-1 text-[11px] text-ink"
-                        >
-                          <ExportFruitGlyph
-                            fruitType={f}
-                            className="h-4 w-4"
-                            retryNonce={retryFor(`art/orchard/${f}.webp`)}
+                        {!isStoryPoster && (
+                          <ExportCompanionPortrait
+                            skin={skin}
+                            frame={framed ? 8 : 3}
+                            className="pointer-events-none aspect-[19/10] w-[42%] shrink-0 drop-shadow-[0_2px_6px_rgba(61,47,38,0.16)]"
+                            retryNonce={retryFor(`art/pet/${skin}.webp#frame-${framed ? 8 : 3}`)}
                             onStatusChange={handleAssetStatusChange}
                           />
-                          <span>{FRUIT_META[f].name}</span>
-                          <span className="font-mono text-[10px] text-muted">
-                            ×{stage.fruitCounts[f]}
-                          </span>
-                        </span>
-                      ))}
+                        )}
+                      </div>
+
+                      {isStoryPoster && (
+                        <div className="relative z-10 mt-2 w-full rounded-xl bg-elevated/90 p-2.5">
+                          <OrchardColorStrip stage={stage} />
+                          <div className="mt-2 flex flex-wrap justify-center gap-1.5">
+                            {activeFruitTypes.map((f) => (
+                              <span
+                                key={f}
+                                className="inline-flex items-center gap-1 rounded-full border border-soft bg-surface px-2 py-0.5 text-[10.5px] text-ink"
+                              >
+                                <ExportFruitGlyph
+                                  fruitType={f}
+                                  className="h-3.5 w-3.5"
+                                  retryNonce={retryFor(`art/orchard/${f}.webp`)}
+                                  onStatusChange={handleAssetStatusChange}
+                                />
+                                <span>{FRUIT_META[f].name}</span>
+                                <span className="font-mono text-[10px] text-muted">
+                                  ×{stage.fruitCounts[f]}
+                                </span>
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
 
+                    {/* 3:4 Orchard Emotion Ribbon + Fruit Constellation */}
+                    {!isStoryPoster && (
+                      <div className="mt-3 space-y-2">
+                        <OrchardColorStrip stage={stage} />
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {activeFruitTypes.map((f) => (
+                            <span
+                              key={f}
+                              className="inline-flex items-center gap-1 rounded-full border border-soft bg-elevated px-2.5 py-1 text-[11px] text-ink"
+                            >
+                              <ExportFruitGlyph
+                                fruitType={f}
+                                className="h-4 w-4"
+                                retryNonce={retryFor(`art/orchard/${f}.webp`)}
+                                onStatusChange={handleAssetStatusChange}
+                              />
+                              <span>{FRUIT_META[f].name}</span>
+                              <span className="font-mono text-[10px] text-muted">
+                                ×{stage.fruitCounts[f]}
+                              </span>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
                     {caption.trim() && (
-                      <p className="font-storybook mt-3.5 rounded-2xl border border-soft bg-surface/70 px-3 py-2.5 text-xs leading-relaxed text-ink">
+                      <p className="font-storybook mt-3 rounded-2xl border border-soft bg-elevated/85 px-3 py-2 text-xs leading-relaxed text-ink">
                         「{caption.trim()}」
                       </p>
                     )}
@@ -1187,213 +1291,276 @@ export function ShareCardExporter({
 
                 {tab === 'premium_scroll' && (
                   <div>
-                    {/* Unified Keepsake Scroll Hero: current R05 sunlit apple-hill + current companion */}
-                    <div className="relative h-36 overflow-hidden rounded-2xl border border-soft bg-surface">
-                      <ExportAssetImage
-                        assetPath="art/apple-hill.webp"
-                        label="山丘苹果树洞屋卷首"
-                        className="h-full w-full object-cover object-[50%_58%]"
-                        fallbackTone={dominantMeta.softColor}
-                        fallbackAccent={dominantMeta.moltColor}
-                        retryNonce={retryFor('art/apple-hill.webp')}
-                        onStatusChange={handleAssetStatusChange}
-                      />
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0"
-                        style={{
-                          background:
-                            'linear-gradient(0deg, rgba(45,33,23,0.88) 0%, rgba(45,33,23,0.42) 48%, transparent 82%)',
-                        }}
-                      />
-                      <ExportCompanionPortrait
-                        skin={skin}
-                        frame={7}
-                        className="pointer-events-none absolute right-1.5 bottom-7 aspect-[19/10] w-[34%] drop-shadow-[0_2px_6px_rgba(32,22,14,0.35)]"
-                        retryNonce={retryFor(`art/pet/${skin}.webp#frame-7`)}
-                        onStatusChange={handleAssetStatusChange}
-                      />
-                      <div className="absolute right-3 bottom-2.5 left-3 text-[#FAF5EB]">
-                        <p className="font-mono text-[10px] tracking-widest opacity-90">
-                          KEEPSAKE SCROLL · NO. {edition}
-                        </p>
-                        <p className="font-storybook text-sm font-semibold">
-                          {snakeName
-                            ? `${snakeName} · 第 ${stage.index} 阶段精装水彩回忆画卷`
-                            : `第 ${stage.index} 阶段精装水彩回忆画卷`}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px] text-muted">
-                      <span className="inline-flex items-center gap-1">
-                        <span
-                          aria-hidden="true"
-                          className="h-2.5 w-2.5 rounded-sm"
-                          style={{ backgroundColor: dominantMeta.moltColor }}
+                    {/* Bookplate Cover: Clean unobstructed R05 apple-hill window + serif title plate below */}
+                    <div className="overflow-hidden rounded-2xl border border-[#B68D65]/45 bg-elevated shadow-2xs">
+                      <div className="relative h-40 overflow-hidden bg-surface">
+                        <ExportAssetImage
+                          assetPath="art/apple-hill.webp"
+                          label="山丘苹果树洞屋卷首"
+                          className="h-full w-full object-cover object-[50%_52%]"
+                          fallbackTone={dominantMeta.softColor}
+                          fallbackAccent={dominantMeta.moltColor}
+                          retryNonce={retryFor('art/apple-hill.webp')}
+                          onStatusChange={handleAssetStatusChange}
                         />
-                        {totalFruits ? dominantMeta.moltLabel : '暂时留白'} · {totalFruits} 颗苹果
-                      </span>
-                      <span>{dateRange}</span>
+                        <ExportCompanionPortrait
+                          skin={skin}
+                          frame={7}
+                          className="pointer-events-none absolute right-2 bottom-1 aspect-[19/10] w-[32%] drop-shadow-[0_2px_6px_rgba(32,22,14,0.32)]"
+                          retryNonce={retryFor(`art/pet/${skin}.webp#frame-7`)}
+                          onStatusChange={handleAssetStatusChange}
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 bg-[#FFFDF9] px-3.5 py-3">
+                        <div className="min-w-0">
+                          <p className="font-mono text-[9.5px] tracking-widest text-muted">
+                            KEEPSAKE SCROLL · NO.{edition}
+                          </p>
+                          <p className="font-storybook mt-0.5 text-sm font-semibold text-ink">
+                            {snakeName
+                              ? `${snakeName} · 第 ${stage.index} 阶段水彩画卷`
+                              : `第 ${stage.index} 阶段水彩画卷`}
+                          </p>
+                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-muted">
+                            <span className="inline-flex items-center gap-1">
+                              <span
+                                aria-hidden="true"
+                                className="h-2.5 w-2.5 rounded-full"
+                                style={{ backgroundColor: dominantMeta.moltColor }}
+                              />
+                              {totalFruits ? dominantMeta.moltLabel : '暂时留白'} · {totalFruits} 颗苹果
+                            </span>
+                            <span>{dateRange}</span>
+                          </div>
+                        </div>
+                        <SpecimenPostmark
+                          edition={edition}
+                          dateStamp={stage.completedAt || stage.startedAt}
+                          className="h-12 w-12"
+                        />
+                      </div>
                     </div>
 
-                    {scrollVariant === 'private' ? (
-                      <div className="mt-3 space-y-2.5 border-y border-soft py-3">
-                        {entries.length === 0 ? (
-                          <p className="text-xs text-muted">本阶段暂无记录</p>
-                        ) : (
-                          entries.map((entry) => (
-                            <div key={entry.id} className="rounded-xl bg-surface/80 px-3 py-2">
-                              <div className="flex items-center justify-between gap-2 text-[10px] text-muted">
-                                <span>{formatLocalDateTime(entry.createdAt)}</span>
-                                <span className="inline-flex items-center gap-1 text-ink">
-                                  {entry.needsFruitReview ? (
-                                    '果实待确认'
-                                  ) : (
-                                    <>
-                                      <ExportFruitGlyph
-                                        fruitType={entry.fruitType}
-                                        className="h-3.5 w-3.5"
-                                        retryNonce={retryFor(`art/orchard/${entry.fruitType}.webp`)}
-                                        onStatusChange={handleAssetStatusChange}
-                                      />
-                                      <span>{FRUIT_META[entry.fruitType].name}</span>
-                                    </>
-                                  )}
-                                </span>
+                    <div className="mt-2.5">
+                      <OrchardColorStrip stage={stage} />
+                    </div>
+
+                    {/* Scroll Body with Frosted Parchment Belly-Band Seal when Locked */}
+                    <div
+                      className={`relative mt-3 overflow-hidden rounded-2xl ${
+                        isLocked ? 'min-h-[156px]' : ''
+                      }`}
+                    >
+                      {scrollVariant === 'private' ? (
+                        <div className="space-y-2.5 border-y border-soft py-3">
+                          {entries.length === 0 ? (
+                            <p className="text-xs text-muted">本阶段暂无记录</p>
+                          ) : (
+                            entries.map((entry, idx) => (
+                              <div
+                                key={entry.id}
+                                className={`rounded-xl border border-soft/70 bg-elevated/90 px-3 py-2.5 ${
+                                  isLocked && idx > 0 ? 'select-none' : ''
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-2 text-[10px] text-muted">
+                                  <span className="font-mono">{formatLocalDateTime(entry.createdAt)}</span>
+                                  <span className="inline-flex items-center gap-1 text-ink">
+                                    {entry.needsFruitReview ? (
+                                      '果实待确认'
+                                    ) : (
+                                      <>
+                                        <ExportFruitGlyph
+                                          fruitType={entry.fruitType}
+                                          className="h-3.5 w-3.5"
+                                          retryNonce={retryFor(`art/orchard/${entry.fruitType}.webp`)}
+                                          onStatusChange={handleAssetStatusChange}
+                                        />
+                                        <span>{FRUIT_META[entry.fruitType].name}</span>
+                                      </>
+                                    )}
+                                  </span>
+                                </div>
+                                <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-ink [overflow-wrap:anywhere]">
+                                  {entry.cleanedText}
+                                </p>
+                                <JournalReply
+                                  reply={entry.reply}
+                                  className="font-storybook mt-1 border-l-2 border-[#B68D65]/65 pl-2 text-[11px] text-[#6C5846]"
+                                />
                               </div>
-                              <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-ink [overflow-wrap:anywhere]">
-                                {entry.cleanedText}
-                              </p>
-                              <JournalReply
-                                reply={entry.reply}
-                                className="font-storybook mt-1 text-[11px] text-[#6C5846]"
-                              />
-                            </div>
-                          ))
-                        )}
-                      </div>
-                    ) : (
-                      <div className="mt-3 rounded-2xl border border-soft bg-surface/70 p-3.5">
-                        <p className="text-[11px] text-muted">这一阶段的情绪苹果</p>
-                        <div className="mt-2 flex flex-wrap gap-2">
-                          {activeFruitTypes.map((f) => (
-                            <span
-                              key={f}
-                              className="inline-flex items-center gap-1 rounded-full bg-elevated px-2.5 py-1 text-xs"
-                            >
-                              <ExportFruitGlyph
-                                fruitType={f}
-                                className="h-4 w-4"
-                                retryNonce={retryFor(`art/orchard/${f}.webp`)}
-                                onStatusChange={handleAssetStatusChange}
-                              />
-                              <span>
-                                {FRUIT_META[f].name} ×{stage.fruitCounts[f]}
-                              </span>
-                            </span>
-                          ))}
+                            ))
+                          )}
                         </div>
-                        {caption.trim() && (
-                          <p className="font-storybook mt-3 text-xs leading-relaxed text-ink">
-                            {caption.trim()}
+                      ) : (
+                        <div className="rounded-2xl border border-soft bg-elevated/85 p-3.5">
+                          <p className="font-mono text-[10px] tracking-wider text-muted">
+                            ORCHARD SPECIMEN · 本阶段情绪苹果
                           </p>
-                        )}
-                      </div>
-                    )}
+                          <div className="mt-2.5 flex flex-wrap gap-2">
+                            {activeFruitTypes.map((f) => (
+                              <span
+                                key={f}
+                                className="inline-flex items-center gap-1 rounded-full border border-soft bg-surface px-2.5 py-1 text-xs"
+                              >
+                                <ExportFruitGlyph
+                                  fruitType={f}
+                                  className="h-4 w-4"
+                                  retryNonce={retryFor(`art/orchard/${f}.webp`)}
+                                  onStatusChange={handleAssetStatusChange}
+                                />
+                                <span>
+                                  {FRUIT_META[f].name} ×{stage.fruitCounts[f]}
+                                </span>
+                              </span>
+                            ))}
+                          </div>
+                          {caption.trim() ? (
+                            <p className="font-storybook mt-3 border-l-2 border-[#B68D65] pl-2.5 text-xs leading-relaxed text-ink">
+                              「{caption.trim()}」
+                            </p>
+                          ) : (
+                            <p className="mt-3 text-[11px] text-muted">
+                              留白分享版隐藏所有日记原文，仅保留阶段情绪与果园印记。
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      {isLocked && <LockedVeilOverlay mode="scroll" stageIndex={stage.index} />}
+                    </div>
                   </div>
                 )}
 
                 {tab === 'postcards' && (
-                  <div>
-                    {/* Template 1: Current Cave House (A3/B3) + Current Companion */}
+                  <div className={isStoryPoster ? 'flex flex-1 flex-col justify-between pt-3 pb-1' : ''}>
+                    {/* Template 1: Cave House Letter Postcard (A3/B3 + Split Postcard Back + Stamp Corner) */}
                     {postcardTemplate === 'attic' && (
                       <div>
-                        <div className="relative h-52 overflow-hidden rounded-2xl border border-soft bg-surface">
-                          <ExportAssetImage
-                            assetPath={`art/pet/${room}.webp`}
-                            label="山丘洞屋室内插画"
-                            className="h-full w-full object-cover object-center"
-                            fallbackTone={dominantMeta.softColor}
-                            fallbackAccent={dominantMeta.moltColor}
-                            retryNonce={retryFor(`art/pet/${room}.webp`)}
-                            onStatusChange={handleAssetStatusChange}
-                          />
-                          <ExportCompanionPortrait
-                            skin={skin}
-                            frame={0}
-                            className="pointer-events-none absolute right-2 bottom-2 aspect-[19/10] w-[38%] drop-shadow-[0_2px_6px_rgba(48,35,24,0.3)]"
-                            retryNonce={retryFor(`art/pet/${skin}.webp#frame-0`)}
-                            onStatusChange={handleAssetStatusChange}
-                          />
-                        </div>
-                        <div className="mt-3 flex items-center justify-between gap-2">
-                          <span className="font-storybook text-sm font-semibold text-ink">
-                            洞屋来信 · 第 {stage.index} 阶段
-                          </span>
-                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-2.5 py-0.5 text-[10px] text-ink">
-                            <ExportFruitGlyph
-                              fruitType={stage.dominantFruit}
-                              className="h-3.5 w-3.5"
-                              retryNonce={retryFor(`art/orchard/${stage.dominantFruit}.webp`)}
+                        <div className="rounded-2xl border border-[#B68D65]/40 bg-elevated p-2 shadow-2xs">
+                          <div className="relative h-52 overflow-hidden rounded-xl bg-surface">
+                            <ExportAssetImage
+                              assetPath={`art/pet/${room}.webp`}
+                              label="山丘洞屋室内插画"
+                              className="h-full w-full object-cover object-center"
+                              fallbackTone={dominantMeta.softColor}
+                              fallbackAccent={dominantMeta.moltColor}
+                              retryNonce={retryFor(`art/pet/${room}.webp`)}
                               onStatusChange={handleAssetStatusChange}
                             />
-                            <span>{dominantMeta.name}</span>
-                          </span>
+                            <ExportCompanionPortrait
+                              skin={skin}
+                              frame={0}
+                              className="pointer-events-none absolute right-2 bottom-2 aspect-[19/10] w-[38%] drop-shadow-[0_2px_6px_rgba(48,35,24,0.3)]"
+                              retryNonce={retryFor(`art/pet/${skin}.webp#frame-0`)}
+                              onStatusChange={handleAssetStatusChange}
+                            />
+                          </div>
                         </div>
-                        {caption.trim() && (
-                          <p className="font-storybook mt-1.5 text-xs leading-relaxed text-[#5C4E41]">
-                            {caption.trim()}
-                          </p>
-                        )}
+
+                        <div className="mt-3 flex items-start justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <p className="font-mono text-[9.5px] tracking-widest text-muted">
+                              CAVE HOUSE POSTCARD · NO.{edition}
+                            </p>
+                            <p className="font-storybook mt-0.5 text-sm font-semibold text-ink">
+                              洞屋来信 · 第 {stage.index} 阶段
+                            </p>
+                            <p className="mt-0.5 text-[10.5px] text-muted">
+                              {dateRange} · {dominantMeta.name}
+                            </p>
+                            <div className="mt-2">
+                              <OrchardColorStrip stage={stage} compact />
+                            </div>
+                            {caption.trim() && (
+                              <p className="font-storybook mt-2 text-xs leading-relaxed text-[#5C4E41]">
+                                「{caption.trim()}」
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <StampFrameMark
+                              accent={dominantMeta.moltColor}
+                              softColor={dominantMeta.softColor}
+                              edition={edition}
+                            >
+                              <ExportFruitGlyph
+                                fruitType={stage.dominantFruit}
+                                className="h-7 w-7"
+                                retryNonce={retryFor(`art/orchard/${stage.dominantFruit}.webp`)}
+                                onStatusChange={handleAssetStatusChange}
+                              />
+                            </StampFrameMark>
+                          </div>
+                        </div>
                       </div>
                     )}
 
-                    {/* Template 2: Journal Collage with R05 Apple & Current Companion */}
+                    {/* Template 2: Botanical Apple Journal Specimen Card */}
                     {postcardTemplate === 'journal' && (
                       <div
-                        className="rounded-2xl border border-dashed border-soft p-4"
+                        className="rounded-2xl border border-[#B68D65]/45 bg-[#FFFDF9] p-4"
                         style={{
                           backgroundImage:
-                            'radial-gradient(rgba(61,47,38,0.12) 1px, transparent 1px)',
+                            'radial-gradient(rgba(110,93,79,0.14) 0.9px, transparent 0.9px)',
                           backgroundSize: '14px 14px',
                         }}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <span className="rounded bg-warm px-1.5 py-0.5 font-mono text-[9px] text-ink">
-                              POSTCARD · NO. {edition}
+                            <span className="inline-block rounded-full border border-soft bg-surface px-2 py-0.5 font-mono text-[9px] text-ink">
+                              BOTANICAL NOTE · NO.{edition}
                             </span>
-                            <p className="font-storybook mt-1.5 text-sm font-semibold text-ink">
+                            <p className="font-storybook mt-1.5 text-base font-semibold text-ink">
                               {snakeName || '小蛇'}的手账切片
                             </p>
+                            <p className="mt-0.5 text-[10.5px] text-muted">
+                              {totalFruits ? `${dominantMeta.moltLabel} · ${totalFruits} 颗情绪苹果` : '等待第一种颜色'}
+                            </p>
                           </div>
-                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-soft bg-elevated">
+                          <StampFrameMark
+                            accent={dominantMeta.fruitColor}
+                            softColor={dominantMeta.softColor}
+                            edition={edition}
+                          >
                             <ExportFruitGlyph
                               fruitType={stage.dominantFruit}
                               className="h-8 w-8"
                               retryNonce={retryFor(`art/orchard/${stage.dominantFruit}.webp`)}
                               onStatusChange={handleAssetStatusChange}
                             />
-                          </div>
+                          </StampFrameMark>
                         </div>
 
-                        <div className="mt-3 flex items-end justify-between gap-2">
+                        <div className="mt-3">
+                          <OrchardColorStrip stage={stage} />
+                        </div>
+
+                        <div className="mt-3 flex items-end justify-between gap-2 rounded-xl border border-soft/80 bg-[#FAF5EB]/90 px-3 py-2.5">
                           <div className="flex flex-wrap gap-1.5">
-                            {activeFruitTypes.map((f) => (
-                              <span
-                                key={f}
-                                className="inline-flex items-center gap-1 rounded-full border border-soft bg-elevated px-2 py-0.5 text-[10px] text-ink"
-                              >
-                                <ExportFruitGlyph
-                                  fruitType={f}
-                                  className="h-3 w-3"
-                                  retryNonce={retryFor(`art/orchard/${f}.webp`)}
-                                  onStatusChange={handleAssetStatusChange}
-                                />
-                                <span>×{stage.fruitCounts[f]}</span>
-                              </span>
-                            ))}
+                            {activeFruitTypes.length > 0 ? (
+                              activeFruitTypes.map((f) => (
+                                <span
+                                  key={f}
+                                  className="inline-flex items-center gap-1 rounded-full border border-soft bg-elevated px-2 py-0.5 text-[10.5px] text-ink"
+                                >
+                                  <ExportFruitGlyph
+                                    fruitType={f}
+                                    className="h-3.5 w-3.5"
+                                    retryNonce={retryFor(`art/orchard/${f}.webp`)}
+                                    onStatusChange={handleAssetStatusChange}
+                                  />
+                                  <span>{FRUIT_META[f].name}</span>
+                                  <span className="font-mono text-[9.5px] text-muted">
+                                    ×{stage.fruitCounts[f]}
+                                  </span>
+                                </span>
+                              ))
+                            ) : (
+                              <span className="text-[11px] text-muted">这一阶段还没有采收情绪苹果</span>
+                            )}
                           </div>
                           <ExportCompanionPortrait
                             skin={skin}
@@ -1405,49 +1572,116 @@ export function ShareCardExporter({
                         </div>
 
                         {caption.trim() && (
-                          <p className="mt-3 border-l-2 border-[#B68D65] pl-2.5 text-xs leading-relaxed text-ink">
-                            {caption.trim()}
+                          <p className="font-storybook mt-3 border-l-2 border-[#B68D65] pl-2.5 text-xs leading-relaxed text-ink">
+                            「{caption.trim()}」
                           </p>
                         )}
-                        <p className="mt-3 text-right font-mono text-[10px] text-muted">
-                          {dateRange}
-                        </p>
+                        <div className="mt-3 flex items-center justify-between gap-2 font-mono text-[10px] text-muted">
+                          <span className="shrink-0">SPECIMEN</span>
+                          <span className="whitespace-nowrap tabular-nums">{dateRange}</span>
+                        </div>
                       </div>
                     )}
 
-                    {/* Template 3: Minimal Swatch Card with Curled Companion Stamp */}
+                    {/* Template 3: Storybook Pantone Swatch Card (3:4 & 9:16 Vertical Poster) */}
                     {postcardTemplate === 'swatch' && (
-                      <div>
-                        <div
-                          className="relative flex h-44 flex-col justify-between overflow-hidden rounded-2xl border border-soft p-4 text-[#FAF5EB]"
-                          style={{ backgroundColor: dominantMeta.moltColor }}
-                        >
-                          <div className="flex items-center justify-between font-mono text-[10px] opacity-90">
-                            <span>SNACKSNAKE PALETTE</span>
-                            <span>{dominantMeta.moltColor}</span>
-                          </div>
-                          <div className="flex items-end justify-between gap-2">
-                            <div>
-                              <p className="font-storybook text-lg font-semibold">
-                                {totalFruits ? dominantMeta.moltLabel : '暂时留白'}
-                              </p>
-                              <p className="text-xs opacity-90">
-                                {totalFruits ? dominantMeta.mood : ''}
-                              </p>
-                            </div>
-                            <div className="rounded-xl bg-[#FAF5EB]/92 px-2 py-1 shadow-xs">
-                              <ExportCompanionPortrait
-                                skin={skin}
-                                frame={8}
-                                className="aspect-[19/10] w-16"
-                                retryNonce={retryFor(`art/pet/${skin}.webp#frame-8`)}
+                      <div className={isStoryPoster ? 'flex flex-1 flex-col justify-between' : ''}>
+                        <div className="rounded-2xl border border-[#B68D65]/40 bg-[#FFFDF9] p-2.5 shadow-2xs">
+                          <div
+                            className={`relative flex flex-col justify-between overflow-hidden rounded-xl border border-[#FFFDF9]/35 p-4 text-[#FAF5EB] ${
+                              isStoryPoster ? 'min-h-[300px]' : 'h-48'
+                            }`}
+                            style={{ backgroundColor: dominantMeta.moltColor }}
+                          >
+                            {isStoryPoster && (
+                              <ExportAssetImage
+                                assetPath="art/quiet/afternoon.webp"
+                                label="午后暖毯底纹"
+                                className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-15 mix-blend-soft-light"
+                                fallbackTone={dominantMeta.moltColor}
+                                fallbackAccent="#FAF5EB"
+                                retryNonce={retryFor('art/quiet/afternoon.webp')}
                                 onStatusChange={handleAssetStatusChange}
                               />
+                            )}
+                            {/* Hairline editorial inner frame */}
+                            <div
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-2.5 rounded-lg border border-[#FAF5EB]/28"
+                            />
+
+                            <div className="relative z-10 flex items-center justify-between font-mono text-[10px] tracking-wider opacity-92">
+                              <span>SNACKSNAKE PALETTE</span>
+                              <span>{dominantMeta.moltColor.toUpperCase()}</span>
+                            </div>
+
+                            {isStoryPoster && (
+                              <div className="relative z-10 my-3 flex justify-center">
+                                <div
+                                  className="relative flex items-center justify-center px-4 py-2"
+                                  style={{
+                                    background:
+                                      'radial-gradient(ellipse at center, rgba(250,245,235,0.28) 0%, transparent 72%)',
+                                  }}
+                                >
+                                  <ExportCompanionPortrait
+                                    skin={skin}
+                                    frame={8}
+                                    className="aspect-[19/10] w-36 drop-shadow-[0_4px_10px_rgba(32,22,14,0.28)]"
+                                    retryNonce={retryFor(`art/pet/${skin}.webp#frame-8`)}
+                                    onStatusChange={handleAssetStatusChange}
+                                  />
+                                </div>
+                              </div>
+                            )}
+
+                            <div className="relative z-10 flex items-end justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="font-mono text-[9px] tracking-widest opacity-85">
+                                  NO.{edition}
+                                </p>
+                                <p className="mt-0.5 font-mono text-[9px] whitespace-nowrap opacity-80 tabular-nums">
+                                  {dateRange}
+                                </p>
+                                <p className="font-storybook mt-1 text-lg font-semibold">
+                                  {totalFruits ? dominantMeta.moltLabel : '暂时留白'}
+                                </p>
+                                <p className="text-xs opacity-92">
+                                  {totalFruits ? dominantMeta.mood : ''}
+                                </p>
+                              </div>
+                              {!isStoryPoster && (
+                                <ExportCompanionPortrait
+                                  skin={skin}
+                                  frame={8}
+                                  className="aspect-[19/10] w-20 shrink-0 drop-shadow-[0_3px_6px_rgba(32,22,14,0.28)]"
+                                  retryNonce={retryFor(`art/pet/${skin}.webp#frame-8`)}
+                                  onStatusChange={handleAssetStatusChange}
+                                />
+                              )}
                             </div>
                           </div>
+
+                          {/* Pantone cream footer swatch plate */}
+                          <div className="mt-2.5 flex items-center justify-between gap-2 px-1">
+                            <div className="min-w-0 flex-1">
+                              <p className="font-storybook text-xs font-semibold text-ink">
+                                {snakeName || '小蛇'} · 第 {stage.index} 阶段色票
+                              </p>
+                              <div className="mt-1.5">
+                                <OrchardColorStrip stage={stage} compact />
+                              </div>
+                            </div>
+                            <SpecimenPostmark
+                              edition={edition}
+                              dateStamp={stage.completedAt || stage.startedAt}
+                              className="h-11 w-11"
+                            />
+                          </div>
                         </div>
+
                         {caption.trim() && (
-                          <p className="font-storybook mt-3 text-xs text-ink">
+                          <p className="font-storybook mt-3 text-xs leading-relaxed text-ink">
                             「{caption.trim()}」
                           </p>
                         )}
@@ -1456,7 +1690,7 @@ export function ShareCardExporter({
                   </div>
                 )}
 
-                {renderBrandFooter()}
+                {renderBrandFooter(isStoryPoster)}
               </div>
             </div>
 
@@ -1477,6 +1711,37 @@ export function ShareCardExporter({
                 >
                   ¥9.90 支付宝解锁本阶段
                 </motion.button>
+              </div>
+            )}
+
+            {/* Optional custom gentle line below preview so card occupies top viewport cleanly */}
+            {(tab === 'free_card' || tab === 'postcards' || scrollVariant === 'deprivatized') && (
+              <div className="mt-3.5 rounded-2xl border border-soft bg-surface/75 p-3">
+                <label htmlFor="share-caption" className="block text-[11px] text-muted">
+                  短句会印在图片上。分享前请检查名字、日期和情绪。
+                </label>
+                <input
+                  id="share-caption"
+                  type="text"
+                  maxLength={42}
+                  value={caption}
+                  onChange={(e) => setCaption(e.target.value)}
+                  placeholder="写一句话（可留空）"
+                  className="mt-1.5 min-h-[44px] w-full rounded-2xl border border-soft bg-elevated px-3.5 py-2 text-[16px] text-ink outline-none focus:border-focus sm:text-xs"
+                />
+                <div className="mt-2 grid grid-cols-3 gap-1.5">
+                  {CAPTION_PRESETS.map((preset) => (
+                    <motion.button
+                      key={preset}
+                      type="button"
+                      whileTap={tap}
+                      onClick={() => setCaption(preset)}
+                      className="flex min-h-[44px] items-center justify-center rounded-2xl border border-soft bg-elevated px-2 text-[11px] whitespace-nowrap text-[#5C4E41] transition hover:border-focus hover:text-ink"
+                    >
+                      {preset}
+                    </motion.button>
+                  ))}
+                </div>
               </div>
             )}
 

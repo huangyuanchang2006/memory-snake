@@ -79,8 +79,16 @@ function getBrowserSpeechRecognition(): SpeechRecognitionCtor | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
-export function RecordDock({ isScenePreview, onReturn, onUnlock, journalId, ...props }: RecordDockProps & {
+export function RecordDock({
+  isScenePreview,
+  rainPreviewCompleted = false,
+  onReturn,
+  onUnlock,
+  journalId,
+  ...props
+}: RecordDockProps & {
   isScenePreview: boolean;
+  rainPreviewCompleted?: boolean;
   onReturn: () => void;
   onUnlock: () => void;
 }) {
@@ -95,15 +103,30 @@ export function RecordDock({ isScenePreview, onReturn, onUnlock, journalId, ...p
       animate="animate"
       exit="exit"
       aria-label="雨夜温室预览操作栏"
-      className="parchment-note p-3 text-xs sm:p-3.5"
+      className={`parchment-note p-3 text-xs transition-colors sm:p-3.5 ${
+        rainPreviewCompleted ? 'border-[#B68D65]/80 bg-[#FAF3E6]' : ''
+      }`}
     >
-      <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-2">
         <span className="shrink-0 rounded-full border border-[#2F4D53]/25 bg-[#ECF4F2] px-2 py-0.5 text-[10.5px] font-semibold text-[#253E43]">
           雨夜温室预览
         </span>
-        <p className="min-w-0 flex-1 truncate text-[11.5px] leading-snug text-muted">
-          含 3 盆室内植物、双档风灯雨声与限定货架
+        <p className="min-w-0 flex-1 truncate text-[11px] leading-snug text-muted">
+          {rainPreviewCompleted
+            ? '试听雨声已结束，买断可常驻伴雨与呼吸'
+            : '含 3 盆室内植物、双档风灯雨声与限定货架'}
         </p>
+      </div>
+      <div className="mt-2 grid grid-cols-3 gap-1.5 text-center text-[10px] font-medium text-[#3D4C48]">
+        <span className="truncate rounded-xl border border-[#2F4D53]/15 bg-[#EFF5F2] px-1.5 py-1">
+          3 盆双倍鳞光
+        </span>
+        <span className="truncate rounded-xl border border-[#2F4D53]/15 bg-[#EFF5F2] px-1.5 py-1">
+          呼吸伴雨声
+        </span>
+        <span className="truncate rounded-xl border border-[#2F4D53]/15 bg-[#EFF5F2] px-1.5 py-1">
+          限定小物与画框
+        </span>
       </div>
       <div className="mt-2.5 flex items-center gap-2">
         <motion.button

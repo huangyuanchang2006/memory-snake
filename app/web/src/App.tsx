@@ -62,6 +62,7 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
     tab: ExporterTab;
   } | null>(null);
   const [previewScene, setPreviewScene] = useState<DlcSceneId | null>(null);
+  const [rainPreviewCompleted, setRainPreviewCompleted] = useState(false);
   const [scenePaywallOpen, setScenePaywallOpen] = useState(false);
   const [paywallStageId, setPaywallStageId] = useState<string | null>(null);
   const [demoMenuOpen, setDemoMenuOpen] = useState(false);
@@ -301,6 +302,7 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
   useEffect(() => {
     if (previewScene === 'greenhouse' && greenhouseUnlocked) {
       setPreviewScene(null);
+      setRainPreviewCompleted(false);
       setScene('greenhouse');
     }
   }, [previewScene, greenhouseUnlocked, setScene]);
@@ -357,10 +359,12 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
     if (isDlcScene(scene) && !greenhouseUnlocked) {
       setComposerOpen(false);
       setIsRecording(false);
+      setRainPreviewCompleted(false);
       setPreviewScene(scene);
       return;
     }
     setPreviewScene(null);
+    setRainPreviewCompleted(false);
     store.setScene(scene);
   };
 
@@ -509,12 +513,27 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
               onClick={() => setDemoMenuOpen((open) => !open)}
               aria-expanded={demoMenuOpen}
               aria-label="体验工具"
-              className="paper-tag-btn tactile-press inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 whitespace-nowrap bg-[#F8EFE0]/95 px-2.5 text-xs font-medium text-[#5C4E41] hover:border-focus hover:text-ink"
+              className="paper-tag-btn tactile-press inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 whitespace-nowrap bg-[#F8EFE0]/95 px-2 text-xs font-medium text-[#5C4E41] hover:border-focus hover:text-ink sm:px-2.5"
             >
-              <span><span className="max-[380px]:hidden">体验</span>工具</span>
+              <svg
+                viewBox="0 0 16 16"
+                className="h-3.5 w-3.5 shrink-0 text-[#6C5846]"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M2.5 5h11M2.5 11h11"
+                  stroke="currentColor"
+                  strokeWidth="1.35"
+                  strokeLinecap="round"
+                />
+                <circle cx="6" cy="5" r="1.6" fill="#F8EFE0" stroke="currentColor" strokeWidth="1.3" />
+                <circle cx="10.5" cy="11" r="1.6" fill="#F8EFE0" stroke="currentColor" strokeWidth="1.3" />
+              </svg>
+              <span className="hidden sm:inline">体验工具</span>
               <svg
                 viewBox="0 0 12 12"
-                className={`h-2.5 w-2.5 shrink-0 transition-transform duration-150 motion-reduce:transition-none ${demoMenuOpen ? 'rotate-180' : ''}`}
+                className={`hidden h-2.5 w-2.5 shrink-0 transition-transform duration-150 motion-reduce:transition-none sm:block ${demoMenuOpen ? 'rotate-180' : ''}`}
                 fill="none"
                 aria-hidden="true"
               >
@@ -654,6 +673,7 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
             companionToast={companionToast}
             onHarvestCrop={handleHarvestCrop}
             onOpenShop={() => setShopOpen(true)}
+            onRainPreviewEnded={() => setRainPreviewCompleted(true)}
           />
         </main>
 
@@ -663,6 +683,7 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
             journalId={store.stages[0].id}
             textOnly={demo}
             isScenePreview={previewScene !== null}
+            rainPreviewCompleted={rainPreviewCompleted}
             onReturn={() => handleSceneChange(store.currentScene)}
             onUnlock={openScenePaywall}
             aiMode={demo ? 'fallback' : health?.aiMode ?? 'fallback'}

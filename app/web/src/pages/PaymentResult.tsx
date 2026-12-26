@@ -39,6 +39,20 @@ const IDLE_POLL_STATE: WaitBuyerPayPollState = {
   nextDelayMs: null,
 };
 
+function formatTradeStatusLabel(status: string): string {
+  switch (status) {
+    case 'TRADE_SUCCESS':
+    case 'TRADE_FINISHED':
+      return '支付成功';
+    case 'WAIT_BUYER_PAY':
+      return '等待付款';
+    case 'TRADE_CLOSED':
+      return '交易关闭';
+    default:
+      return status;
+  }
+}
+
 function formatCreatedTime(iso: string): string {
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return '';
@@ -281,288 +295,374 @@ export function PaymentResult({
   };
 
   return (
-    <div className="paper-grain flex min-h-[100dvh] items-center justify-center px-4 py-8 text-[#2F2923]">
-      <main className="parchment-note w-full max-w-[440px] p-5 sm:p-6">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <p className="text-[11px] tracking-wider text-[#6C6156]">SNACKSNAKE · 情绪贪吃蛇</p>
-            <h1 className="font-storybook mt-1 text-lg font-semibold text-[#2F2923]">支付宝订单</h1>
+    <div className="paper-grain flex min-h-[100dvh] items-center justify-center px-3 py-6 text-ink sm:px-5 sm:py-10">
+      <main className="modal-surface w-full max-w-[420px] overflow-hidden bg-elevated">
+        {/* Receipt Masthead */}
+        <header className="flex items-center justify-between gap-3 border-b border-dashed border-soft px-5 pt-5 pb-4">
+          <div className="min-w-0">
+            <p className="text-[11px] tracking-[0.12em] text-[#6C6156]">SNACKSNAKE · 凭证回执</p>
+            <h1 className="font-storybook mt-1 text-[19px] font-semibold text-ink">订单回执</h1>
           </div>
-          <span
-            aria-hidden="true"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#1677FF] text-xs font-bold text-white shadow-xs"
-          >
-            支
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-surface px-2.5 py-1 text-[11px] font-medium text-ink">
+            <span
+              aria-hidden="true"
+              className="inline-flex h-4 w-4 items-center justify-center rounded bg-[#1677FF] text-[10px] font-bold text-white"
+            >
+              支
+            </span>
+            <span>支付宝</span>
           </span>
-        </div>
+        </header>
 
-        {!activeTradeNo ? (
-          <div className="mt-4 space-y-4">
-            <div className="rounded-2xl border border-[#3D2F26]/18 bg-[#F3EDE2]/80 p-4 text-xs leading-relaxed text-[#5C4E41]">
-              <p className="font-medium text-[#2F2923]">缺少订单号，无法直接确认付款结果</p>
-              <p className="mt-1.5">
-                {localPendingOrder
-                  ? '所有付款权益均以服务端核验为准。可在下方一键核验本机最近订单，或手动输入商户订单号查询。'
-                  : '所有付款权益均以服务端核验为准。如已完成付款，请在下方输入支付宝账单中的商户订单号查询。'}
-              </p>
-            </div>
+        {/* Open Receipt Body (zero nested bordered boxes) */}
+        <div className="px-5 py-5">
+          {!activeTradeNo ? (
+            <div>
+              <div>
+                <p className="font-storybook text-[15px] font-semibold text-ink">
+                  缺少订单号，无法直接确认付款结果
+                </p>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#6C6156]">
+                  {localPendingOrder
+                    ? '所有付款权益均以服务端核验为准。可在下方一键核验本机最近订单，或手动输入商户订单号查询。'
+                    : '所有付款权益均以服务端核验为准。如已完成付款，请在下方输入支付宝账单中的商户订单号查询。'}
+                </p>
+              </div>
 
-            {localPendingOrder && (
-              <motion.section
-                variants={statusVariants}
-                initial="initial"
-                animate="animate"
-                className="rounded-2xl border border-[#B68D65]/75 bg-[#FAF1E1] p-4 text-xs text-[#4A3828]"
+              {localPendingOrder && (
+                <motion.section
+                  variants={statusVariants}
+                  initial="initial"
+                  animate="animate"
+                  className="-mx-5 mt-4 border-y border-[#B68D65]/28 bg-[#FAF1E1]/85 px-5 py-4 text-xs text-[#4A3828]"
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="text-[11px] font-medium text-[#6B5440]">检测到本机最近待核验订单</p>
+                    {formatCreatedTime(localPendingOrder.createdAt) && (
+                      <span className="shrink-0 text-[11px] text-[#6B5440] tabular-nums">
+                        {formatCreatedTime(localPendingOrder.createdAt)}
+                      </span>
+                    )}
+                  </div>
+                  <p className="font-storybook mt-1 text-[15px] font-semibold text-ink">
+                    {formatPendingOrderLabel(localPendingOrder)}
+                  </p>
+                  <p className="mt-1 break-all font-mono text-[11px] text-[#5C4E41] select-all">
+                    {localPendingOrder.outTradeNo}
+                  </p>
+                  <motion.button
+                    type="button"
+                    whileTap={tap}
+                    onClick={() => startLookup(localPendingOrder.outTradeNo)}
+                    className="tactile-press mt-3.5 inline-flex min-h-[46px] w-full items-center justify-center rounded-2xl bg-[#8F382E] px-4 text-sm font-semibold text-[#FFFDF9] shadow-xs hover:bg-[#7A2F26]"
+                  >
+                    核验本机最近订单
+                  </motion.button>
+                </motion.section>
+              )}
+
+              <form
+                onSubmit={handleManualSubmit}
+                noValidate
+                className={localPendingOrder ? 'mt-5' : 'mt-5 border-t border-soft pt-4'}
               >
-                <p className="text-[11px] font-medium text-[#6B5440]">检测到本机最近待核验订单</p>
-                <p className="font-storybook mt-1 text-sm font-semibold text-[#2F2923]">
-                  {formatPendingOrderLabel(localPendingOrder)}
+                <label
+                  htmlFor="manual-out-trade-no"
+                  className="block text-xs font-semibold text-ink"
+                >
+                  手动输入商户订单号核验
+                </label>
+                <p id="manual-out-trade-no-hint" className="mt-1 text-[11.5px] leading-relaxed text-[#6C6156] text-pretty">
+                  可在支付宝账单详情的「商户订单号」中找到（通常以 SS 或 SSGH 开头）。
                 </p>
-                <p className="mt-1 break-all font-mono text-[11px] text-[#5C4E41]">
-                  {localPendingOrder.outTradeNo}
-                </p>
-                {formatCreatedTime(localPendingOrder.createdAt) && (
-                  <p className="mt-0.5 text-[10px] text-[#7D6C5D]">
-                    发起时间：{formatCreatedTime(localPendingOrder.createdAt)}
+                <input
+                  id="manual-out-trade-no"
+                  name="outTradeNo"
+                  type="text"
+                  value={inputTradeNo}
+                  onChange={(event) => {
+                    setInputTradeNo(event.target.value);
+                    if (inputError) setInputError(null);
+                  }}
+                  placeholder="例如 SS202612260001…"
+                  autoComplete="off"
+                  spellCheck={false}
+                  maxLength={64}
+                  aria-describedby="manual-out-trade-no-hint"
+                  aria-invalid={Boolean(inputError)}
+                  className="mt-2.5 min-h-[44px] w-full rounded-xl border border-[#8C6545]/45 bg-paper px-3.5 py-2 font-mono text-base text-ink placeholder:text-[#9A8C7D] focus:border-[#4A3F35] focus:outline-none sm:text-sm"
+                />
+                {inputError && (
+                  <p role="alert" className="mt-1.5 text-xs text-[#8F382E]">
+                    {inputError}
                   </p>
                 )}
                 <motion.button
+                  type="submit"
+                  whileTap={tap}
+                  className="tactile-press mt-3 inline-flex min-h-[44px] w-full items-center justify-center rounded-xl border border-[#4A3F35]/35 bg-[#FFFDF9] px-4 text-xs font-semibold text-ink shadow-2xs hover:bg-surface"
+                >
+                  查询订单状态
+                </motion.button>
+              </form>
+            </div>
+          ) : loading ? (
+            <motion.div
+              variants={statusVariants}
+              initial="initial"
+              animate="animate"
+              role="status"
+              className="py-2"
+            >
+              <div className="flex items-center gap-2.5">
+                <span
+                  aria-hidden="true"
+                  className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#B68D65] motion-safe:animate-pulse"
+                />
+                <p className="font-storybook text-[15px] font-semibold text-ink">正在核验订单</p>
+              </div>
+              <p className="mt-2 text-xs leading-relaxed text-[#6C6156]">
+                正在向服务端确认订单{' '}
+                <span className="break-all font-mono text-ink">{activeTradeNo}</span>…
+              </p>
+            </motion.div>
+          ) : errorMsg || payment?.kind === 'unconfirmed' ? (
+            <motion.div
+              variants={statusVariants}
+              initial="initial"
+              animate="animate"
+              role="alert"
+            >
+              <div className="border-l-2 border-[#8F382E] pl-3.5">
+                <p className="font-storybook text-[15px] font-semibold text-[#8F382E]">
+                  暂未确认支付结果
+                </p>
+                <p className="mt-1.5 text-xs leading-relaxed text-ink">
+                  {errorMsg || '请保留订单号，稍后重新查询。'}
+                </p>
+                <p className="mt-2 break-all font-mono text-[11px] text-[#6C6156] select-all">
+                  {activeTradeNo}
+                </p>
+              </div>
+              <div className="mt-5 flex flex-wrap gap-2.5">
+                <motion.button
                   type="button"
                   whileTap={tap}
-                  onClick={() => startLookup(localPendingOrder.outTradeNo)}
-                  className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-[#8F382E] px-4 text-xs font-semibold text-[#FFFDF9] transition hover:bg-[#7A2F26]"
+                  onClick={retry}
+                  className="tactile-press inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl bg-[#8F382E] px-4 text-xs font-semibold text-[#FFFDF9] hover:bg-[#7A2F26]"
                 >
-                  核验本机最近订单
+                  重新查询订单状态
                 </motion.button>
-              </motion.section>
-            )}
-
-            <form
-              onSubmit={handleManualSubmit}
-              noValidate
-              className="rounded-2xl border border-[#3D2F26]/18 bg-[#FFFDF9] p-4"
+                <motion.button
+                  type="button"
+                  whileTap={tap}
+                  onClick={backToLookupForm}
+                  className="tactile-press inline-flex min-h-[44px] items-center justify-center rounded-xl border border-soft bg-surface px-3.5 text-xs font-medium text-ink hover:bg-[#EDE4D4]"
+                >
+                  核验其他订单号
+                </motion.button>
+              </div>
+            </motion.div>
+          ) : payment?.kind === 'unbound' || payment?.kind === 'missingStage' || awaitingSave ? (
+            <motion.div
+              variants={statusVariants}
+              initial="initial"
+              animate="animate"
+              role="alert"
             >
-              <label
-                htmlFor="manual-out-trade-no"
-                className="block text-xs font-semibold text-[#2F2923]"
-              >
-                手动输入商户订单号核验
-              </label>
-              <p id="manual-out-trade-no-hint" className="mt-1 text-[11px] text-[#6C6156]">
-                可在支付宝账单详情的「商户订单号」中找到（通常以 SS 或 SSGH 开头）。
-              </p>
-              <input
-                id="manual-out-trade-no"
-                name="outTradeNo"
-                type="text"
-                value={inputTradeNo}
-                onChange={(event) => {
-                  setInputTradeNo(event.target.value);
-                  if (inputError) setInputError(null);
-                }}
-                placeholder="例如 SS1796859519069F200DA"
-                autoComplete="off"
-                spellCheck={false}
-                maxLength={64}
-                aria-describedby="manual-out-trade-no-hint"
-                aria-invalid={Boolean(inputError)}
-                className="mt-2.5 min-h-[44px] w-full rounded-xl border border-[#8C6545]/45 bg-[#FDFBF7] px-3 py-2 font-mono text-base text-[#2F2923] placeholder:text-[#8C7E70] focus:border-[#4A3F35] focus:outline-none sm:text-sm"
-              />
-              {inputError && (
-                <p role="alert" className="mt-1.5 text-xs text-[#8F382E]">
-                  {inputError}
+              <div className="border-l-2 border-[#B68D65] pl-3.5">
+                <p className="font-storybook text-[15px] font-semibold text-ink">
+                  {awaitingSave ? '付款已核验，本机未能保存解锁信息' : '付款已核验，画卷尚未解锁'}
                 </p>
-              )}
+                <p className="mt-1.5 text-xs leading-relaxed text-[#5A4635]">
+                  {payment?.kind === 'missingStage'
+                    ? '本机找不到对应阶段。请在保留该阶段记录的原浏览器中打开此页。'
+                    : payment?.kind === 'unbound'
+                      ? '暂时无法确认订单对应的蜕皮阶段。'
+                      : storageError}
+                  请保留订单号，稍后重新查询，无需重复付款。
+                </p>
+                <p className="mt-2 break-all font-mono text-[11px] text-[#6C6156] select-all">
+                  {activeTradeNo}
+                </p>
+              </div>
               <motion.button
-                type="submit"
-                whileTap={tap}
-                className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center rounded-xl border border-[#4A3F35] bg-[#F7F2E8] px-4 text-xs font-semibold text-[#2F2923] transition hover:bg-[#EDE4D4]"
-              >
-                查询订单状态
-              </motion.button>
-            </form>
-          </div>
-        ) : loading ? (
-          <motion.div
-            variants={statusVariants}
-            initial="initial"
-            animate="animate"
-            role="status"
-            className="mt-4 rounded-2xl border border-[#3D2F26]/20 bg-[#F3EDE2]/80 p-4 text-xs text-[#5C4E41]"
-          >
-            正在核验订单 <span className="break-all font-mono">{activeTradeNo}</span>…
-          </motion.div>
-        ) : errorMsg || payment?.kind === 'unconfirmed' ? (
-          <motion.div
-            variants={statusVariants}
-            initial="initial"
-            animate="animate"
-            className="mt-4 rounded-2xl border border-[#8F382E]/40 bg-[#FFF5F4] p-4 text-xs text-[#8F382E]"
-            role="alert"
-          >
-            <p className="font-medium">暂未确认支付结果</p>
-            <p className="mt-1">{errorMsg || '请保留订单号，稍后重新查询。'}</p>
-            <p className="mt-1 break-all font-mono">{activeTradeNo}</p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button
                 type="button"
+                whileTap={tap}
                 onClick={retry}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[#8F382E] bg-[#FFFDF9] px-3.5 text-xs font-medium text-[#8F382E] transition hover:bg-[#8F382E] hover:text-white"
+                className="tactile-press mt-5 inline-flex min-h-[44px] w-full items-center justify-center rounded-xl border border-soft bg-surface px-4 text-xs font-semibold text-ink hover:bg-[#EDE4D4]"
               >
                 重新查询订单状态
-              </button>
-              <button
+              </motion.button>
+            </motion.div>
+          ) : result && (purchasedScene || stageId) ? (
+            <motion.div
+              variants={confirmVariants}
+              initial="initial"
+              animate="animate"
+              role="status"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2A4D50]">
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#EEF5F3] text-[11px] font-bold text-[#2A4D50]"
+                    >
+                      ✓
+                    </span>
+                    <span>已核验付款成功</span>
+                  </p>
+                  <p className="font-storybook mt-2 text-[18px] font-semibold text-ink">
+                    {sceneMeta?.name ?? '精装水彩回忆画卷'}已解锁
+                  </p>
+                </div>
+                <span className="font-storybook shrink-0 pt-0.5 text-[24px] leading-none font-bold text-[#2A4D50] tabular-nums">
+                  ¥{result.order.totalAmount}
+                </span>
+              </div>
+
+              {stageId && (
+                <p className="mt-2 text-xs leading-relaxed text-[#6C6156]">
+                  在「蜕皮纪念册」可导出本阶段的私藏版、分享版画卷和 3 套明信片。
+                </p>
+              )}
+
+              <dl className="mt-4 divide-y divide-soft border-t border-dashed border-soft pt-1 text-xs">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2.5">
+                  <dt className="shrink-0 text-[#6C6156]">商户订单号</dt>
+                  <dd className="break-all text-right font-mono text-[11.5px] text-ink select-all">
+                    {result.order.outTradeNo}
+                  </dd>
+                </div>
+                {result.order.alipayTradeNo && (
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2.5">
+                    <dt className="shrink-0 text-[#6C6156]">支付宝交易号</dt>
+                    <dd className="break-all text-right font-mono text-[11.5px] text-ink select-all">
+                      {result.order.alipayTradeNo}
+                    </dd>
+                  </div>
+                )}
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-[#6C6156]">支付金额</dt>
+                  <dd className="font-mono text-ink tabular-nums">¥{result.order.totalAmount}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5 last:pb-0">
+                  <dt className="shrink-0 text-[#6C6156]">交易状态</dt>
+                  <dd className="font-medium text-[#2A4D50]">
+                    {formatTradeStatusLabel(result.tradeStatus)}
+                  </dd>
+                </div>
+              </dl>
+            </motion.div>
+          ) : payment?.kind === 'refunded' || payment?.kind === 'closed' ? (
+            <motion.div variants={statusVariants} initial="initial" animate="animate">
+              <div className="border-l-2 border-[#B68D65]/75 pl-3.5">
+                <p className="font-storybook text-[15px] font-semibold text-ink">
+                  {payment.kind === 'refunded' ? '此订单已退款。' : '此订单已关闭。'}
+                </p>
+                <p className="mt-1.5 break-all font-mono text-[11px] text-[#6C6156] select-all">
+                  {activeTradeNo}
+                </p>
+              </div>
+              <motion.button
                 type="button"
+                whileTap={tap}
                 onClick={backToLookupForm}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[#8C6545]/40 bg-[#FAF5EB] px-3.5 text-xs font-medium text-[#4A3F35] transition hover:bg-[#F3EDE2]"
+                className="tactile-press mt-5 inline-flex min-h-[44px] w-full items-center justify-center rounded-xl border border-soft bg-surface px-4 text-xs font-semibold text-ink hover:bg-[#EDE4D4]"
               >
                 核验其他订单号
-              </button>
-            </div>
-          </motion.div>
-        ) : payment?.kind === 'unbound' || payment?.kind === 'missingStage' || awaitingSave ? (
-          <motion.div
-            variants={statusVariants}
-            initial="initial"
-            animate="animate"
-            className="mt-4 rounded-2xl border border-[#B68D65]/60 bg-[#F7ECDA] p-4 text-xs leading-relaxed text-[#5A4635]"
-            role="alert"
-          >
-            <p className="font-medium text-[#2F2923]">
-              {awaitingSave ? '付款已核验，本机未能保存解锁信息' : '付款已核验，画卷尚未解锁'}
-            </p>
-            <p className="mt-1">
-              {payment?.kind === 'missingStage'
-                ? '本机找不到对应阶段。请在保留该阶段记录的原浏览器中打开此页。'
-                : payment?.kind === 'unbound'
-                  ? '暂时无法确认订单对应的蜕皮阶段。'
-                  : storageError}
-              请保留订单号，稍后重新查询，无需重复付款。
-            </p>
-            <p className="mt-1 break-all font-mono">{activeTradeNo}</p>
-            <button
-              type="button"
-              onClick={retry}
-              className="mt-3 inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[#3D2F26] bg-[#FAF5EB] px-3.5 text-xs font-medium text-[#2F2923] transition hover:bg-[#F3EDE2]"
-            >
-              重新查询订单状态
-            </button>
-          </motion.div>
-        ) : result && (purchasedScene || stageId) ? (
-          <motion.div
-            variants={confirmVariants}
-            initial="initial"
-            animate="animate"
-            className="mt-4 rounded-2xl border border-[#4F7E7B]/50 bg-[#EEF5F3] p-4 text-xs text-[#2A4D50]"
-            role="status"
-          >
-            <p className="font-storybook text-sm font-semibold">
-              已核验付款成功 · {sceneMeta?.name ?? '精装水彩回忆画卷'}已解锁
-            </p>
-            <dl className="mt-2.5 space-y-1 text-[11px] text-[#3D5A5C]">
-              <div className="flex justify-between gap-2">
-                <dt className="shrink-0">商户订单号</dt>
-                <dd className="break-all text-right font-mono">{result.order.outTradeNo}</dd>
+              </motion.button>
+            </motion.div>
+          ) : (
+            <motion.div variants={statusVariants} initial="initial" animate="animate">
+              <div className="flex items-center gap-2.5">
+                <span
+                  aria-hidden="true"
+                  className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FAF1E1]"
+                >
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#A86927] motion-safe:animate-pulse" />
+                </span>
+                <p className="font-storybook text-[16px] font-semibold text-ink">等待付款</p>
               </div>
-              {result.order.alipayTradeNo && (
-                <div className="flex justify-between gap-2">
-                  <dt className="shrink-0">支付宝交易号</dt>
-                  <dd className="break-all text-right font-mono">{result.order.alipayTradeNo}</dd>
-                </div>
-              )}
-              <div className="flex justify-between gap-2">
-                <dt className="shrink-0">支付金额</dt>
-                <dd className="font-mono">¥{result.order.totalAmount}</dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="shrink-0">交易状态</dt>
-                <dd className="font-mono">{result.tradeStatus}</dd>
-              </div>
-            </dl>
-            {stageId && (
-              <p className="mt-2.5 text-[11px]">
-                在「蜕皮纪念册」可导出本阶段的私藏版、分享版画卷和 3 套明信片。
+              <p className="mt-2 text-xs leading-relaxed text-[#5A4635] text-pretty" role="status">
+                {renderPollingHint()}
               </p>
-            )}
-          </motion.div>
-        ) : payment?.kind === 'refunded' || payment?.kind === 'closed' ? (
-          <motion.div
-            variants={statusVariants}
-            initial="initial"
-            animate="animate"
-            className="mt-4 rounded-2xl border border-[#B68D65]/60 bg-[#F7ECDA] p-4 text-xs text-[#5A4635]"
-          >
-            <p className="font-medium text-[#2F2923]">
-              {payment.kind === 'refunded' ? '此订单已退款。' : '此订单已关闭。'}
-            </p>
-            <p className="mt-1 break-all font-mono text-[11px]">{activeTradeNo}</p>
-            <button
-              type="button"
-              onClick={backToLookupForm}
-              className="mt-3 inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[#8C6545]/50 bg-[#FAF5EB] px-3.5 text-xs font-medium text-[#2F2923] transition hover:bg-[#F3EDE2]"
-            >
-              核验其他订单号
-            </button>
-          </motion.div>
-        ) : (
-          <motion.div
-            variants={statusVariants}
-            initial="initial"
-            animate="animate"
-            className="mt-4 rounded-2xl border border-[#B68D65]/60 bg-[#F7ECDA] p-4 text-xs text-[#5A4635]"
-          >
-            <p className="font-medium text-[#2F2923]">等待付款</p>
-            <p className="mt-1">
-              商户订单号：<span className="break-all font-mono">{activeTradeNo}</span>
-            </p>
-            <p className="mt-1.5 text-[11px] leading-relaxed text-[#6B5440]" role="status">
-              {renderPollingHint()}
-            </p>
-            <button
-              type="button"
-              onClick={manualRefreshPending}
-              className="mt-3 inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[#3D2F26] bg-[#FAF5EB] px-4 text-xs font-medium text-[#2F2923] transition hover:bg-[#F3EDE2]"
-            >
-              刷新查询结果
-            </button>
-          </motion.div>
-        )}
-
-        <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-[#3D2F26]/14 pt-4">
-          {!loading && !errorMsg && purchasedScene && sceneMeta && (
-            <motion.button
-              type="button"
-              whileTap={tap}
-              onClick={() => {
-                stopPoller();
-                onEnterUnlockedScene(purchasedScene);
-              }}
-              className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[#2A4D50] bg-[#2A4D50] px-4 text-xs font-semibold text-[#FAF5EB] transition hover:opacity-90"
-            >
-              立即进入{sceneMeta.name}
-            </motion.button>
+              <div className="mt-4 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-t border-dashed border-soft pt-3 text-xs">
+                <span className="shrink-0 text-[#6C6156]">商户订单号</span>
+                <span className="break-all text-right font-mono text-[11.5px] text-ink select-all">
+                  {activeTradeNo}
+                </span>
+              </div>
+              <motion.button
+                type="button"
+                whileTap={tap}
+                onClick={manualRefreshPending}
+                className="tactile-press mt-4 inline-flex min-h-[46px] w-full items-center justify-center rounded-2xl bg-[#4A3F35] px-4 text-sm font-semibold text-[#FFFDF9] shadow-xs hover:bg-[#3A3129]"
+              >
+                刷新查询结果
+              </motion.button>
+            </motion.div>
           )}
-          {!loading && !errorMsg && stageId && onOpenUnlockedExporter && (
-            <motion.button
-              type="button"
-              whileTap={tap}
-              onClick={() => {
-                stopPoller();
-                onOpenUnlockedExporter(stageId);
-              }}
-              className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[#2A4D50] bg-[#2A4D50] px-4 text-xs font-semibold text-[#FAF5EB] transition hover:opacity-90"
-            >
-              立即查看并导出精装画卷
-            </motion.button>
-          )}
-          <button
-            type="button"
-            onClick={handleReturnHome}
-            className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl border border-[#8C6545] bg-[#FAF5EB] px-4 text-xs font-medium text-[#3D2F26] transition hover:bg-[#F3EDE2]"
-          >
-            返回洞屋
-          </button>
         </div>
+
+        {/* Receipt Footer (aligned with PaywallModal / ScenePaywallModal) */}
+        <footer className="border-t border-soft bg-surface px-5 py-3.5">
+          {!loading && !errorMsg && purchasedScene && sceneMeta ? (
+            <div className="flex flex-col gap-2">
+              <motion.button
+                type="button"
+                whileTap={tap}
+                onClick={() => {
+                  stopPoller();
+                  onEnterUnlockedScene(purchasedScene);
+                }}
+                className="tactile-press inline-flex min-h-[48px] w-full items-center justify-center rounded-2xl bg-[#2A4D50] px-4 text-sm font-semibold text-[#FFFDF9] shadow-xs hover:bg-[#223E40]"
+              >
+                立即进入{sceneMeta.name}
+              </motion.button>
+              <motion.button
+                type="button"
+                whileTap={tap}
+                onClick={handleReturnHome}
+                className="tactile-press inline-flex min-h-[44px] w-full items-center justify-center rounded-xl px-4 text-xs font-medium text-[#5A4E43] hover:bg-[#EDE4D4]/70 hover:text-ink"
+              >
+                返回洞屋
+              </motion.button>
+            </div>
+          ) : !loading && !errorMsg && stageId && onOpenUnlockedExporter ? (
+            <div className="flex flex-col gap-2">
+              <motion.button
+                type="button"
+                whileTap={tap}
+                onClick={() => {
+                  stopPoller();
+                  onOpenUnlockedExporter(stageId);
+                }}
+                className="tactile-press inline-flex min-h-[48px] w-full items-center justify-center rounded-2xl bg-[#2A4D50] px-4 text-sm font-semibold text-[#FFFDF9] shadow-xs hover:bg-[#223E43]"
+              >
+                立即查看并导出精装画卷
+              </motion.button>
+              <motion.button
+                type="button"
+                whileTap={tap}
+                onClick={handleReturnHome}
+                className="tactile-press inline-flex min-h-[44px] w-full items-center justify-center rounded-xl px-4 text-xs font-medium text-[#5A4E43] hover:bg-[#EDE4D4]/70 hover:text-ink"
+              >
+                返回洞屋
+              </motion.button>
+            </div>
+          ) : (
+            <motion.button
+              type="button"
+              whileTap={tap}
+              onClick={handleReturnHome}
+              className="tactile-press inline-flex min-h-[44px] w-full items-center justify-center rounded-xl px-4 text-xs font-medium text-[#5A4E43] hover:bg-[#EDE4D4]/70 hover:text-ink"
+            >
+              返回洞屋
+            </motion.button>
+          )}
+        </footer>
       </main>
     </div>
   );

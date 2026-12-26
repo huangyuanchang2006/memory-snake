@@ -34,6 +34,12 @@ describe('ShareCardExporter unified artwork, layout ergonomics, and privacy boun
     // Caption input uses 16px on mobile to prevent iOS Safari auto-zoom
     expect(html).toContain('text-[16px]');
 
+    // Free card eliminates legacy card3-molt-teal-swatch texture and offers 3:4 / 9:16 switcher
+    expect(html).not.toContain('card3-molt-teal-swatch.webp');
+    expect(html).toContain('aria-label="画幅比例切换"');
+    expect(html).toContain('3:4 标本画幅');
+    expect(html).toContain('9:16 竖屏海报');
+
     // Free card defaults to deprivatized (never exposes rawText or cleanedText)
     for (const entry of pack.entries) {
       expect(html).not.toContain(entry.rawText);
@@ -100,9 +106,9 @@ describe('ShareCardExporter unified artwork, layout ergonomics, and privacy boun
     expect(html).toContain('极简色卡风');
   });
 
-  it('hides PNG export button and displays sample preview badge when scroll/postcards are locked', () => {
+  it('hides PNG export button and renders frosted scroll veil and 12% postcard specimen watermark when locked', () => {
     const stage = createStage(2, '2026-12-25T10:00:00.000Z');
-    const html = renderToStaticMarkup(
+    const scrollHtml = renderToStaticMarkup(
       <ShareCardExporter
         stage={stage}
         entries={[]}
@@ -113,9 +119,26 @@ describe('ShareCardExporter unified artwork, layout ergonomics, and privacy boun
       />,
     );
 
-    expect(html).toContain('样张试阅');
-    expect(html).toContain('前往支付页（¥9.90）');
-    expect(html).not.toContain('导出高清 PNG');
+    expect(scrollHtml).toContain('样张试阅');
+    expect(scrollHtml).toContain('data-locked-veil="scroll"');
+    expect(scrollHtml).toContain('样张试阅封缄');
+    expect(scrollHtml).toContain('前往支付页（¥9.90）');
+    expect(scrollHtml).not.toContain('导出高清 PNG');
+
+    const postcardHtml = renderToStaticMarkup(
+      <ShareCardExporter
+        stage={stage}
+        entries={[]}
+        snakeName="小青"
+        initialTab="postcards"
+        onOpenPaywall={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(postcardHtml).toContain('data-locked-veil="postcard"');
+    expect(postcardHtml).toContain('SPECIMEN · SNACKSNAKE');
+    expect(postcardHtml).toContain('fill-opacity="0.12"');
+    expect(postcardHtml).not.toContain('导出高清 PNG');
   });
 
   it('renders BotanicalAssetFallback as pure warm inline SVG without broken <img> or [?] glyphs', () => {

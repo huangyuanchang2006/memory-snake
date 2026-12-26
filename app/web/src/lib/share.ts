@@ -58,6 +58,7 @@ export function summarizeStageKeepsake(stage: MoltStage, entries: JournalEntry[]
 export type ShareExportKind = 'free_card' | 'premium_scroll' | 'postcards';
 export type ShareScrollVariant = 'private' | 'deprivatized';
 export type SharePostcardTemplate = 'journal' | 'swatch' | 'attic';
+export type ShareCardRatio = '3:4' | '9:16';
 
 export interface ShareExportMetadata {
   suffix: string;
@@ -75,16 +76,28 @@ export function buildShareExportMetadata(params: {
   tab: ShareExportKind;
   scrollVariant?: ShareScrollVariant;
   postcardTemplate?: SharePostcardTemplate;
+  aspectRatio?: ShareCardRatio;
 }): ShareExportMetadata {
-  const { stageIndex, tab, scrollVariant = 'deprivatized', postcardTemplate = 'attic' } = params;
-  const suffix =
+  const {
+    stageIndex,
+    tab,
+    scrollVariant = 'deprivatized',
+    postcardTemplate = 'attic',
+    aspectRatio = '3:4',
+  } = params;
+  const isStory =
+    aspectRatio === '9:16' &&
+    (tab === 'free_card' || (tab === 'postcards' && postcardTemplate === 'swatch'));
+
+  const baseSuffix =
     tab === 'free_card'
       ? 'share-card'
       : tab === 'premium_scroll'
         ? `scroll-${scrollVariant}`
         : `postcard-${postcardTemplate}`;
+  const suffix = isStory ? `${baseSuffix}-story` : baseSuffix;
 
-  const kindLabel =
+  const baseKindLabel =
     tab === 'free_card'
       ? '轻分享卡'
       : tab === 'premium_scroll'
@@ -96,6 +109,7 @@ export function buildShareExportMetadata(params: {
           : postcardTemplate === 'journal'
             ? '手账拼贴明信片'
             : '极简色卡明信片';
+  const kindLabel = isStory ? `${baseKindLabel}（9:16 竖屏海报）` : baseKindLabel;
 
   const cleanName = params.snakeName?.trim();
   const subject = cleanName ? `${cleanName} · 第 ${stageIndex} 阶段${kindLabel}` : `第 ${stageIndex} 阶段${kindLabel}`;

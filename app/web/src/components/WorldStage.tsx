@@ -32,6 +32,7 @@ import type { YardSpotId } from '../lib/yardPath';
 import type { ExporterTab } from './ShareCardExporter';
 import { DewLeafIcon, GardenCropArt, ShopItemArt, playHarvestChime } from './GardenArt';
 import { FruitIcon } from './EmotionApple';
+import { KeepsakeMiniFanPreview, OrchardColorStrip } from './KeepsakeVisuals';
 
 export interface ActiveReplyState {
   entryId: string;
@@ -76,6 +77,7 @@ interface WorldStageProps {
   companionToast: string | null;
   onHarvestCrop: (slotId: string) => Promise<HarvestResult | null>;
   onOpenShop: () => void;
+  onRainPreviewEnded?: () => void;
 }
 
 function WoodDoorIcon() {
@@ -182,6 +184,7 @@ export function WorldStage({
   companionToast,
   onHarvestCrop,
   onOpenShop,
+  onRainPreviewEnded,
 }: WorldStageProps) {
   const [fruitPickerOpen, setFruitPickerOpen] = useState(false);
   const [namingInline, setNamingInline] = useState(false);
@@ -212,7 +215,10 @@ export function WorldStage({
   function toggleRain() {
     if (rain !== 'off') return rainAudio.stop();
     const started = isScenePreview
-      ? rainAudio.startPreview(12000, () => showHint(previewHints.rain, 34, 26))
+      ? rainAudio.startPreview(12000, () => {
+          showHint(previewHints.rain, 34, 26);
+          onRainPreviewEnded?.();
+        })
       : rainAudio.start();
     if (!started) showHint('当前设备暂时无法播放落雨声。', 34, 26);
   }
@@ -954,20 +960,13 @@ export function WorldStage({
                 </div>
               </div>
             ) : (
-              <div className="mt-3 rounded-2xl border border-[#B68D65]/45 bg-surface/95 p-3">
+              <div className="mt-3 rounded-2xl border border-[#B68D65]/50 bg-[#F6EFE2]/95 p-3 shadow-2xs">
                 <div className="flex items-start gap-3">
-                  <div className="relative aspect-[3/4] w-[50px] shrink-0 overflow-hidden rounded-xl border border-soft bg-elevated shadow-2xs">
-                    <img
-                      src={`${import.meta.env.BASE_URL}art/card4-keepsake-scroll-art.webp`}
-                      alt=""
-                      className="h-full w-full object-cover"
-                    />
-                    <span
-                      aria-hidden="true"
-                      className="absolute right-1 bottom-1 h-2.5 w-2.5 rounded-full border border-elevated"
-                      style={{ backgroundColor: FRUIT_META[latestMoltNotice.dominantFruit].moltColor }}
-                    />
-                  </div>
+                  <KeepsakeMiniFanPreview
+                    stage={latestMoltNotice}
+                    snakeName={snakeName}
+                    variant="compact"
+                  />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline justify-between gap-2">
                       <p className="font-storybook text-xs font-semibold text-ink">精装水彩长卷 + 3 套明信片</p>
@@ -976,6 +975,9 @@ export function WorldStage({
                     <p className="mt-0.5 text-[11px] leading-snug text-muted">
                       私藏版与留白分享版 2x PNG · 单阶段买断
                     </p>
+                    <div className="mt-2">
+                      <OrchardColorStrip stage={latestMoltNotice} compact />
+                    </div>
                     <div className="mt-2.5 grid grid-cols-2 gap-2">
                       <motion.button
                         type="button"

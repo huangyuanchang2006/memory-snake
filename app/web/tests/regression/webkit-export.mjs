@@ -440,10 +440,18 @@ try {
 
       const exports = [];
 
-      // (a) Free light card
+      // (a) Free light card (3:4 classic + 9:16 Story poster)
       await dialog.getByRole('button', { name: /免费轻分享卡/ }).first().tap();
       const freeImgs = await assertAllImagesLoaded(dialog, 'free-card');
       exports.push({ ...(await exportAndVerifyPng(page, dialog, 'free-card')), imgCount: freeImgs.length });
+
+      await dialog.getByRole('button', { name: /9:16 竖屏海报/ }).first().tap();
+      const freeStoryImgs = await assertAllImagesLoaded(dialog, 'free-card-story');
+      exports.push({
+        ...(await exportAndVerifyPng(page, dialog, 'free-card-story')),
+        imgCount: freeStoryImgs.length,
+      });
+      await dialog.getByRole('button', { name: /3:4 标本画幅/ }).first().tap();
 
       // (b) Keepsake scroll - deprivatized
       await dialog.getByRole('button', { name: /精装回忆画卷/ }).first().tap();
@@ -466,7 +474,7 @@ try {
         imgCount: scrollPrivImgs.length,
       });
 
-      // (d) Postcards x 3
+      // (d) Postcards x 3 + Swatch 9:16 Story poster
       await dialog.getByRole('button', { name: /明信片/ }).first().tap();
       for (const [label, suffix] of [
         [/复古.*窗景/, 'postcard-attic'],
@@ -477,8 +485,14 @@ try {
         const imgs = await assertAllImagesLoaded(dialog, suffix);
         exports.push({ ...(await exportAndVerifyPng(page, dialog, suffix)), imgCount: imgs.length });
       }
+      await dialog.getByRole('button', { name: /9:16 竖屏海报/ }).first().tap();
+      const swatchStoryImgs = await assertAllImagesLoaded(dialog, 'postcard-swatch-story');
+      exports.push({
+        ...(await exportAndVerifyPng(page, dialog, 'postcard-swatch-story')),
+        imgCount: swatchStoryImgs.length,
+      });
 
-      assert.equal(new Set(exports.map((e) => e.bytes)).size, exports.length, 'Expected distinct PNG outputs for all 6 surfaces');
+      assert.equal(new Set(exports.map((e) => e.bytes)).size, exports.length, 'Expected distinct PNG outputs for all 8 surfaces');
       assert.deepEqual(pageErrors, [], `Unexpected page errors: ${pageErrors.join('; ')}`);
       return { exports };
     } finally {
@@ -571,8 +585,17 @@ try {
         const topTabMetrics = await assertSingleLineButtons(topTabs, `exporter-tabs-${width}`, {
           checkSameRow: true,
         });
+        const ratioSwitchers = exporter.locator('button').filter({
+          hasText: /3:4 标本画幅|9:16 竖屏海报/,
+        });
+        const ratioMetrics = await assertSingleLineButtons(
+          ratioSwitchers,
+          `exporter-ratio-switchers-${width}`,
+          { checkSameRow: true },
+        );
 
         await exporter.getByRole('button', { name: /精装回忆画卷/ }).first().tap();
+        await exporter.locator('[data-locked-veil="scroll"]').waitFor({ state: 'visible' });
         const scrollSwitchers = exporter.locator('button').filter({
           hasText: /去私密|留白分享|私藏版/,
         });
@@ -582,6 +605,7 @@ try {
         );
 
         await exporter.getByRole('button', { name: /明信片/ }).first().tap();
+        await exporter.locator('[data-locked-veil="postcard"]').waitFor({ state: 'visible' });
         const postcardSwitchers = exporter.locator('button').filter({
           hasText: /复古|手账|色卡/,
         });
@@ -608,7 +632,7 @@ try {
         );
 
         assert.deepEqual(pageErrors, [], `Unexpected page errors: ${pageErrors.join('; ')}`);
-        return { overflowChecks, touchTargets, topTabMetrics, scrollMetrics, postcardMetrics };
+        return { overflowChecks, touchTargets, topTabMetrics, ratioMetrics, scrollMetrics, postcardMetrics };
       } finally {
         await context.close();
       }

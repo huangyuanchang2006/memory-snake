@@ -13,6 +13,7 @@ import {
 } from '../lib/export';
 import { FruitIcon } from './EmotionApple';
 import { JournalReply } from './JournalReply';
+import { EmptyAlbumSpecimen, KeepsakeMiniFanPreview, OrchardColorStrip } from './KeepsakeVisuals';
 import type { ExporterTab } from './ShareCardExporter';
 
 interface KeepsakeAlbumProps {
@@ -299,12 +300,8 @@ export function KeepsakeAlbum({
         {/* Scrollable Specimen Pages */}
         <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6">
           {entries.length === 0 && !stages.some(s => s.premiumScrollUnlocked) ? (
-            <div className="py-12 text-center">
-              <img
-                src={`${import.meta.env.BASE_URL}art/card3-molt-teal-swatch.webp`}
-                alt="空白蜕皮纪念册插图"
-                className="mx-auto mb-3 aspect-[3/4] w-24 rounded-2xl border border-soft object-cover opacity-85"
-              />
+            <div className="py-10 text-center">
+              <EmptyAlbumSpecimen />
               <p className="font-storybook text-sm font-medium text-ink">纪念册还空着</p>
               <p className="mt-1 text-xs text-muted">
                 每记满 {MOLT_THRESHOLD} 条，这里就会多一张蜕皮标本。
@@ -412,22 +409,13 @@ export function KeepsakeAlbum({
                           </div>
                         </div>
                       ) : (
-                        <div className="rounded-2xl border border-[#B68D65]/45 bg-surface/95 p-3.5 shadow-2xs">
+                        <div className="rounded-2xl border border-[#B68D65]/45 bg-[#F6EFE2]/95 p-3.5 shadow-2xs">
                           <div className="flex items-start gap-3">
-                            <div className="relative aspect-[3/4] w-[60px] shrink-0 overflow-hidden rounded-xl border border-soft bg-elevated shadow-2xs sm:w-[66px]">
-                              <img
-                                src={`${import.meta.env.BASE_URL}art/card4-keepsake-scroll-art.webp`}
-                                alt=""
-                                className="h-full w-full object-cover"
-                              />
-                              {dominantMeta && (
-                                <span
-                                  aria-hidden="true"
-                                  className="absolute right-1 bottom-1 h-2.5 w-2.5 rounded-full border border-elevated"
-                                  style={{ backgroundColor: dominantMeta.moltColor }}
-                                />
-                              )}
-                            </div>
+                            <KeepsakeMiniFanPreview
+                              stage={stage}
+                              snakeName={snakeName}
+                              variant="compact"
+                            />
                             <div className="min-w-0 flex-1">
                               <div className="flex items-baseline justify-between gap-2">
                                 <span className="rounded-full border border-soft bg-elevated px-2 py-0.5 text-[10px] font-medium text-[#5A4635]">
@@ -443,6 +431,9 @@ export function KeepsakeAlbum({
                               <p className="mt-0.5 text-[11px] leading-snug text-muted">
                                 含私藏版 / 留白分享版 2x PNG 与 3 套明信片
                               </p>
+                              <div className="mt-2">
+                                <OrchardColorStrip stage={stage} compact />
+                              </div>
                             </div>
                           </div>
                           <div className="mt-3 grid grid-cols-2 gap-2">
@@ -480,7 +471,7 @@ export function KeepsakeAlbum({
         </div>
 
         {/* Footer: Permanent Free Data Sovereignty Bar */}
-        <div className="border-t border-soft bg-surface/95 px-4 py-3 sm:px-6">
+        <div className="relative z-10 shrink-0 border-t border-soft bg-surface px-4 py-3 sm:px-6">
           <AnimatePresence>
             {exportNotice && (
               <motion.p

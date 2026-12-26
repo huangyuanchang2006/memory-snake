@@ -185,5 +185,42 @@ describe('buildShareExportMetadata', () => {
         postcardTemplate: 'swatch',
       }).filename,
     ).toBe('snacksnake-stage3-postcard-swatch.png');
+
+    expect(
+      buildShareExportMetadata({
+        stageIndex: 1,
+        snakeName: '小青',
+        tab: 'free_card',
+        aspectRatio: '9:16',
+      }),
+    ).toEqual({
+      suffix: 'share-card-story',
+      filename: 'snacksnake-stage1-share-card-story.png',
+      title: 'SnackSnake · 小青 · 第 1 阶段轻分享卡（9:16 竖屏海报）',
+    });
+
+    expect(
+      buildShareExportMetadata({
+        stageIndex: 3,
+        snakeName: '梅子',
+        tab: 'postcards',
+        postcardTemplate: 'swatch',
+        aspectRatio: '9:16',
+      }),
+    ).toEqual({
+      suffix: 'postcard-swatch-story',
+      filename: 'snacksnake-stage3-postcard-swatch-story.png',
+      title: 'SnackSnake · 梅子 · 第 3 阶段极简色卡明信片（9:16 竖屏海报）',
+    });
+
+    // Non-story templates ignore aspectRatio=9:16 to keep deterministic filenames
+    expect(
+      buildShareExportMetadata({
+        stageIndex: 3,
+        tab: 'postcards',
+        postcardTemplate: 'attic',
+        aspectRatio: '9:16',
+      }).filename,
+    ).toBe('snacksnake-stage3-postcard-attic.png');
   });
 });

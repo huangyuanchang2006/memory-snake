@@ -338,9 +338,61 @@ describe('unified PaywallModal and ScenePaywallModal rendering', () => {
       expect(html).toContain('支付宝网页支付');
       expect(html).toContain('重新检测连接');
       expect(html).toContain('min-h-[44px]');
-      expect(html).toContain(POST_PAYMENT_GUIDE);
       expect(html).toContain('未连接');
+      // Offline state elevates retry button as primary CTA and omits conflicting post-payment guide
+      expect(html).not.toContain(POST_PAYMENT_GUIDE);
+      expect(html).not.toContain('支付服务暂未连接');
     }
+
+    // PaywallModal uses layered folio preview (zero legacy collages or nested bento cards) & sticky checkout footer
+    expect(scrollHtml).toContain('art/apple-hill.webp');
+    expect(scrollHtml).toContain('art/pet/A3.webp');
+    expect(scrollHtml).not.toContain('card4-keepsake-scroll-art.webp');
+    expect(scrollHtml).not.toContain('bg-attic-day.webp');
+    expect(scrollHtml).not.toContain('snake-calm_dew.webp');
+    expect(scrollHtml).toContain('单阶段买断 · 无续费');
+    expect(scrollHtml).toContain('<footer');
+
+    // ScenePaywallModal renders full-bleed 16:10 conservatory hero & borderless rows (zero bento boxes)
+    expect(sceneHtml).toContain('aspect-[16/10]');
+    expect(sceneHtml).toContain('3 盆室内植物');
+    expect(sceneHtml).toContain('常驻落雨声与风灯');
+    expect(sceneHtml).toContain('<footer');
+
+    // Ready (sandbox) state renders POST_PAYMENT_GUIDE and primary Alipay CTA
+    const readyScrollHtml = renderToStaticMarkup(
+      <PaywallModal
+        stage={stage}
+        entries={[]}
+        snakeName="小青"
+        onPreviewKeepsake={vi.fn()}
+        payMode="sandbox"
+        monthlyPassInterested={false}
+        onRegisterMonthlyInterest={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(readyScrollHtml).toContain(POST_PAYMENT_GUIDE);
+    expect(readyScrollHtml).toContain('支付宝支付 ¥9.90');
+
+    // Already-unlocked stage replaces checkout CTA and price with single unlocked export action
+    const unlockedStage = { ...stage, premiumScrollUnlocked: true, unlockedOrderNo: 'SS20261225099' };
+    const unlockedHtml = renderToStaticMarkup(
+      <PaywallModal
+        stage={unlockedStage}
+        entries={[]}
+        snakeName="小青"
+        onPreviewKeepsake={vi.fn()}
+        payMode="sandbox"
+        monthlyPassInterested={false}
+        onRegisterMonthlyInterest={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(unlockedHtml).toContain('查看并导出精装画卷');
+    expect(unlockedHtml).toContain('SS20261225099');
+    expect(unlockedHtml).not.toContain('支付宝支付 ¥9.90');
+    expect(unlockedHtml).not.toContain(POST_PAYMENT_GUIDE);
   });
 
   it('surfaces pendingOrder banner in personal mode and hides it in synthetic demo mode', () => {
