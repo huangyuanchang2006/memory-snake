@@ -1,6 +1,31 @@
 # SnackSnake｜当前状态与交接
 
-更新：2026-12-25。本文件只记录实现证据、限制与下一步；需求以 [PRD](PRD.md) 为准，不重复抄写产品规格。
+更新：2026-12-26。本文件只记录实现证据、限制与下一步；需求以 [PRD](PRD.md) 为准，不重复抄写产品规格。
+
+## 2026-12-26 · 支付宝收银、WebKit 导出与支付入口/动效本地加固
+
+本轮改动仅在本地工作区完成验证，未提交、未推送、未部署，未触碰 `4318` 固定演示版与生产环境配置。
+
+- **支付闭环加固与订单恢复（Workstream 1）**：新增 `app/web/src/lib/pendingOrder.ts`（`snacksnake-pending-order-v1`，24h TTL，坏 JSON 自动清理，合成体验模式读写清零隔离）与统一结账状态机 `usePaymentCheckout.ts`。`PaywallModal` / `ScenePaywallModal` 共享支付宝标识、环境披露、离线 `/api/health` 自动与手动重试（`>=44px`）、以及 iOS Safari bfcache `pageshow`/`visibilitychange` 返回重置与单次静默查单提示（`检测到待确认订单，点击核验`）。`PaymentResult.tsx` 支持 `WAIT_BUYER_PAY` 有限自动短轮询（`2s / 4s / 6s`，卸载或手动刷新即取消），无参数访问保留安全中性壳并提供一键「核验本机最近订单」与手动输入 `out_trade_no` 查单表单。后端 `alipayClient.ts` / `routes/payment.ts` / `app.ts` 保持 `alipay.trade.page.pay`（`FAST_INSTANT_TRADE_PAY`）与服务端验签/查单解锁，`resolveRequestReturnUrl` 仅允许受信任同源、`www`/apex 兄弟域与本机回环地址，健康/查单/退款查询接口返回 `Cache-Control: no-store`，`/payment/assets/*` 与 `/payment/art/*` 缺失资源返回 404 不被 SPA 回退吞掉。
+- **WebKit/iOS Safari 导出管线重写与画幅素材统一（Workstream 2）**：定位并修复三大根因——`html-to-image` 模块级失败缓存投毒（且 `cacheBust: true` 破坏缓存、HTTP 200 HTML 回退未拦截）、嵌套路由 `/payment/result` 下相对路径 `./art/...` 解析偏移、以及 WebKit SVG `foreignObject` 首帧空白与 `background-size: 100% 900%` 精灵裁剪异常。新增 `app/web/src/lib/exportImage.ts`：导出前显式抓取并 `img.decode()` 内联所有 `<img>` 与 CSS `background-image` 为已校验 `data:` URL（失败绝不入缓存），WebKit 侧栅格化为限宽 PNG 并裁剪单帧角色图、`cacheBust: false, skipFonts: true` 加 2–3 轮预热绘制与显存降档重试；导出失败按 `asset_load / webkit_render / canvas_memory / share_aborted / unknown` 分类提示并提供重试；导出卡内图像缺失时切至纯 SVG 植物占位并支持单图重试，避免 `[?]` 或原 `alt` 文本泄漏。`ShareCardExporter.tsx` 画卷与 3 套明信片统一采用现行 `apple-hill.webp`、`pet/A3.webp`、`pet/{plum,pear}.webp` 与 R05 `orchard/*.webp`（雨夜画框底栏移入羊皮纸内框保证对比度）；导出后固定呈现高清预览面板（支持 iOS `长按图片可保存到相册`、支持时调起 Web Share `系统分享保存`，否则同步触发直接下载）；顶栏与子切换栏改为单行定高分段条（`>=44px`，360/390 不折行）。
+- **5 处支付入口与克制动效系统（Workstream 3）**：新增 `app/web/src/lib/motion.ts`（`EASE_OUT_EXPO = [0.16, 1, 0.3, 1]`，进入 `0.26s`、退出严格更快 `0.16s`，无弹性过冲，仅合成层 `transform/opacity`，`prefers-reduced-motion` 在 React 与 `index.css` 中均移除位移并保留透明度与状态反馈）。升级 5 处支付入口至 `>=44px` 触点与清晰主次层级：顶栏 `精装画卷 ¥9.9 / 待核验 / 精装画卷 ✓` 及待核验恢复条（与合成体验严格隔离）、场景切换 `温室 🔒预览` 标签与 `layoutId` 滑块、温室预览底栏 `¥9.90 解锁温室` 与 `返回继续记录`、纪念册/蜕皮完成卡、山丘小铺温室限定货架。危机护栏优先级保持不变（`!store.onboardingDone && !latestReply?.isCrisis`，待核验横幅与所有弹窗在危机态让位）。
+- **全量构建、跨引擎回归与动效审校（Workstream 4）**：
+  - 静态检查与单测：`npm --prefix app run typecheck` 通过；`npm --prefix app run test` **480/480 通过**（前端 37 文件 446 项、后端 34 项）；`npm --prefix app run build` 通过（主包 `index-GDmLdLgl.js` 625.63 kB / gzip 200.38 kB、`ShareCardExporter-Cr-K9aev.js` 85.20 kB / gzip 28.52 kB、`index-DVBs_nAZ.css` 61.91 kB，仍有 500 kB 体积提示）。
+  - 隔离本地生产服 `127.0.0.1:4291`（测后已关闭）跨引擎实测：Chromium `payment.mjs`（5/5）、`delivery.mjs`（8/8 文件，含 6 张 69–575 KB PNG）、`greenhouse.mjs`（5/5）、`apple-journey.mjs`（360/390/1366 3/3）均 0 页面报错通过；新增 Playwright **WebKit 27.2**（模拟 iOS Safari UA 与触控）回归 [webkit-export.mjs](../app/web/tests/regression/webkit-export.mjs) 4/4 通过：6 套导出界面全部 `<img>` `complete && naturalWidth > 0`、0 破图/alt 泄漏、长按预览图有效，导出 6 张独立 PNG（`free-card` 259 KB、`scroll-deprivatized` 378 KB、`scroll-private` 464 KB、`postcard-attic` 487 KB、`postcard-journal` 81 KB、`postcard-swatch` 56 KB）经 macOS CoreImage `CIDetectorTypeQRCode` 全部解码为 `https://www.snack-snake.site/`；360×800 与 390×844 下 6 个页面/弹窗 0px 横向溢出、5 处支付入口均达 44px、导出器标签全部单行无换行；离线健康恢复、`pendingOrder` 落盘与 demo 隔离、`pageshow` 恢复、`/payment/result` 无参表单查单与 `WAIT_BUYER_PAY` 自动短轮询（2 次查询自动解锁）全部通过。HTTP 复核 `GET /api/health` 200（`no-store`）、`GET /payment/result` 200、`GET /payment/assets/missing.js` 404。
+  - `impeccable motion-capture`（正常 + `prefers-reduced-motion: reduce`）：验证 `PaywallModal` 进入（220/260ms vs 减弱 140ms 纯透明渐变）与退出（150/160ms vs 减弱 100ms，严格快于进入）以及导出器标签切换；首轮 WebKit 实测发现 `ShareCardExporter` 在滚动后切换画卷版本时 `layoutId` 滑块向下偏移约 14px，已将子切换栏移出滚动区并改为状态更新前同步滚顶（`<motion.div layoutScroll>`），重构建后在 WebKit 与二次 `motion-capture` 中复验消除。
+  - 非阻塞视觉备注：`PaywallModal.tsx`（L243/248/276）、`KeepsakeAlbum.tsx`（L419）与 `WorldStage.tsx`（L961）的小尺寸缩略图仍引用既有 `card4-keepsake-scroll-art.webp` / `snake-*.webp` / `bg-attic-day.webp`（均正常返回 200 OK），与 `ShareCardExporter.tsx` 新统一素材存在轻微画风差异，留作后续顺手统一，不阻塞本次功能验收。
+- **待真机与真人核验项**：
+  1. 支付宝真实/沙箱付款闭环（按 `web-pay.md`）：本地全栈或正式站非演示模式下发起 ¥9.90 下单，在支付宝收银台二选一完成「沙箱买家账号密码付款」或「Android 沙箱支付宝扫码付款」（或正式站 ¥9.90 实付），核对同步回跳 `/payment/result?out_trade_no=...`、服务端查单解锁、刷新持久保留，以及 iOS Safari 侧滑返回 bfcache 的待核验横幅恢复。
+  2. 真机 iPhone Safari 相册保存：在物理 iOS Safari 实测导出精装长卷（私藏/留白）、免费轻卡与 3 套明信片，确认「系统分享保存」（Web Share API）与长按预览图保存至系统相册清晰度及手机相机扫码结果。
+
+## 2026-12-25 · 19:05 JST 正式站发布（R05 午后苹果树 + 呼吸重构 + 危机护栏）
+
+- 用户验收本地预览并授权后，在 `main` 上按模块分 6 次提交（`60de229` R05 苹果树、`f286708` 陪伴动作与危机护栏、`129c7d0` 普通回应与文案、`274d922` 语音草稿、`8237476` 呼吸模块重构与录屏脚本、`9ee0d57` 文档同步；排除 `canvas/` 与实验目录），已推送至 `origin/main` 并触发 Vercel 自动部署。
+- **危机边界加固**：首次引导弹窗在命中危机支持时直接让位（`!store.onboardingDone && !latestReply?.isCrisis`），避免写盘失败或等锁时遮住求助卡；危机卡显示期间禁用苹果树与温室花盆采收点击及异步结算音效。
+- **本机全量校验与回归**：`npm run typecheck`、前端 30 文件 395 项、后端 31 项单测及生产构建通过（主包 `index-CDumqF6o.js` 581.85 kB / gzip 190.41 kB，呼吸块 `BreathworkModal-CErFyOf2.js` 22.22 kB / gzip 9.21 kB，仍有 500 kB 体积提示）。隔离生产服 `127.0.0.1:4288` 复跑通过：`browser.mjs`（4 组）、`box-site.mjs`、`orchard.mjs`（4 档）、`companionship.mjs`（5 组）、`greenhouse.mjs`（5 组）、`apple-storage.mjs`（Web Locks + IndexedDB 双路径）、`journal.mjs`（15 组）、`voice.mjs`（13 组）、`payment.mjs`（5 组）、`delivery.mjs`（8 文件），以及新增 P0/P1 危机浏览器实测（含模拟 `QuotaExceededError` 与危机态采收拦截）和 `?skin=pear` 呼吸 6 图视觉质检。
+- **正式站复核**：[正式站](https://www.snack-snake.site/) 已切换为 `index-CDumqF6o.js` 与 `index-DGX0GOcx.css`，[健康接口](https://www.snack-snake.site/api/health) 200（`siliconflow / production / kv`），`/payment/result` 返回 200。
+- **新版演示实录与分镜同步**：在 `4288` 用 `apple-journey.mjs --film` 重录 [63.36 秒实录](../assets/design/Finals-1225/demo-1225/apple.mp4)（覆盖 R05 午后苹果树 + 新版 33×33 像素盒子呼吸 + 蜕皮试阅，0 页面报错，6 张关键帧经独立看图质检通过）；已同步替换 [Storyboard.html](../assets/design/Finals-1225/Storyboard.html) 内 P3/P4 共 6 处旧版 base64 图与时长并重新导出 [Storyboard.pdf](../assets/design/Finals-1225/Storyboard.pdf)。未触碰 `4318` 固定演示版。
+- **剩余真人环节**：正式站真实支付宝 ¥9.90 脱敏链路验收、今晚 3–5 位目标用户无提示快测（回填 [FINALS-FEEDBACK-1225.csv](research/FINALS-FEEDBACK-1225.csv) 替换 P6）及钉钉计时彩排。
 
 ## 2026-12-25 · R05 午后苹果树与陪伴动作（本机）
 
