@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
 import type {
   CrisisResource,
   EmotionFruitType,
@@ -11,6 +11,7 @@ import { FRUIT_META } from '../game/palettes';
 import { SCENE_META } from '../lib/scenes';
 import { rainAudio } from '../lib/rainAudio';
 import { canAdjustLamp, previewHints } from '../lib/greenhousePreview';
+import { useRestrainedMotion } from '../lib/motion';
 import { useStoryMotion } from './useStoryMotion';
 import { AppleCanopy } from './AppleCanopy';
 import { StoryCompanion, homeDecor, homeSpot, room, roomArea } from './StoryCompanion';
@@ -112,6 +113,15 @@ function GreenhouseIcon() {
   );
 }
 
+function LockBadgeIcon() {
+  return (
+    <svg viewBox="0 0 12 12" className="h-2.5 w-2.5 shrink-0" fill="none" aria-hidden="true">
+      <rect x="2.2" y="5.5" width="7.6" height="5.2" rx="1.4" stroke="currentColor" strokeWidth="1.2" />
+      <path d="M4 5.5V4a2 2 0 1 1 4 0v1.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 const greenhouseSpots = {
   rug: { label: '地毯', hotspot: 'bottom-[15%] left-[29%] h-[15%] w-[43%]', anchor: { x: 50, y: 79, width: 39 } },
   chair: { label: '藤椅', hotspot: 'top-[52%] left-[15%] h-[19%] w-[22%]', anchor: { x: 29.5, y: 65.6, width: 23, sleep: true } },
@@ -160,6 +170,7 @@ export function WorldStage({
   onTapSnake,
   onOpenAlbum,
   onOpenExporter,
+  onOpenPaywall,
   onOpenArcade,
   onOpenBreathwork,
   onChangeReplyFruit,
@@ -207,6 +218,7 @@ export function WorldStage({
   }
 
   const { reducedMotion, still, panelTransition } = useStoryMotion(silentMode);
+  const motionPreset = useRestrainedMotion();
   const crisis = !!latestReply?.isCrisis;
   const blocked = crisis || isComposing || isRecording || isResponding;
   const [chain, setChain] = useState<PetSequence | null>(null);
@@ -447,7 +459,7 @@ export function WorldStage({
           minWidth: scene === 'yard' ? 'min(100%, 290px)' : undefined,
           width: dockExpanded
             ? 'min(100%, max(250px, calc(min(540px, 100dvh - 365px) * 0.75)))'
-            : 'min(100%, max(250px, calc(min(620px, 100dvh - 172px) * 0.75)))',
+            : 'min(100%, max(250px, calc(min(620px, 100dvh - 178px) * 0.75)))',
         }}
         className="storybook-frame relative mx-auto aspect-[3/4] overflow-hidden transition-[width] duration-200 ease-out motion-reduce:transition-none"
         aria-label={SCENE_META[scene].name}
@@ -629,7 +641,7 @@ export function WorldStage({
               type="button"
               onClick={onOpenBreathwork}
               aria-label="打开极简呼吸与正念练习"
-              className={`paper-tag-btn absolute left-2.5 z-20 inline-flex min-h-9 items-center gap-1 bg-elevated/95 px-2 text-xs font-medium text-ink hover:bg-surface focus-visible:ring-2 focus-visible:ring-focus ${isScenePreview ? 'bottom-[5rem]' : 'bottom-2.5'}`}
+              className={`paper-tag-btn tactile-press absolute left-2.5 z-20 inline-flex min-h-[44px] items-center gap-1 bg-elevated/95 px-3 text-xs font-medium text-ink hover:bg-surface focus-visible:ring-2 focus-visible:ring-focus ${isScenePreview ? 'bottom-[5rem]' : 'bottom-2.5'}`}
             >
               <svg viewBox="0 0 20 20" fill="none" className="h-4 w-4" aria-hidden="true">
                 <path
@@ -654,11 +666,12 @@ export function WorldStage({
             <motion.button
               key={`leaf-pouch-${leafPulse}`}
               type="button"
-              initial={pet.allowDecorativeMotion && leafPulse > 0 ? { scale: 1.08 } : false}
+              initial={pet.allowDecorativeMotion && leafPulse > 0 ? { scale: 1.06 } : false}
               animate={{ scale: 1 }}
+              whileTap={motionPreset.tap}
               transition={{ duration: 0.18 }}
               onClick={onOpenShop}
-              className="paper-tag-btn absolute right-2.5 bottom-3 z-20 inline-flex min-h-[34px] items-center gap-1.5 bg-elevated/92 px-2.5 py-1 text-[11.5px] font-medium text-ink shadow-2xs transition hover:border-focus hover:bg-elevated"
+              className="paper-tag-btn absolute right-2.5 bottom-2.5 z-20 inline-flex min-h-[44px] items-center gap-1.5 bg-elevated/94 px-3 py-1 text-xs font-medium text-ink shadow-2xs transition hover:border-focus hover:bg-elevated"
               aria-label={`打开山丘小铺，当前有 ${garden.dewLeaves} 枚鳞光`}
             >
               <DewLeafIcon className="h-3.5 w-3.5 shrink-0" />
@@ -673,11 +686,11 @@ export function WorldStage({
             {companionToast && !latestReply && (
               <motion.div
                 key={companionToast}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.22 }}
-                className="pointer-events-none absolute inset-x-4 top-14 z-30 flex justify-center"
+                variants={motionPreset.statusVariants}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                className="pointer-events-none absolute inset-x-4 top-16 z-30 flex justify-center"
               >
                 <div className="parchment-note max-w-[330px] bg-elevated/95 px-3 py-1.5 text-center text-[11.5px] leading-snug text-ink shadow-sm">
                   {companionToast}
@@ -699,50 +712,71 @@ export function WorldStage({
           />
 
           {/* Top-left Hand-Cut Timber Door / Window Scene Switcher */}
-          <div className="absolute top-2 left-2 z-20">
-            <div
-              className="wood-plaque inline-flex items-center p-0.5"
-              role="tablist"
-              aria-label="切换场景"
-            >
-              {([['attic', WoodDoorIcon], ['yard', LeafWindowIcon], ['greenhouse', GreenhouseIcon]] as const).map(([id, Icon]) => {
-                const locked = id === 'greenhouse' && !greenhouseUnlocked;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    role="tab"
-                    aria-selected={scene === id}
-                    aria-label={locked ? '温室（付费场景，可预览）' : undefined}
-                    onClick={() => onSceneChange(id)}
-                    className={`inline-flex items-center gap-0.5 rounded-full px-1.5 font-medium whitespace-nowrap transition ${dockExpanded ? 'min-h-7 text-[11px]' : 'min-h-[34px] text-xs'} ${
-                      scene === id
-                        ? 'bg-warm text-ink'
-                        : 'text-[#625243] hover:text-ink'
-                    }`}
-                  >
-                    <Icon />
-                    <span>{SCENE_META[id].shortLabel}</span>
-                    {locked && <span className="h-1 w-1 shrink-0 rounded-full bg-[#8F382E]" aria-hidden="true" />}
-                  </button>
-                );
-              })}
-            </div>
+          <div className="absolute top-1 left-1 z-20 min-[350px]:top-1.5 min-[350px]:left-1.5">
+            <LayoutGroup id="world-scene-tabs">
+              <div
+                className="wood-plaque inline-flex items-center gap-0.5 p-0.5 shadow-2xs"
+                role="tablist"
+                aria-label="切换场景"
+              >
+                {([['attic', WoodDoorIcon], ['yard', LeafWindowIcon], ['greenhouse', GreenhouseIcon]] as const).map(([id, Icon]) => {
+                  const locked = id === 'greenhouse' && !greenhouseUnlocked;
+                  const selected = scene === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      aria-label={locked ? '温室（¥9.90 扩展场景，可预览）' : undefined}
+                      onClick={() => onSceneChange(id)}
+                      className={`relative z-10 inline-flex min-h-[44px] items-center gap-0.5 rounded-full px-1.5 text-[11px] font-medium whitespace-nowrap transition-colors min-[360px]:gap-1 min-[360px]:px-2 min-[360px]:text-xs sm:px-2.5 ${
+                        selected
+                          ? 'text-ink'
+                          : 'text-[#625243] hover:text-ink'
+                      }`}
+                    >
+                      {selected && (
+                        <motion.span
+                          layoutId="world-scene-tab-indicator"
+                          transition={motionPreset.tabTransition}
+                          aria-hidden="true"
+                          className="absolute inset-0 -z-10 rounded-full bg-warm shadow-2xs"
+                        />
+                      )}
+                      <Icon />
+                      <span>{SCENE_META[id].shortLabel}</span>
+                      {locked && (
+                        <span
+                          aria-hidden="true"
+                          className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
+                            selected
+                              ? 'bg-[#8F382E] text-[#FFFDF9]'
+                              : 'border border-[#8F382E]/35 bg-[#FBF0ED] text-[#8F382E]'
+                          }`}
+                        >
+                          <LockBadgeIcon />
+                          <span className="hidden min-[380px]:inline">预览</span>
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </LayoutGroup>
           </div>
 
-          {/* Top-right Clothbound Keepsake Book Badge (padded left to clear inset crimson spine) */}
+          {/* Top-right Clothbound Keepsake Book Badge */}
           <button
             type="button"
             onClick={onOpenAlbum}
-            className={`cloth-badge absolute top-2 right-2 z-20 inline-flex items-center font-medium whitespace-nowrap text-ink transition hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-focus ${
-              dockExpanded ? 'min-h-[32px] gap-1 py-1 pr-2 pl-3 text-[11px]' : 'min-h-[38px] gap-1.5 py-1.5 pr-2.5 pl-3.5 text-xs'
-            }`}
+            className="cloth-badge tactile-press absolute top-1 right-1 z-20 inline-flex min-h-[44px] items-center gap-1 px-2 text-[11px] font-medium whitespace-nowrap text-ink shadow-2xs transition hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-focus min-[350px]:top-1.5 min-[350px]:right-1.5 min-[360px]:gap-1.5 min-[360px]:px-3 min-[360px]:text-xs"
             aria-label={`打开蜕皮纪念册（第${activeStageIndex}阶 ${Math.min(activeStageEntryCount, MOLT_THRESHOLD)}/${MOLT_THRESHOLD}）`}
           >
             <ClothBookIcon />
             <span className="font-storybook">纪念册</span>
             {!dockExpanded && (
-              <span className="hidden text-[10px] font-normal text-[#6C5846] min-[360px]:inline">
+              <span className="hidden text-[10.5px] font-normal text-[#6C5846] tabular-nums min-[350px]:inline">
                 {Math.min(activeStageEntryCount, MOLT_THRESHOLD)}/{MOLT_THRESHOLD}
               </span>
             )}
@@ -750,7 +784,7 @@ export function WorldStage({
 
           {/* Gentle inline naming chip in attic if user skipped naming */}
           {scene !== 'yard' && !isScenePreview && !snakeName && (
-            <div className="absolute top-14 left-2.5 z-20">
+            <div className="absolute top-16 left-2 z-20">
               {namingInline ? (
                 <div className="flex items-center gap-1 rounded-2xl border border-soft bg-elevated/96 px-2.5 py-1 shadow-xs">
                   <input
@@ -869,70 +903,129 @@ export function WorldStage({
       <AnimatePresence>
         {latestMoltNotice && !crisis && (!latestReply || showReply) && (
           <motion.div
-            initial={still ? false : { opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={still || crisis ? undefined : { opacity: 0, y: -6 }}
+            variants={motionPreset.confirmVariants}
+            initial={still ? false : 'initial'}
+            animate="animate"
+            exit={still || crisis ? undefined : 'exit'}
             className="parchment-note p-3.5"
             role="status"
           >
-            <div className="flex items-start gap-3">
-              <span
-                className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border bg-elevated p-1"
-                style={{ borderColor: FRUIT_META[latestMoltNotice.dominantFruit].moltColor }}
+            <div className="flex items-start justify-between gap-2.5">
+              <div className="flex min-w-0 items-start gap-2.5">
+                <span
+                  className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border bg-elevated p-1"
+                  style={{ borderColor: FRUIT_META[latestMoltNotice.dominantFruit].moltColor }}
+                >
+                  <FruitIcon fruitType={latestMoltNotice.dominantFruit} className="h-7 w-7" />
+                </span>
+                <div className="min-w-0">
+                  <p className="font-storybook text-[13px] font-semibold text-ink">
+                    第 {latestMoltNotice.index} 阶段蜕皮完成 · {FRUIT_META[latestMoltNotice.dominantFruit].moltLabel}
+                  </p>
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
+                    旧皮和这五条记录已存入纪念册。
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onDismissMoltNotice}
+                className="inline-flex min-h-[44px] shrink-0 items-center rounded-xl px-2 text-xs text-muted transition hover:text-ink"
               >
-                <FruitIcon fruitType={latestMoltNotice.dominantFruit} className="h-7 w-7" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold text-ink">
-                  第 {latestMoltNotice.index} 阶段蜕皮完成 · {FRUIT_META[latestMoltNotice.dominantFruit].moltLabel}
-                </p>
-                <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
-                  旧皮和这五条记录已存入纪念册。
-                </p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <button
+                收好旧皮
+              </button>
+            </div>
+
+            {latestMoltNotice.premiumScrollUnlocked ? (
+              <div className="mt-3 rounded-2xl border border-[#2F4D53]/30 bg-[#ECF4F2] p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-storybook text-xs font-semibold text-[#253E43]">精装水彩长卷已装订 ✓</p>
+                  <motion.button
                     type="button"
+                    whileTap={motionPreset.tap}
                     onClick={() => {
                       onDismissMoltNotice();
                       onOpenExporter(latestMoltNotice, 'premium_scroll');
                     }}
-                    className={`rounded-lg border px-3 py-1 text-[11px] font-semibold ${
-                      latestMoltNotice.premiumScrollUnlocked
-                        ? 'border-[#4F7E7B] bg-[#EEF5F3] text-[#2A4D50] hover:bg-[#E0EFEA]'
-                        : 'border-[#B68D65] bg-surface text-[#5A4635] hover:border-soft'
-                    }`}
+                    className="min-h-[44px] shrink-0 rounded-2xl bg-[#2F4D53] px-3.5 text-xs font-semibold text-[#FFFDF9] hover:bg-[#253E43]"
                   >
-                    {latestMoltNotice.premiumScrollUnlocked ? '导出精装画卷 ✓' : '预览精装画卷 · ¥9.9'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onDismissMoltNotice();
-                      onOpenExporter(latestMoltNotice, 'free_card');
-                    }}
-                    className="rounded-lg border border-soft bg-elevated px-3 py-1 text-[11px] text-ink hover:border-focus"
-                  >
-                    免费轻分享卡
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onDismissMoltNotice();
-                      onOpenAlbum();
-                    }}
-                    className="rounded-lg border border-soft bg-elevated px-3 py-1 text-[11px] text-ink hover:border-focus"
-                  >
-                    翻开纪念册
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onDismissMoltNotice}
-                    className="rounded-lg border border-soft px-3 py-1 text-[11px] text-muted"
-                  >
-                    收好旧皮
-                  </button>
+                    导出精装画卷 ✓
+                  </motion.button>
                 </div>
               </div>
+            ) : (
+              <div className="mt-3 rounded-2xl border border-[#B68D65]/45 bg-surface/95 p-3">
+                <div className="flex items-start gap-3">
+                  <div className="relative aspect-[3/4] w-[50px] shrink-0 overflow-hidden rounded-xl border border-soft bg-elevated shadow-2xs">
+                    <img
+                      src={`${import.meta.env.BASE_URL}art/card4-keepsake-scroll-art.webp`}
+                      alt=""
+                      className="h-full w-full object-cover"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="absolute right-1 bottom-1 h-2.5 w-2.5 rounded-full border border-elevated"
+                      style={{ backgroundColor: FRUIT_META[latestMoltNotice.dominantFruit].moltColor }}
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <p className="font-storybook text-xs font-semibold text-ink">精装水彩长卷 + 3 套明信片</p>
+                      <span className="font-storybook shrink-0 text-sm font-bold text-[#8F382E] tabular-nums">¥9.9</span>
+                    </div>
+                    <p className="mt-0.5 text-[11px] leading-snug text-muted">
+                      私藏版与留白分享版 2x PNG · 单阶段买断
+                    </p>
+                    <div className="mt-2.5 grid grid-cols-2 gap-2">
+                      <motion.button
+                        type="button"
+                        whileTap={motionPreset.tap}
+                        onClick={() => {
+                          onDismissMoltNotice();
+                          onOpenExporter(latestMoltNotice, 'premium_scroll');
+                        }}
+                        className="min-h-[44px] rounded-2xl border border-soft bg-elevated px-2.5 text-xs font-medium text-ink transition hover:border-focus hover:bg-paper"
+                      >
+                        预览画卷
+                      </motion.button>
+                      <motion.button
+                        type="button"
+                        whileTap={motionPreset.tap}
+                        onClick={() => {
+                          onDismissMoltNotice();
+                          onOpenPaywall(latestMoltNotice);
+                        }}
+                        className="min-h-[44px] rounded-2xl bg-[#8F382E] px-2.5 text-xs font-semibold text-[#FFFDF9] shadow-2xs transition hover:bg-[#7A2E25]"
+                      >
+                        ¥9.9 解锁
+                      </motion.button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="mt-2.5 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onDismissMoltNotice();
+                  onOpenExporter(latestMoltNotice, 'free_card');
+                }}
+                className="tactile-press min-h-[44px] rounded-2xl border border-soft bg-elevated px-3 text-xs font-medium text-ink hover:border-focus hover:bg-surface"
+              >
+                免费轻分享卡
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onDismissMoltNotice();
+                  onOpenAlbum();
+                }}
+                className="tactile-press min-h-[44px] rounded-2xl border border-soft bg-elevated px-3 text-xs font-medium text-ink hover:border-focus hover:bg-surface"
+              >
+                翻开纪念册
+              </button>
             </div>
           </motion.div>
         )}

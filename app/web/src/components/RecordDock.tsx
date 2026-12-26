@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import { useRestrainedMotion } from '../lib/motion';
 import { useStoryMotion } from './useStoryMotion';
 import { requestAudioTranscription } from '../lib/api';
 import { SpeechTranscript, appendDictation } from '../lib/speechTranscript';
@@ -85,12 +86,44 @@ export function RecordDock({ isScenePreview, onReturn, onUnlock, journalId, ...p
 }) {
   const [textDraft, setTextDraft] = useState('');
   const [dictated, setDictated] = useState(false);
+  const motionPreset = useRestrainedMotion();
   if (isScenePreview) return (
-    <aside className="parchment-note flex flex-wrap items-center justify-between gap-2 p-3 text-xs">
-      <p>温室预览</p>
-      <button className="paper-tag-btn min-h-9 px-3" onClick={onReturn}>返回继续记录</button>
-      <button className="paper-tag-btn min-h-9 px-3" onClick={onUnlock}>¥9.90 · 解锁温室</button>
-    </aside>
+    <motion.aside
+      key="greenhouse-preview-dock"
+      variants={motionPreset.sheetVariants}
+      initial="initial"
+      animate="animate"
+      exit="exit"
+      aria-label="雨夜温室预览操作栏"
+      className="parchment-note p-3 text-xs sm:p-3.5"
+    >
+      <div className="flex items-center gap-2">
+        <span className="shrink-0 rounded-full border border-[#2F4D53]/25 bg-[#ECF4F2] px-2 py-0.5 text-[10.5px] font-semibold text-[#253E43]">
+          雨夜温室预览
+        </span>
+        <p className="min-w-0 flex-1 truncate text-[11.5px] leading-snug text-muted">
+          含 3 盆室内植物、双档风灯雨声与限定货架
+        </p>
+      </div>
+      <div className="mt-2.5 flex items-center gap-2">
+        <motion.button
+          type="button"
+          whileTap={motionPreset.tap}
+          onClick={onReturn}
+          className="min-h-[44px] shrink-0 whitespace-nowrap rounded-2xl border border-soft bg-elevated px-3.5 text-xs font-medium text-ink transition hover:border-focus hover:bg-surface"
+        >
+          返回继续记录
+        </motion.button>
+        <motion.button
+          type="button"
+          whileTap={motionPreset.tap}
+          onClick={onUnlock}
+          className="min-h-[44px] min-w-0 flex-1 whitespace-nowrap rounded-2xl bg-[#8F382E] px-3.5 text-xs font-semibold text-[#FFFDF9] shadow-2xs transition hover:bg-[#7A2E25]"
+        >
+          ¥9.90 解锁温室
+        </motion.button>
+      </div>
+    </motion.aside>
   );
   return <ActiveRecordDock key={journalId} {...props} textDraft={textDraft} setTextDraft={setTextDraft} dictated={dictated} setDictated={setDictated} />;
 }
@@ -779,7 +812,7 @@ function ActiveRecordDock({
           type="button"
           onClick={onToggleSilentMode}
           aria-pressed={silentMode}
-          className={`paper-tag-btn flex min-w-[60px] shrink-0 flex-col items-center px-2 py-1.5 text-[11px] transition sm:min-w-[66px] sm:px-2.5 ${
+          className={`paper-tag-btn tactile-press flex min-h-[44px] min-w-[60px] shrink-0 flex-col items-center justify-center px-2 py-1 text-[11px] sm:min-w-[66px] sm:px-2.5 ${
             silentMode
               ? 'border-soft bg-warm text-ink'
               : 'bg-elevated/90 text-muted hover:border-focus hover:text-ink'
@@ -810,7 +843,7 @@ function ActiveRecordDock({
                 ? '#FBECE9'
                 : 'var(--accent-warm)',
           }}
-          className="pebble-voice-btn flex min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap px-2.5 py-2.5 text-[13px] font-medium text-ink transition hover:brightness-105 disabled:opacity-55 sm:gap-2 sm:px-4 sm:text-sm"
+          className="pebble-voice-btn flex min-h-[44px] min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap px-2.5 py-2.5 text-[13px] font-medium text-ink transition hover:brightness-105 disabled:opacity-55 sm:gap-2 sm:px-4 sm:text-sm"
         >
           <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0" fill="none" aria-hidden="true">
             {voiceState === 'recording_cloud' || voiceState === 'listening_browser' ? (
@@ -852,7 +885,7 @@ function ActiveRecordDock({
             onComposerOpenChange(isVoiceActive || !composerOpen);
           }}
           aria-expanded={showTextSheet}
-          className={`paper-tag-btn flex min-w-[54px] shrink-0 flex-col items-center px-2 py-1.5 text-[11px] transition sm:min-w-[60px] sm:px-2.5 ${
+          className={`paper-tag-btn tactile-press flex min-h-[44px] min-w-[54px] shrink-0 flex-col items-center justify-center px-2 py-1 text-[11px] sm:min-w-[60px] sm:px-2.5 ${
             showTextSheet
               ? 'border-soft bg-warm text-ink'
               : 'bg-elevated/90 text-ink hover:border-focus'

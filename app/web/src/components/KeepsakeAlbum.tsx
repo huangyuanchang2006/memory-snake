@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
 import type { EmotionFruitType, JournalEntry, MoltStage } from '../types/domain';
 import { FRUIT_META } from '../game/palettes';
 import { isEmotionFruit } from '../lib/companionValidation';
 import { FRUIT_ORDER, MOLT_THRESHOLD } from '../lib/molt';
+import { useRestrainedMotion } from '../lib/motion';
 import {
   downloadTextFile,
   exportEntriesToJson,
@@ -46,6 +47,7 @@ export function KeepsakeAlbum({
   const [showRawIds, setShowRawIds] = useState<Record<string, boolean>>({});
   const [fruitPickerId, setFruitPickerId] = useState<string | null>(null);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
+  const motionPreset = useRestrainedMotion();
 
   const sortedStages = [...stages].sort((a, b) => b.index - a.index);
   const sortedEntries = [...entries].sort(
@@ -221,69 +223,87 @@ export function KeepsakeAlbum({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-ink/25 p-3 sm:p-5 backdrop-blur-[2px]"
+    <motion.div
+      variants={motionPreset.backdropVariants}
+      initial="initial"
+      animate="animate"
+      exit="exit"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-ink/25 p-3 backdrop-blur-[2px] sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-label="蜕皮纪念册与日期时间线"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <motion.div
-        initial={{ opacity: 0, y: 14, scale: 0.98 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: 10, scale: 0.98 }}
-        transition={{ duration: 0.2 }}
-        className="keepsake-book paper-grain flex max-h-[88vh] w-full max-w-[600px] flex-col overflow-hidden"
+        variants={motionPreset.panelVariants}
+        className="keepsake-book paper-grain flex max-h-[90dvh] w-full max-w-[600px] flex-col overflow-hidden"
       >
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-soft bg-surface/90 py-3.5 pr-5 pl-7">
-          <div>
-            <h2 className="font-storybook text-base font-semibold tracking-wide text-ink">
-              {snakeName ? `${snakeName} 的蜕皮纪念册` : '蜕皮纪念册'}
-            </h2>
-            <p className="text-[11px] text-muted">
-              共 {entries.length} 条记录 · 原文可免费查看、导出和删除
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <div className="inline-flex rounded-full border border-soft bg-elevated p-0.5 text-xs">
-              <button
-                type="button"
-                onClick={() => setTab('stages')}
-                className={`rounded-full px-3 py-1 transition ${
-                  tab === 'stages' ? 'bg-warm text-ink' : 'text-muted'
-                }`}
-              >
-                蜕皮标本
-              </button>
-              <button
-                type="button"
-                onClick={() => setTab('timeline')}
-                className={`rounded-full px-3 py-1 transition ${
-                  tab === 'timeline' ? 'bg-warm text-ink' : 'text-muted'
-                }`}
-              >
-                日期时间线
-              </button>
+        <div className="border-b border-soft bg-surface/90 px-4 py-3 sm:px-6">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h2 className="font-storybook text-base font-semibold tracking-wide text-ink">
+                {snakeName ? `${snakeName} 的蜕皮纪念册` : '蜕皮纪念册'}
+              </h2>
+              <p className="text-[11px] text-muted">
+                共 {entries.length} 条记录 · 原文可免费查看、导出和删除
+              </p>
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="paper-tag-btn bg-elevated px-2.5 py-1 text-xs text-ink hover:border-focus"
+              className="paper-tag-btn tactile-press inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center bg-elevated px-3 text-xs font-medium text-ink hover:border-focus"
             >
               关闭
             </button>
           </div>
+
+          <div className="mt-2.5">
+            <LayoutGroup id="keepsake-album-tabs">
+              <div className="inline-flex rounded-full border border-soft bg-elevated p-0.5 text-xs" role="tablist" aria-label="纪念册视图">
+                {([
+                  ['stages', '蜕皮标本'],
+                  ['timeline', '日期时间线'],
+                ] as const).map(([id, label]) => {
+                  const selected = tab === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      onClick={() => setTab(id)}
+                      className={`relative z-10 inline-flex min-h-[44px] items-center whitespace-nowrap rounded-full px-3.5 text-xs font-medium transition-colors ${
+                        selected ? 'text-ink' : 'text-muted hover:text-ink'
+                      }`}
+                    >
+                      {selected && (
+                        <motion.span
+                          layoutId="keepsake-album-tab-indicator"
+                          transition={motionPreset.tabTransition}
+                          aria-hidden="true"
+                          className="absolute inset-0 -z-10 rounded-full bg-warm shadow-2xs"
+                        />
+                      )}
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </LayoutGroup>
+          </div>
         </div>
 
         {/* Scrollable Specimen Pages */}
-        <div className="flex-1 overflow-y-auto py-4 pr-5 pl-7">
+        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6">
           {entries.length === 0 && !stages.some(s => s.premiumScrollUnlocked) ? (
             <div className="py-12 text-center">
               <img
                 src={`${import.meta.env.BASE_URL}art/card3-molt-teal-swatch.webp`}
                 alt="空白蜕皮纪念册插图"
-                className="mx-auto mb-3 h-28 w-28 rounded-2xl border border-soft object-cover opacity-85"
+                className="mx-auto mb-3 aspect-[3/4] w-24 rounded-2xl border border-soft object-cover opacity-85"
               />
               <p className="font-storybook text-sm font-medium text-ink">纪念册还空着</p>
               <p className="mt-1 text-xs text-muted">
@@ -308,7 +328,7 @@ export function KeepsakeAlbum({
                       <div className="flex items-center gap-3">
                         {/* Mounted Watercolor Pigment Specimen Swatch */}
                         <div
-                          className="relative flex rounded-2xl h-12 w-12 shrink-0 items-center justify-center overflow-hidden border border-soft bg-elevated p-1 shadow-xs"
+                          className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-soft bg-elevated p-1 shadow-xs"
                         >
                           <div
                             className="h-full w-full rounded-[6px]"
@@ -353,57 +373,95 @@ export function KeepsakeAlbum({
                     </div>
 
                     {/* Stage Share Card & Premium Keepsake Scroll Actions */}
-                    <div className="mt-2.5 space-y-2">
-                      <button
-                        type="button"
-                        onClick={() => onOpenExporter(stage, 'free_card')}
-                        className="rounded-lg border border-soft bg-elevated px-3 py-1.5 text-[11px] font-medium text-ink transition hover:border-focus"
-                      >
-                        免费轻分享卡
-                      </button>
+                    <div className="mt-3 space-y-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onOpenExporter(stage, 'free_card')}
+                          className="tactile-press inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl border border-soft bg-elevated px-3.5 text-xs font-medium text-ink hover:border-focus hover:bg-surface"
+                        >
+                          <span>免费轻分享卡</span>
+                          <span className="rounded-full bg-surface px-1.5 py-0.5 text-[10px] text-muted">永久免费</span>
+                        </button>
+                      </div>
                       {stage.premiumScrollUnlocked ? (
-                        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#4F7E7B]/55 bg-[#EEF5F3] px-2.5 py-2 text-[11px] text-[#2A4D50]">
-                          <p className="mr-auto font-storybook font-semibold">精装套装已装订 ✓</p>
-                          <button
-                            type="button"
-                            onClick={() => onOpenExporter(stage, 'premium_scroll')}
-                            className="rounded-lg border border-[#4F7E7B]/70 bg-elevated px-2.5 py-1.5 font-medium hover:bg-[#E0EFEA]"
-                          >
-                            导出长卷
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onOpenExporter(stage, 'postcards')}
-                            className="rounded-lg border border-[#4F7E7B]/70 bg-elevated px-2.5 py-1.5 font-medium hover:bg-[#E0EFEA]"
-                          >
-                            导出明信片
-                          </button>
+                        <div className="rounded-2xl border border-[#2F4D53]/30 bg-[#ECF4F2] p-3.5 text-[#253E43]">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="font-storybook text-[13px] font-semibold">精装套装已装订 ✓</p>
+                            <span className="rounded-full bg-elevated/90 px-2 py-0.5 text-[10px] font-medium text-[#2F4D53]">
+                              本阶段已解锁
+                            </span>
+                          </div>
+                          <div className="mt-2.5 grid grid-cols-2 gap-2">
+                            <motion.button
+                              type="button"
+                              whileTap={motionPreset.tap}
+                              onClick={() => onOpenExporter(stage, 'premium_scroll')}
+                              className="min-h-[44px] rounded-2xl bg-[#2F4D53] px-3 text-xs font-semibold text-[#FFFDF9] hover:bg-[#253E43]"
+                            >
+                              导出长卷
+                            </motion.button>
+                            <motion.button
+                              type="button"
+                              whileTap={motionPreset.tap}
+                              onClick={() => onOpenExporter(stage, 'postcards')}
+                              className="min-h-[44px] rounded-2xl border border-[#2F4D53]/35 bg-elevated px-3 text-xs font-medium text-[#253E43] hover:bg-[#DFECE9]"
+                            >
+                              导出明信片
+                            </motion.button>
+                          </div>
                         </div>
                       ) : (
-                        <div className="flex items-center gap-2.5 rounded-2xl border border-[#B68D65]/60 bg-surface p-2">
-                          <img
-                            src={`${import.meta.env.BASE_URL}art/card4-keepsake-scroll-art.webp`}
-                            alt=""
-                            className="h-11 w-12 shrink-0 rounded-md border border-soft object-cover"
-                          />
-                          <div className="min-w-0">
-                            <p className="font-storybook text-xs font-semibold text-ink">精装水彩长卷 + 3 套明信片</p>
-                            <div className="mt-1 flex flex-wrap gap-1.5 text-[11px] font-medium">
-                              <button
-                                type="button"
-                                onClick={() => onOpenExporter(stage, 'premium_scroll')}
-                                className="rounded-lg border border-[#B68D65] bg-elevated px-2.5 py-1.5 text-ink hover:border-soft"
-                              >
-                                先预览版式
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => onOpenPaywall(stage)}
-                                className="rounded-lg border border-[#B68D65] bg-surface px-2.5 py-1.5 text-[#8F382E] hover:border-soft"
-                              >
-                                ¥9.9 解锁
-                              </button>
+                        <div className="rounded-2xl border border-[#B68D65]/45 bg-surface/95 p-3.5 shadow-2xs">
+                          <div className="flex items-start gap-3">
+                            <div className="relative aspect-[3/4] w-[60px] shrink-0 overflow-hidden rounded-xl border border-soft bg-elevated shadow-2xs sm:w-[66px]">
+                              <img
+                                src={`${import.meta.env.BASE_URL}art/card4-keepsake-scroll-art.webp`}
+                                alt=""
+                                className="h-full w-full object-cover"
+                              />
+                              {dominantMeta && (
+                                <span
+                                  aria-hidden="true"
+                                  className="absolute right-1 bottom-1 h-2.5 w-2.5 rounded-full border border-elevated"
+                                  style={{ backgroundColor: dominantMeta.moltColor }}
+                                />
+                              )}
                             </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-baseline justify-between gap-2">
+                                <span className="rounded-full border border-soft bg-elevated px-2 py-0.5 text-[10px] font-medium text-[#5A4635]">
+                                  单阶段买断
+                                </span>
+                                <span className="font-storybook text-[15px] font-bold text-[#8F382E] tabular-nums">
+                                  ¥9.90
+                                </span>
+                              </div>
+                              <p className="font-storybook mt-1 text-[13.5px] font-semibold text-ink">
+                                精装水彩长卷 + 3 套明信片
+                              </p>
+                              <p className="mt-0.5 text-[11px] leading-snug text-muted">
+                                含私藏版 / 留白分享版 2x PNG 与 3 套明信片
+                              </p>
+                            </div>
+                          </div>
+                          <div className="mt-3 grid grid-cols-2 gap-2">
+                            <motion.button
+                              type="button"
+                              whileTap={motionPreset.tap}
+                              onClick={() => onOpenExporter(stage, 'premium_scroll')}
+                              className="min-h-[44px] rounded-2xl border border-soft bg-elevated px-3 text-xs font-medium text-ink transition hover:border-focus hover:bg-paper"
+                            >
+                              先预览版式
+                            </motion.button>
+                            <motion.button
+                              type="button"
+                              whileTap={motionPreset.tap}
+                              onClick={() => onOpenPaywall(stage)}
+                              className="min-h-[44px] rounded-2xl bg-[#8F382E] px-3 text-xs font-semibold text-[#FFFDF9] shadow-2xs transition hover:bg-[#7A2E25]"
+                            >
+                              ¥9.9 解锁
+                            </motion.button>
                           </div>
                         </div>
                       )}
@@ -422,19 +480,29 @@ export function KeepsakeAlbum({
         </div>
 
         {/* Footer: Permanent Free Data Sovereignty Bar */}
-        <div className="border-t border-soft bg-surface/95 py-3 pr-5 pl-7">
-          {exportNotice && (
-            <p className="mb-2 text-[11px] font-medium text-[#2A4D50]" role="status">
-              {exportNotice}
-            </p>
-          )}
+        <div className="border-t border-soft bg-surface/95 px-4 py-3 sm:px-6">
+          <AnimatePresence>
+            {exportNotice && (
+              <motion.p
+                key={exportNotice}
+                variants={motionPreset.statusVariants}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                className="mb-2 text-[11px] font-medium text-[#2A4D50]"
+                role="status"
+              >
+                {exportNotice}
+              </motion.p>
+            )}
+          </AnimatePresence>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 disabled={entries.length === 0}
                 onClick={handleExportMarkdown}
-                className="rounded-2xl border border-soft bg-elevated px-3 py-1.5 text-xs font-medium text-ink hover:bg-warm hover:text-ink disabled:opacity-45"
+                className="tactile-press min-h-[44px] rounded-2xl border border-soft bg-elevated px-3 text-xs font-medium text-ink hover:bg-warm hover:text-ink disabled:opacity-45"
               >
                 免费导出 Markdown
               </button>
@@ -442,7 +510,7 @@ export function KeepsakeAlbum({
                 type="button"
                 disabled={entries.length === 0}
                 onClick={handleExportJson}
-                className="rounded-2xl border border-soft bg-elevated px-3 py-1.5 text-xs font-medium text-ink hover:bg-warm hover:text-ink disabled:opacity-45"
+                className="tactile-press min-h-[44px] rounded-2xl border border-soft bg-elevated px-3 text-xs font-medium text-ink hover:bg-warm hover:text-ink disabled:opacity-45"
               >
                 免费导出 JSON
               </button>
@@ -450,7 +518,7 @@ export function KeepsakeAlbum({
 
             {entries.length > 0 &&
               (confirmClear ? (
-                <div className="flex items-center gap-1.5 text-xs">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="text-[#8F382E]">清空后无法恢复日记与阶段内容。请先导出画卷，已购权益不会转入新阶段。</span>
                   <button
                     type="button"
@@ -458,14 +526,14 @@ export function KeepsakeAlbum({
                       onClearAll();
                       setConfirmClear(false);
                     }}
-                    className="rounded-lg bg-[#8F382E] px-2.5 py-1 text-[#FAF5EB]"
+                    className="min-h-[44px] rounded-xl bg-[#8F382E] px-3 text-xs font-semibold text-[#FAF5EB]"
                   >
                     确认清空
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmClear(false)}
-                    className="text-muted"
+                    className="min-h-[44px] px-2 text-xs text-muted hover:text-ink"
                   >
                     取消
                   </button>
@@ -474,17 +542,17 @@ export function KeepsakeAlbum({
                 <button
                   type="button"
                   onClick={() => setConfirmClear(true)}
-                  className="text-xs text-[#8F382E] hover:underline"
+                  className="min-h-[44px] px-1 text-xs text-[#8F382E] hover:underline"
                 >
                   清空本机记录
                 </button>
               ))}
           </div>
-          <p className="mt-2 text-[10px] text-muted">
+          <p className="mt-1.5 text-[10px] text-muted">
             日记保存在此浏览器。换设备或清理浏览器数据前，请先导出备份。
           </p>
         </div>
       </motion.div>
-    </div>
+    </motion.div>
   );
 }

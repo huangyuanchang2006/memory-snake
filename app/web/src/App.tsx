@@ -1,13 +1,22 @@
 import { companionLook } from './lib/companionLook';
 import { eventId } from './lib/eventId';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence } from 'motion/react';
-import type { DlcSceneId, EmotionFruitType, HealthResponse, MoltStage, SceneId } from './types/domain';
+import { AnimatePresence, motion } from 'motion/react';
+import type { DlcSceneId, EmotionFruitType, HealthResponse, MoltStage, OrderRecord, SceneId } from './types/domain';
 import type { MoodWeights } from './game/engine';
 import { MOLT_SNAKE_PALETTES } from './game/palettes';
 import { NokiaSnakeCabinet } from './game/NokiaSnakeCabinet';
 import { buildLocalCompanionResponse, fetchHealth, requestCompanionResponse } from './lib/api';
 import { downloadTextFile } from './lib/export';
+import { useRestrainedMotion } from './lib/motion';
+import {
+  PENDING_ORDER_EVENT,
+  PENDING_ORDER_STORAGE_KEY,
+  buildPaymentResultUrl,
+  formatPendingOrderLabel,
+  readPendingOrder,
+  type PendingOrder,
+} from './lib/pendingOrder';
 import { isDlcScene, isSceneUnlocked } from './lib/scenes';
 import { selectPreferredCommercialStage } from './lib/share';
 import { useSnakeStore } from './store/useSnakeStore';
@@ -36,8 +45,12 @@ export default function App() {
 
 function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) => void }) {
   const store = useSnakeStore(demo);
+  const motionPreset = useRestrainedMotion();
 
   const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [pendingOrder, setPendingOrder] = useState<PendingOrder | null>(() =>
+    readPendingOrder({ demo }),
+  );
   const [arcadeOpen, setArcadeOpen] = useState(false);
   const [breathworkOpen, setBreathworkOpen] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
@@ -71,10 +84,25 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
   const [isPaymentResultRoute, setIsPaymentResultRoute] = useState(() =>
     typeof window !== 'undefined' && window.location.pathname.endsWith('/payment/result'),
   );
-  const [paymentResultTradeNo] = useState<string | null>(() => {
+  const [paymentResultTradeNo, setPaymentResultTradeNo] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
     return new URLSearchParams(window.location.search).get('out_trade_no');
   });
+
+  const refreshHealth = useCallback(async (): Promise<HealthResponse['payMode'] | 'offline'> => {
+    try {
+      const data = await fetchHealth();
+      setHealth(data);
+      return data.payMode;
+    } catch {
+      setHealth(null);
+      return 'offline';
+    }
+  }, []);
+
+  const syncPendingOrder = useCallback(() => {
+    setPendingOrder(readPendingOrder({ demo }));
+  }, [demo]);
 
   useEffect(() => {
     let active = true;
@@ -89,6 +117,43 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    syncPendingOrder();
+    if (demo || typeof window === 'undefined') return;
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === PENDING_ORDER_STORAGE_KEY) {
+        syncPendingOrder();
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') syncPendingOrder();
+    };
+    window.addEventListener(PENDING_ORDER_EVENT, syncPendingOrder);
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('pageshow', syncPendingOrder);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener(PENDING_ORDER_EVENT, syncPendingOrder);
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('pageshow', syncPendingOrder);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [demo, syncPendingOrder]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => {
+      const onResult = window.location.pathname.endsWith('/payment/result');
+      setIsPaymentResultRoute(onResult);
+      setPaymentResultTradeNo(
+        onResult ? new URLSearchParams(window.location.search).get('out_trade_no') : null,
+      );
+      syncPendingOrder();
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [syncPendingOrder]);
 
   useEffect(() => {
     return () => {
@@ -230,6 +295,64 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
     : null;
 
   const greenhouseUnlocked = isSceneUnlocked('greenhouse', store.unlockedScenes);
+
+  const { setScene, unlockScene, unlockStageScroll } = store;
+
+  useEffect(() => {
+    if (previewScene === 'greenhouse' && greenhouseUnlocked) {
+      setPreviewScene(null);
+      setScene('greenhouse');
+    }
+  }, [previewScene, greenhouseUnlocked, setScene]);
+
+  const pendingAlreadyUnlocked = Boolean(
+    pendingOrder && (
+      (pendingOrder.sku === 'scene_dlc_greenhouse' && greenhouseUnlocked) ||
+      (pendingOrder.sku === 'stage_keepsake_scroll' &&
+        store.stages.some((s) => s.id === pendingOrder.stageId && s.premiumScrollUnlocked))
+    ),
+  );
+  const activePendingOrder = !demo && pendingOrder && !pendingAlreadyUnlocked ? pendingOrder : null;
+  const hasPendingScrollOrder = Boolean(
+    activePendingOrder?.sku === 'stage_keepsake_scroll' &&
+      !preferredCommercialStage.premiumScrollUnlocked,
+  );
+
+  const handleVerifyPendingOrder = useCallback(
+    (outTradeNo: string) => {
+      const trimmed = outTradeNo.trim();
+      if (demo || !trimmed || typeof window === 'undefined') return;
+      setPaywallStageId(null);
+      setScenePaywallOpen(false);
+      setAlbumOpen(false);
+      setShopOpen(false);
+      setExporterState(null);
+      setDemoMenuOpen(false);
+      window.history.pushState({}, '', buildPaymentResultUrl(trimmed));
+      setPaymentResultTradeNo(trimmed);
+      setIsPaymentResultRoute(true);
+    },
+    [demo],
+  );
+
+  const handleUnlockedOrder = useCallback(
+    async (order: OrderRecord): Promise<boolean> => {
+      if (demo) return false;
+      if (order.sku === 'scene_dlc_greenhouse' && order.sceneId === 'greenhouse') {
+        const saved = await unlockScene('greenhouse', order.outTradeNo);
+        syncPendingOrder();
+        return saved;
+      }
+      if (order.sku === 'stage_keepsake_scroll' && order.stageId) {
+        const saved = await unlockStageScroll(order.stageId, order.outTradeNo);
+        syncPendingOrder();
+        return saved;
+      }
+      return false;
+    },
+    [demo, syncPendingOrder, unlockScene, unlockStageScroll],
+  );
+
   const handleSceneChange = (scene: SceneId) => {
     if (isDlcScene(scene) && !greenhouseUnlocked) {
       setComposerOpen(false);
@@ -291,7 +414,9 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
     const returnHome = () => {
       const homePath = window.location.pathname.replace(/\/payment\/result$/, '/');
       window.history.pushState({}, '', homePath);
+      setPaymentResultTradeNo(null);
       setIsPaymentResultRoute(false);
+      syncPendingOrder();
     };
 
     return (
@@ -300,6 +425,8 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
         stages={store.stages}
         unlockedScenes={store.unlockedScenes}
         storageError={store.storageError}
+        isDemoMode={demo}
+        onPendingOrderChange={syncPendingOrder}
         onUnlocked={store.unlockStageScroll}
         onUnlockedScene={store.unlockScene}
         onEnterUnlockedScene={(scene) => {
@@ -323,100 +450,158 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
   return (
     <div className="paper-grain h-[100dvh] overflow-hidden px-3 py-2 text-ink sm:py-3">
       {/* Unified 440px storybook column: snug stage-to-dock spacing on tall phones, bounded scrollable main on short screens */}
-      <div className="mx-auto flex h-full w-full max-w-[440px] flex-col justify-center gap-2.5">
-        {/* Compact Single-Line Storybook Header with Collapsible Demo Menu */}
+      <div className="mx-auto flex h-full w-full max-w-[440px] flex-col justify-center gap-2">
+        {/* Compact Single-Line Storybook Header with High-Clarity Keepsake Entry & Collapsible Demo Menu */}
         <header className="relative flex shrink-0 items-center justify-between gap-1.5 px-0.5 sm:gap-2 sm:px-1">
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-baseline gap-1 sm:gap-1.5">
               <h1 className="font-storybook shrink-0 whitespace-nowrap text-[14.5px] font-semibold tracking-wide text-ink sm:text-[15px]">
                 SnackSnake
               </h1>
-              <span className="font-storybook shrink-0 whitespace-nowrap text-[11px] font-medium text-muted">
+              <span className="font-storybook max-[340px]:hidden shrink-0 whitespace-nowrap text-[11px] font-medium text-muted">
                 情绪贪吃蛇
               </span>
               {store.snakeName && (
                 <span className="min-w-0 truncate text-[10.5px] text-[#8C7A68]">· {store.snakeName}</span>
               )}
             </div>
-            <p className="text-[9px] leading-snug min-[390px]:text-[9.5px] text-[#7D6C5D]">
+            <p className="truncate text-[9.5px] leading-snug text-[#7D6C5D]">
               喂它一颗今日情绪，<span className="whitespace-nowrap">蜕下一段温柔时光</span>
             </p>
           </div>
 
-          <div className="relative flex shrink-0 items-center gap-1 sm:gap-1.5">
-            <button
+          <div className="relative flex shrink-0 items-center gap-1.5">
+            <motion.button
               type="button"
+              whileTap={motionPreset.tap}
               onClick={() => {
-                if (preferredCommercialStage.premiumScrollUnlocked) {
+                if (hasPendingScrollOrder && activePendingOrder) {
+                  handleVerifyPendingOrder(activePendingOrder.outTradeNo);
+                } else if (preferredCommercialStage.premiumScrollUnlocked) {
                   openExporter(preferredCommercialStage, 'premium_scroll');
                 } else {
                   openPaywall(preferredCommercialStage);
                 }
               }}
-              className={`paper-tag-btn inline-flex min-h-[30px] items-center whitespace-nowrap px-1.5 py-0.5 text-[10.5px] font-semibold transition sm:px-2 sm:text-[11px] ${
+              className={`inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-2xl border px-2.5 text-xs font-semibold shadow-2xs transition sm:px-3 ${
                 preferredCommercialStage.premiumScrollUnlocked
-                  ? 'bg-[#EEF5F3] text-[#2A4D50] hover:bg-[#E0EFEA]'
-                  : 'bg-surface text-[#5A4635] hover:bg-surface'
+                  ? 'border-[#2F4D53]/30 bg-[#ECF4F2] text-[#253E43] hover:bg-[#DFECE9]'
+                  : 'border-[#8F382E]/35 bg-[#FBF0ED] text-[#7A2E25] hover:bg-[#F5E2DC]'
               }`}
             >
-              {preferredCommercialStage.premiumScrollUnlocked ? '精装画卷 ✓' : '精装画卷 · ¥9.9'}
-            </button>
+              {preferredCommercialStage.premiumScrollUnlocked ? (
+                <span>精装画卷 ✓</span>
+              ) : (
+                <>
+                  <svg viewBox="0 0 16 16" className="hidden h-3.5 w-3.5 shrink-0 text-[#8F382E] min-[380px]:block" fill="none" aria-hidden="true">
+                    <path d="M3.5 3h7a1.5 1.5 0 0 1 1.5 1.5V13H4.5A1.5 1.5 0 0 1 3 11.5v-8A.5.5 0 0 1 3.5 3Z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+                    <path d="M5.5 6.2h4.2M5.5 8.8h3" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+                  </svg>
+                  <span>精装画卷</span>
+                  <span className="rounded-full bg-[#8F382E] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-[#FFFDF9] tabular-nums">
+                    {hasPendingScrollOrder ? '待核验' : '¥9.9'}
+                  </span>
+                </>
+              )}
+            </motion.button>
             <button
               type="button"
               onClick={() => setDemoMenuOpen((open) => !open)}
               aria-expanded={demoMenuOpen}
               aria-label="体验工具"
-              className="paper-tag-btn inline-flex min-h-[30px] items-center gap-0.5 whitespace-nowrap bg-[#F8EFE0]/95 px-2 py-0.5 text-[10.5px] text-[#5C4E41] transition hover:border-focus hover:text-ink sm:gap-1 sm:px-2.5 sm:text-[11px]"
+              className="paper-tag-btn tactile-press inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 whitespace-nowrap bg-[#F8EFE0]/95 px-2.5 text-xs font-medium text-[#5C4E41] hover:border-focus hover:text-ink"
             >
-              <span><span className="max-[350px]:hidden">体验</span>工具</span>
-              <span className="text-[9px]">{demoMenuOpen ? '▲' : '▼'}</span>
+              <span><span className="max-[380px]:hidden">体验</span>工具</span>
+              <svg
+                viewBox="0 0 12 12"
+                className={`h-2.5 w-2.5 shrink-0 transition-transform duration-150 motion-reduce:transition-none ${demoMenuOpen ? 'rotate-180' : ''}`}
+                fill="none"
+                aria-hidden="true"
+              >
+                <path d="M2.5 4.5 6 8l3.5-3.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
             </button>
 
-            {!latestReply?.isCrisis && demoMenuOpen && (
-              <div
-                className="parchment-note absolute top-full right-0 z-30 mt-1.5 w-52 p-2.5 text-xs shadow-lg"
-                role="menu"
-              >
-                <p className="border-b border-soft pb-1.5 text-[10px] text-muted">
-                  {demo ? '本机合成体验' : health
-                    ? health.aiMode === 'siliconflow'
-                      ? '云端模型 · 不可用时回退到规则回应'
-                      : '规则回应 · 浏览器语音'
-                    : '连接状态待确认'}
-                </p>
-                <div className="mt-1.5 flex flex-col gap-1">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    disabled={isResponding || isRecording || composerOpen}
-                    onClick={() => setDemo(!demo)}
-                    className="rounded-2xl px-2.5 py-2 text-left text-xs text-ink hover:bg-surface disabled:opacity-50"
-                  >
-                    {demo ? '返回我的记录' : '载入 7 天合成体验包'}
-                    <span className="block text-[10px] text-muted">
-                      {isResponding || isRecording || composerOpen
-                        ? '请先结束输入或等待回应'
-                        : '【合成示例】退出或刷新后不保留更改'}
-                    </span>
-                  </button>
-                  {demo && store.activeStageEntryCount > 0 && (
+            <AnimatePresence>
+              {!latestReply?.isCrisis && demoMenuOpen && (
+                <motion.div
+                  variants={motionPreset.statusVariants}
+                  initial="initial"
+                  animate="animate"
+                  exit="exit"
+                  className="parchment-note absolute top-full right-0 z-30 mt-1.5 w-56 p-2.5 text-xs shadow-lg"
+                  role="menu"
+                >
+                  <p className="border-b border-soft pb-1.5 text-[10px] text-muted">
+                    {demo ? '本机合成体验' : health
+                      ? health.aiMode === 'siliconflow'
+                        ? '云端模型 · 不可用时回退到规则回应'
+                        : '规则回应 · 浏览器语音'
+                      : '连接状态待确认'}
+                  </p>
+                  <div className="mt-1.5 flex flex-col gap-1">
                     <button
                       type="button"
                       role="menuitem"
-                      onClick={() => {
-                        store.triggerDemoMoltNow();
-                        setDemoMenuOpen(false);
-                      }}
-                      className="rounded-2xl px-2.5 py-2 text-left text-xs text-ink hover:bg-surface"
+                      disabled={isResponding || isRecording || composerOpen}
+                      onClick={() => setDemo(!demo)}
+                      className="min-h-[44px] rounded-2xl px-2.5 py-2 text-left text-xs text-ink hover:bg-surface disabled:opacity-50"
                     >
-                      立即体验阶段蜕皮【合成示例】
+                      {demo ? '返回我的记录' : '载入 7 天合成体验包'}
+                      <span className="block text-[10px] text-muted">
+                        {isResponding || isRecording || composerOpen
+                          ? '请先结束输入或等待回应'
+                          : '【合成示例】退出或刷新后不保留更改'}
+                      </span>
                     </button>
-                  )}
-                </div>
-              </div>
-            )}
+                    {demo && store.activeStageEntryCount > 0 && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          store.triggerDemoMoltNow();
+                          setDemoMenuOpen(false);
+                        }}
+                        className="min-h-[44px] rounded-2xl px-2.5 py-2 text-left text-xs text-ink hover:bg-surface"
+                      >
+                        立即体验阶段蜕皮【合成示例】
+                      </button>
+                    )}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         </header>
+
+        <AnimatePresence>
+          {activePendingOrder && !latestReply?.isCrisis && (
+            <motion.div
+              key={activePendingOrder.outTradeNo}
+              variants={motionPreset.statusVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              role="status"
+              className="flex shrink-0 items-center justify-between gap-2 rounded-2xl border border-[#8F382E]/30 bg-[#FBF0ED] px-3 py-1.5 text-xs text-[#7A2E25]"
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="h-2 w-2 shrink-0 rounded-full bg-[#8F382E]" aria-hidden="true" />
+                <span className="truncate font-medium">
+                  待核验订单 · {formatPendingOrderLabel(activePendingOrder)}
+                </span>
+              </div>
+              <motion.button
+                type="button"
+                whileTap={motionPreset.tap}
+                onClick={() => handleVerifyPendingOrder(activePendingOrder.outTradeNo)}
+                className="min-h-[44px] shrink-0 whitespace-nowrap rounded-xl bg-[#8F382E] px-3 text-xs font-semibold text-[#FFFDF9] hover:bg-[#7A2E25]"
+              >
+                立即核验
+              </motion.button>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {demo && (
           <div className="flex shrink-0 items-center justify-between gap-1 rounded-xl bg-warm px-3 py-1 text-xs">
@@ -605,6 +790,11 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
             snakeName={store.snakeName}
             onPreviewKeepsake={openExporter}
             payMode={health?.payMode ?? 'offline'}
+            onRetryHealth={refreshHealth}
+            isDemoMode={demo}
+            onPendingOrderChange={syncPendingOrder}
+            onVerifyPendingOrder={handleVerifyPendingOrder}
+            onUnlockedOrder={handleUnlockedOrder}
             monthlyPassInterested={Boolean(store.monthlyPassInterested)}
             onRegisterMonthlyInterest={store.registerMonthlyInterest}
             onClose={() => setPaywallStageId(null)}
@@ -614,7 +804,15 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
 
       <AnimatePresence>
         {!demo && scenePaywallOpen && !latestReply?.isCrisis && (
-          <ScenePaywallModal payMode={health?.payMode ?? 'offline'} onClose={() => setScenePaywallOpen(false)} />
+          <ScenePaywallModal
+            payMode={health?.payMode ?? 'offline'}
+            onRetryHealth={refreshHealth}
+            isDemoMode={demo}
+            onPendingOrderChange={syncPendingOrder}
+            onVerifyPendingOrder={handleVerifyPendingOrder}
+            onUnlockedOrder={handleUnlockedOrder}
+            onClose={() => setScenePaywallOpen(false)}
+          />
         )}
       </AnimatePresence>
 
@@ -637,7 +835,11 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
       {/* Second Layer: Decoupled Nokia 6230 Arcade Cabinet */}
       <AnimatePresence>
         {!latestReply?.isCrisis && arcadeOpen && (
-          <div
+          <motion.div
+            variants={motionPreset.backdropVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
             className="fixed inset-0 z-50 flex items-center justify-center bg-ink/25 p-3 backdrop-blur-xs"
             role="dialog"
             aria-modal="true"
@@ -649,7 +851,7 @@ function WorldApp({ demo, setDemo }: { demo: boolean; setDemo: (value: boolean) 
               moodWeights={recentMoodWeights}
               onExit={() => setArcadeOpen(false)}
             />
-          </div>
+          </motion.div>
         )}
       </AnimatePresence>
     </div>
