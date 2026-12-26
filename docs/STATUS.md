@@ -2,6 +2,25 @@
 
 更新：2026-12-26。本文件只记录实现证据、限制与下一步；需求以 [PRD](PRD.md) 为准，不重复抄写产品规格。
 
+## 2026-12-26 · 付费入口、收银弹窗/回执页与 9:16 分享卡体系改版（方向 B + 深度打磨）
+
+本轮改动仅在本地工作区完成验证（全部代码位于 `app/web/`），未提交、未推送、未部署，未触碰后端、`alipay.trade.page.pay`（`FAST_INSTANT_TRADE_PAY`）契约、`4318` 固定演示版与生产环境配置。
+
+- **旧 AI 拼图素材全面退场与现行素材统一**：新增 [KeepsakeVisuals.tsx](../app/web/src/components/KeepsakeVisuals.tsx)（`CompanionStaticPose`、`KeepsakeMiniFanPreview`、`EmptyAlbumSpecimen`、`OrchardColorStrip`、`SpecimenPostmark`、`StampFrameMark`、`LockedVeilOverlay`、`BotanicalPaperMotif`），全面复用已过审的 R04/R05 资产（`apple-hill.webp`、`pet/{A3,B3,plum,pear}.webp`、`orchard/*.webp`、`bg-greenhouse-rain.webp`）；`WorldStage.tsx`、`KeepsakeAlbum.tsx`、`PaywallModal.tsx` 与 `ShareCardExporter.tsx` 运行时已清零 `card4-keepsake-scroll-art.webp`、`card3-molt-teal-swatch.webp`、`bg-attic-day.webp`、`snake-*.webp` 引用，消除上一轮备注的跨组件画风割裂。
+- **实体手账分享卡与 9:16 竖屏社交海报**：沿用已过 WebKit/Safari 验证的 `exportImage.ts` 客户端导出管线（拒绝引入服务端 `satori/resvg` 避免隐私日记上行与 10MB+ 中文字体体积），扩展 [share.ts](../app/web/src/lib/share.ts) `ShareCardRatio = '3:4' | '9:16'`；[ShareCardExporter.tsx](../app/web/src/components/ShareCardExporter.tsx) 在免费轻分享卡与极简色卡明信片新增 `3:4 标本画幅 / 9:16 竖屏海报` 无滚动分段切换，重构全部 5 类卡片版式并将手写批注栏移至实时预览下方（390px 首屏先见卡）；未解锁态增加克制防截屏试阅保护（长卷下段暖纸磨砂封缄腰封 `data-locked-veil="scroll"` + 明信片 12% 斜向标本水印 `data-locked-veil="postcard"`）。
+- **付费入口收敛与移动顶栏减载**：[App.tsx](../app/web/src/App.tsx) 将移动端 `体验工具` 收为 44×44 图标按钮（保留 `aria-label="体验工具"`），消除 390px 副标题截断；[WorldStage.tsx](../app/web/src/components/WorldStage.tsx) 与 [RecordDock.tsx](../app/web/src/components/RecordDock.tsx) 接入 12 秒温室雨声试听结束提示，强化「蜕皮完成 / 雨声试听结束」两个仪式时刻的解锁引导。
+- **收银弹窗与回执页去便当盒化与多态深度打磨**：
+  - [PaywallModal.tsx](../app/web/src/components/PaywallModal.tsx) 与 [ScenePaywallModal.tsx](../app/web/src/components/ScenePaywallModal.tsx) 改用三段式架构（轻量顶栏或全出血 `16:10` 温室头图 → 无嵌套框开放正文 → 固定粘性底栏 CTA 始终落在视口内），统一命名为「精装水彩回忆画卷」，补齐全触点 `tactile-press`、对话框焦点管理与 `Escape` 捕获隔离。
+  - 经两轮独立视觉盲审（仅看 17 张 WebKit 多态截图，不读源码）排查并修复：已解锁态移除冲突的未购价格与「支付宝支付 ¥9.90」按钮、统一切换为唯一深青靛导出/返回主操作；待核验态将「立即核验订单」升为全宽朱砂红主按钮并将底部重付降级为描边次级按钮、单号完整单行不腰斩；离线态去掉粉红嵌套盒、灰置禁用按钮与冲突的付款后引导文案，将「重新检测连接」升为唯一主操作；加深双弹窗遮罩至 `bg-[#241C16]/72` + `8px` 模糊消除底层红色按钮重影；优化温室头图暗角对比度、360px 永久免费边界双行平衡及月卡折叠箭头去重。
+  - [PaymentResult.tsx](../app/web/src/pages/PaymentResult.tsx) 重构为无嵌套框暖绘本凭证回执单，与新收银页共享 `modal-surface` / 虚线分隔 / 统一底栏语言，中文化交易状态（`TRADE_SUCCESS` → `支付成功`），区分输入占位示例单号与本机待核验单号，强化等待付款态主操作权重，并核验 360px 下 28 位支付宝交易号单行清晰不挤压。
+- **本机全量校验与跨引擎回归**：
+  - 静态检查与单测：`npm --prefix app run typecheck` 通过；`npm --prefix app run test` **480/480 通过**（前端 37 文件 446 项、后端 34 项）；`npm --prefix app run build` 通过（主包 `index-B33IMnmH.js` 640.41 kB / gzip 204.42 kB、`ShareCardExporter-BgBFitNO.js` 91.46 kB / gzip 29.64 kB、`BreathworkModal-KrcU7v9Q.js` 22.22 kB / gzip 9.21 kB、`index-jRjRzxiI.css` 70.42 kB / gzip 14.63 kB，仍有 500 kB 体积提示）。
+  - 隔离本地生产服跨引擎回归（测后均已关闭）：终版构建（`127.0.0.1:4299`）通过 Playwright **WebKit 27.2** [webkit-export.mjs](../app/web/tests/regression/webkit-export.mjs) **4/4**（扩展至 8 张独立 PNG，含免费卡 9:16 193 KB 与色票 9:16 429 KB，CoreImage 全部解码为 `https://www.snack-snake.site/`，360/390 0px 溢出、5 处支付入口 ≥44px、比例/子切换全部单行、未解锁封缄与水印可见、离线重试/待核验/短轮询全通）及 Chromium `payment.mjs`（**5/5**）；同轮完整 Chromium 回归（`127.0.0.1:4298`，位于最终 2 行遮罩/断行微调前，仅涉及 `PaywallModal`/`ScenePaywallModal`）通过 `delivery.mjs`（**8/8**）、`greenhouse.mjs`（**5/5**）、`journal.mjs`（**15/15**）、`apple-journey.mjs`（**3/3**），0 页面报错。
+- **待真机与真人核验项（未验证）**：
+  1. 物理 iPhone Safari 实测新旧共 8 套导出卡（尤其是新增 2 张 `9:16` 竖屏海报）的长按保存相册 / Web Share 系统分享清晰度与手机相机扫码结果。
+  2. 支付宝真实/沙箱付款闭环（按 `web-pay.md`）：非演示模式发起 ¥9.90 实付或沙箱付款，实测回跳 `/payment/result?out_trade_no=...`、暖绘本回执单解锁、刷新持久保留及 iOS Safari 侧滑返回 bfcache 静默核验切换到已解锁底栏。
+  3. 真实移动端触屏连续交互与键盘 `:focus-visible` 走查（本轮独立视觉复核基于静态截图与 DOM 遥测，未做真机连续动效手感验收）。
+
 ## 2026-12-26 · 支付宝收银、WebKit 导出与支付入口/动效本地加固
 
 本轮改动仅在本地工作区完成验证，未提交、未推送、未部署，未触碰 `4318` 固定演示版与生产环境配置。
