@@ -98,5 +98,5 @@ export function downloadTextFile(filename: string, content: string, mimeType: st
   document.body.appendChild(anchor);
   anchor.click();
   document.body.removeChild(anchor);
-  window.setTimeout(() => URL.revokeObjectURL(url), 500);
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }

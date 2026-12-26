@@ -54,3 +54,55 @@ export function summarizeStageKeepsake(stage: MoltStage, entries: JournalEntry[]
     snippet,
   };
 }
+
+export type ShareExportKind = 'free_card' | 'premium_scroll' | 'postcards';
+export type ShareScrollVariant = 'private' | 'deprivatized';
+export type SharePostcardTemplate = 'journal' | 'swatch' | 'attic';
+
+export interface ShareExportMetadata {
+  suffix: string;
+  filename: string;
+  title: string;
+}
+
+/**
+ * Build deterministic PNG filename and restrained Web Share metadata without
+ * leaking any raw journal diary text into OS share sheet titles.
+ */
+export function buildShareExportMetadata(params: {
+  stageIndex: number;
+  snakeName?: string;
+  tab: ShareExportKind;
+  scrollVariant?: ShareScrollVariant;
+  postcardTemplate?: SharePostcardTemplate;
+}): ShareExportMetadata {
+  const { stageIndex, tab, scrollVariant = 'deprivatized', postcardTemplate = 'attic' } = params;
+  const suffix =
+    tab === 'free_card'
+      ? 'share-card'
+      : tab === 'premium_scroll'
+        ? `scroll-${scrollVariant}`
+        : `postcard-${postcardTemplate}`;
+
+  const kindLabel =
+    tab === 'free_card'
+      ? '轻分享卡'
+      : tab === 'premium_scroll'
+        ? scrollVariant === 'private'
+          ? '精装画卷（私藏版）'
+          : '精装画卷（分享版）'
+        : postcardTemplate === 'attic'
+          ? '洞屋窗景明信片'
+          : postcardTemplate === 'journal'
+            ? '手账拼贴明信片'
+            : '极简色卡明信片';
+
+  const cleanName = params.snakeName?.trim();
+  const subject = cleanName ? `${cleanName} · 第 ${stageIndex} 阶段${kindLabel}` : `第 ${stageIndex} 阶段${kindLabel}`;
+
+  return {
+    suffix,
+    filename: `snacksnake-stage${stageIndex}-${suffix}.png`,
+    title: `SnackSnake · ${subject}`,
+  };
+}

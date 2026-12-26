@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { JournalEntry, MoltStage } from '../types/domain';
 import { createStage } from './molt';
-import { CANONICAL_PUBLIC_URL, resolveSharePublicUrl, selectPreferredCommercialStage, summarizeStageKeepsake } from './share';
+import {
+  CANONICAL_PUBLIC_URL,
+  buildShareExportMetadata,
+  resolveSharePublicUrl,
+  selectPreferredCommercialStage,
+  summarizeStageKeepsake,
+} from './share';
 
 const date = '2026-12-10T00:00:00Z';
 const stage = (index: number, overrides?: Partial<MoltStage>): MoltStage => ({
@@ -117,5 +123,67 @@ describe('summarizeStageKeepsake', () => {
     ]).snippet).toBe(`${longText}…`);
     expect(summarizeStageKeepsake(target, [entry(target, { cleanedText: '  风轻轻 \n 吹过  ' })]).snippet).toBe('风轻轻 吹过');
     expect(summarizeStageKeepsake(target, [entry(target, { cleanedText: longText })]).snippet).toBe(longText);
+  });
+});
+
+describe('buildShareExportMetadata', () => {
+  it('builds deterministic filenames and restrained titles across all 6 export variants', () => {
+    expect(
+      buildShareExportMetadata({ stageIndex: 1, snakeName: '小青', tab: 'free_card' }),
+    ).toEqual({
+      suffix: 'share-card',
+      filename: 'snacksnake-stage1-share-card.png',
+      title: 'SnackSnake · 小青 · 第 1 阶段轻分享卡',
+    });
+
+    expect(
+      buildShareExportMetadata({
+        stageIndex: 2,
+        snakeName: '',
+        tab: 'premium_scroll',
+        scrollVariant: 'deprivatized',
+      }),
+    ).toEqual({
+      suffix: 'scroll-deprivatized',
+      filename: 'snacksnake-stage2-scroll-deprivatized.png',
+      title: 'SnackSnake · 第 2 阶段精装画卷（分享版）',
+    });
+
+    expect(
+      buildShareExportMetadata({
+        stageIndex: 2,
+        snakeName: '梅子',
+        tab: 'premium_scroll',
+        scrollVariant: 'private',
+      }),
+    ).toEqual({
+      suffix: 'scroll-private',
+      filename: 'snacksnake-stage2-scroll-private.png',
+      title: 'SnackSnake · 梅子 · 第 2 阶段精装画卷（私藏版）',
+    });
+
+    expect(
+      buildShareExportMetadata({
+        stageIndex: 3,
+        tab: 'postcards',
+        postcardTemplate: 'attic',
+      }).filename,
+    ).toBe('snacksnake-stage3-postcard-attic.png');
+
+    expect(
+      buildShareExportMetadata({
+        stageIndex: 3,
+        tab: 'postcards',
+        postcardTemplate: 'journal',
+      }).filename,
+    ).toBe('snacksnake-stage3-postcard-journal.png');
+
+    expect(
+      buildShareExportMetadata({
+        stageIndex: 3,
+        tab: 'postcards',
+        postcardTemplate: 'swatch',
+      }).filename,
+    ).toBe('snacksnake-stage3-postcard-swatch.png');
   });
 });
